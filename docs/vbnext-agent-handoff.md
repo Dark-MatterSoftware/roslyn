@@ -37,7 +37,11 @@ The CompilationReference language-version correction is formally accepted. Alter
 
 ## Current status for default extension-indexer lookup — November 28, 2026
 
-**The default extension-indexer lookup correction is implemented and verified. It is awaiting formal owner acceptance. VB-039 remains open.**
+**The default extension-indexer lookup correction is formally owner-accepted within its approved scope. VB-039 remains open.**
+
+The implementation paragraph below is the implementation record. A closeout confirmed `RetargetingPropertySymbol` compilation-reference behavior, unchanged ordinary interface precedence, and identical same-compilation and PE evaluation output `REFGRIJWSKGLS3RXE`. The 47-test RED run was not repeated after two test-span corrections; the individual compiler failures and the adjusted retarget failure remain the failing-before evidence. The pre-correction netstandard2.0 binary was not preserved. The next assessment is the separate write-only reduced-property defect. It was not started. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
+
+**The default extension-indexer lookup correction is implemented and verified. Formal acceptance is the paragraph above. VB-039 remains open.**
 
 The assessment acceptance below remains the decision record. Implementation `8e81af6bf6d86f28e9c68cf1560306346854b19a` adds reconstructed PE properties to default collection, gates that lookup below `vbnext`, and calls it from interface lookup when no ordinary default member is found. `ExtensionPropertyTests` passed 47, nullable emission passed 8, extension methods passed 37, and property tests passed 156. Deterministic images are unchanged. The corrected net10.0 compiler is SHA-256 `F97EC8035E74A7C34791C10354DC6ABA86B8AE4E70B63A1F0FD098A39E405F2A`. The write-only parameter loss and the single-`DefaultMemberAttribute` candidate stay separate. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
 
