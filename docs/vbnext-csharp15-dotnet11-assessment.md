@@ -247,7 +247,7 @@ Desktop: not a blocker for application code that calls ordinary default properti
 
 ### Optional index correction
 
-The VB optional-index correction `c40d476e92cb60d8c46ff93d93cf9cd7d6803c38` does not change this C# gap and does not change grouping metadata. A C# extension indexer with `int index = 7` reports CS1066 and still emits a default that a VB consumer uses for an omitted index, printing `74`. VB-produced metadata is consumed in C# as `box[4] = 1` and `box[index: 5] = 2`. An empty C# indexer argument list remains CS1001. The VB correction is formally owner-accepted within its approved scope. That acceptance does not close the C# gap, does not approve the grouping flag difference, and does not complete C# 15 compatibility. VB-039 stays open.
+The VB optional-index correction `c40d476e92cb60d8c46ff93d93cf9cd7d6803c38` does not change this C# gap and does not change grouping metadata. A C# extension indexer with `int index = 7` reports CS1066 and still emits a default that a VB consumer uses for an omitted index, printing `74`. VB-produced metadata is consumed in C# as `box[4] = 1` and `box[index: 5] = 2`. An empty C# indexer argument list remains CS1001. The VB correction is formally owner-accepted within its approved scope. That acceptance does not close the C# gap, does not approve the grouping flag difference, and does not complete C# 15 compatibility. A later metadata assessment found that C# `box[4]` runs against a VB `Item` indexer, while a differently named VB property is CS0021 because one `DefaultMemberAttribute` names only the first indexed property. C# grouping parameters keep Optional and HasDefault; VB grouping parameters do not. No correction is approved. VB-039 stays open.
 
 ## 8. Collection expression arguments
 
