@@ -16,6 +16,10 @@ A generic C# `extension<T>` indexer is not consumed. That limit stays outside th
 
 ## Recommendation
 
-Alternative A is recommended and not approved. Keep the getter path. When the getter is absent, use the reduced setter parameters without the final value parameter. The only anticipated production method is `ReducedExtensionPropertySymbol.Parameters`. No new syntax, diagnostic, metadata change, nullable change, or lowering change is proposed.
+The recommendation below is the assessment record. The owner has since accepted it.
 
-The owner must authorize any implementation separately. VB-039 stays open.
+Alternative A was recommended. Keep the getter path. When the getter is absent, use the reduced setter parameters without the final value parameter. The only anticipated production method is `ReducedExtensionPropertySymbol.Parameters`. No new syntax, diagnostic, metadata change, nullable change, or lowering change was proposed.
+
+## Acceptance
+
+The owner formally accepts this assessment, including the original net47 probe's two non-assembly references. Alternative A is approved. Alternative B is not approved. Alternative C found no suitable helper. Alternative D is not selected. The approved production boundary is `ReducedExtensionPropertySymbol.Parameters` only. Existing diagnostics, metadata, nullable architecture, and language-version policy stay unchanged. Implementation is authorized and is not yet complete. The correction is not accepted. VB-039 stays open.

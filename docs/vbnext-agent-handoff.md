@@ -37,7 +37,7 @@ The CompilationReference language-version correction is formally accepted. Alter
 
 ## Current status for default extension-indexer lookup — November 28, 2026
 
-**The write-only reduced extension-property assessment is published. Alternative A is recommended and not approved. VB-039 remains open.**
+**The write-only reduced extension-property assessment is formally owner-accepted. Alternative A is approved. Implementation is authorized and is not yet complete. VB-039 remains open.**
 
 `ReducedExtensionPropertySymbol.Parameters` returns an empty list when a write-only property has no getter. Named and default assignment report BC30057 on the same compilation, a compilation reference, implementation PE, metadata-only PE, and a retargeted compilation reference. Non-parameterized write-only properties, ordinary write-only properties, and read/write extension properties still bind. The detail is `docs/vbnext-extension-write-only-property-assessment.md`.
 
