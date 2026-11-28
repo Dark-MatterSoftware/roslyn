@@ -33,3 +33,7 @@ A ByVal structure assignment remains BC30068. The closeout compared the preserve
 ## Formal acceptance
 
 The owner formally accepts the correction at `9169ceff04eb7be5c0a7e96d459f2b01bb16d149`, including the documented limitations. Alternative A is permanent. Reduced write-only parameters are the reduced setter's index parameters. A structure extension assignment stays under the existing BC30068 rule and is not a successful store. The optional-index exception remains a separate priority candidate. VB-039 stays open.
+
+## Optional-index qualification
+
+A later assessment, recorded in `docs/vbnext-extension-optional-indexer-assessment.md`, does not revoke this acceptance. Read-only and read/write omitted optional indexes already throw on the pre-correction compiler. The write-only omitted call compiled before this correction only because the parameter list was empty. After the correction, that call throws `InvalidOperationException` from the unchanged accessor-clone path. The owner decision is whether to authorize delegation of the four caller-info properties. Alternative A stays accepted.
