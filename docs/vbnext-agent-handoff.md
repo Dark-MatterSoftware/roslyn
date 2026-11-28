@@ -37,7 +37,7 @@ The CompilationReference language-version correction is formally accepted. Alter
 
 ## Current status for optional extension-property indexes — November 28, 2026
 
-**The optional extension-property index assessment is complete. The exception is not corrected. Implementation is not authorized. VB-039 remains open.**
+**The optional extension-property index assessment is accepted. The four caller-information properties are authorized for delegation. The correction is not yet implemented. Formal correction acceptance remains pending. VB-039 remains open.**
 
 An omitted optional index throws `InvalidOperationException` from `SourcePropertyClonedParameterSymbolForAccessors.IsCallerLineNumber`. Explicit and named arguments bind. Ordinary optional properties bind, and a runtime control printed `74`. Read-only and read/write omitted calls throw on the pre-correction compiler too. The write-only omitted call compiled before the accepted correction only because its reduced parameter count was 0. That call now throws. The recommended correction delegates the four caller-info properties to the original parameter. The write-only correction stays accepted. The detail is `docs/vbnext-extension-optional-indexer-assessment.md`.
 

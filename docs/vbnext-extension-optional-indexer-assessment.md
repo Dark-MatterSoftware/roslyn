@@ -1,6 +1,6 @@
 # Optional extension-property index parameters
 
-This note records the VB-039 assessment of the optional extension-property index exception. It does not authorize a correction. The mission remains `docs/vbnext-mission.md`.
+This note records the VB-039 assessment of the optional extension-property index exception. The mission remains `docs/vbnext-mission.md`.
 
 ## Confirmed exception
 
@@ -24,4 +24,10 @@ Delegate the four caller-info properties on `SourcePropertyClonedParameterSymbol
 
 The evidence is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-OPTIONAL-INDEXER-ASSESSMENT-REPORT.md` (11,836 bytes, SHA-256 `936C0B0C6D0C33D96331FC05EE15DE3FF14B4C134EFC98C82BD4DFBEE41A274D`), `VBNEXT-EXTENSION-OPTIONAL-INDEXER-VERIFICATION-MATRIX.md` (3,617 bytes, SHA-256 `1FCB7BC21D8391A87B869F335CA4684F58BE2C5805FF8D0175C40A0886EC2644`), `VBNEXT-EXTENSION-OPTIONAL-INDEXER-CORRECTION-PROPOSAL.md` (4,205 bytes, SHA-256 `8E0ADD0B2107B336CC9526A9E320F282DDF79F9664BC66DE53F93A318A763FF5`), and `VBNEXT-EXTENSION-OPTIONAL-INDEXER-OWNER-DECISION-MATRIX.md` (2,781 bytes, SHA-256 `63E56B66BE2611C4ADA75D7C56EB30B6680D0386FF0F25C5B3B9453FCE681D76`).
 
-Implementation is not authorized. VB-039 stays open.
+## Owner authorization
+
+The owner accepts this assessment, including its verification limitations and the historical causality above. Alternative A is the behavioral objective: preserve existing Visual Basic optional property parameter semantics. Alternative C is the implementation approach: correct the shared accessor-clone invariant. The authorized production members are `IsCallerLineNumber`, `IsCallerMemberName`, `IsCallerFilePath`, and `CallerArgumentExpressionParameterIndex` on `SourcePropertyClonedParameterSymbolForAccessors`. Each delegates to the original parameter, matching `SourceClonedParameterSymbol`.
+
+`CallerArgumentExpressionParameterIndex` is an index into the parameter list that still contains the receiver. `ReducedParameterSymbolBase` already subtracts one after the receiver is removed. A reduced index of -1 means the removed receiver, which the binder already handles. Direct forwarding does not require another ordinal translation or a production change outside those four members. Caller-information attributes are decoded on source parameters, including property parameters. Unsupported names remain BC42504 and BC42505. This authorization does not add attribute placements.
+
+The grouped setter's missing Optional flag stays a metadata candidate. The write-only correction stays accepted. Alternative B and Alternative D are not approved. Formal acceptance of the implemented correction requires a later owner review. This section authorizes the correction. It does not record that the correction is implemented. VB-039 stays open.
