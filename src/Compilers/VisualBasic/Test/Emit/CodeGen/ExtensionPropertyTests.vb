@@ -2197,6 +2197,602 @@ End Module
 ", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
         End Function
 
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_ReadOnlyOmitted()
+            Dim compilation = CreateCompilation(OptionalReadOnlySource(), options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="7457").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_ReadWriteOmitted()
+            Dim compilation = CreateCompilation(OptionalReadWriteSource(), options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="1134").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_WriteOnlyOmitted()
+            Dim compilation = CreateCompilation(OptionalWriteOnlySource(), options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="74").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_DefaultOmitted()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public N As Integer
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(Optional index As Integer = 7) As Integer
+            Set(value As Integer)
+                box.N = index
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box() = 1
+        System.Console.Write(box.N)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="7").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_CompilationReferenceOmitted()
+            Dim producer = CreateCompilation(OptionalWriteOnlyDeclaration(), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim consumer = CreateCompilation(OptionalWriteOnlyConsumer(), references:={producer.ToMetadataReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(consumer, expectedOutput:="74").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_ExplicitNamedAndMultiple()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public N As Integer
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(Optional row As Integer = 1, Optional column As Integer = 2) As Integer
+            Set(value As Integer)
+                box.N = row * 10 + column
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item() = 0
+        System.Console.Write(box.N)
+        box.Item(column:=4, row:=3) = 0
+        System.Console.Write(box.N)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="1234").VerifyDiagnostics()
+            Dim [property] = AssignedProperty(compilation, "box.Item()")
+            Assert.Equal(2, [property].Parameters.Length)
+            Assert.True([property].Parameters(0).IsOptional)
+            Assert.Equal(1, [property].Parameters(0).ExplicitDefaultValue)
+            Assert.True([property].Parameters(1).IsOptional)
+            Assert.Equal(2, [property].Parameters(1).ExplicitDefaultValue)
+            Assert.Equal("value", [property].SetMethod.Parameters.Last().Name)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_RequiredThenOptional()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public N As Integer
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer, Optional extra As Integer = 8) As Integer
+            Set(value As Integer)
+                box.N = index * 10 + extra
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(2) = 0
+        System.Console.Write(box.N)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="28").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_DefaultValueTypes()
+            Dim compilation = CreateCompilation("
+Public Enum Shade
+    Red = 1
+End Enum
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(Optional index As Integer = 1, Optional name As String = ""a"", Optional missing As String = Nothing, Optional flag As Boolean = True, Optional shade As Shade = Shade.Red, Optional amount As Decimal = 1.5D, Optional started As Date = #2000-01-01#) As Integer
+            Set(value As Integer)
+                If index = 1 Then System.Console.Write(""I"")
+                If name = ""a"" Then System.Console.Write(""S"")
+                If missing Is Nothing Then System.Console.Write(""N"")
+                If flag Then System.Console.Write(""B"")
+                If shade = Shade.Red Then System.Console.Write(""E"")
+                If amount = 1.5D Then System.Console.Write(""D"")
+                If started = #2000-01-01# Then System.Console.Write(""T"")
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item() = 0
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="ISNBEDT").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_RequiredAndParamArrayControls()
+            Dim required = CreateCompilation("
+Public Class Box
+    Public N As Integer
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As Integer
+            Set(value As Integer)
+                box.N = index
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(4) = 0
+        System.Console.Write(box.N)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(required, expectedOutput:="4").VerifyDiagnostics()
+            Dim expanded = CreateCompilation("
+Public Class Box
+    Public N As Integer
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(ParamArray indexes() As Integer) As Integer
+            Set(value As Integer)
+                box.N = indexes.Length
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(1, 2) = 0
+        System.Console.Write(box.N)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(expanded, expectedOutput:="2").VerifyDiagnostics()
+            Assert.True(AssignedProperty(expanded, "box.Item(1, 2)").Parameters.Single().IsParams)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_OrdinaryDefaultStillRejected()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public Default WriteOnly Property Item(Optional index As Integer = 1) As String
+        Set(value As String)
+        End Set
+    End Property
+End Class
+", options:=TestOptions.ReleaseDll, parseOptions:=Vb17_13)
+            compilation.VerifyDiagnostics(Diagnostic(ERRID.ERR_DefaultPropertyWithNoParams, "Item").WithLocation(3, 39))
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_LegacyDoesNotThrow()
+            Dim compilation = CreateCompilation(OptionalWriteOnlySource(), options:=TestOptions.ReleaseDll, parseOptions:=Vb17_13)
+            Assert.Equal(LanguageVersion.VisualBasic17_13, compilation.LanguageVersion)
+            Dim ids = compilation.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error).Select(Function(diagnostic) diagnostic.Id).Distinct()
+            Assert.Contains("BC30188", ids)
+            Assert.Contains("BC30678", ids)
+            Assert.Contains("BC30456", ids)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_CallerInformation()
+            Dim ordinary = CreateCompilation("
+Imports System.Runtime.CompilerServices
+Public Class Box
+    Public ReadOnly Property Item(<CallerLineNumber> Optional line As Integer = -1, <CallerMemberName> Optional member As String = ""?"", <CallerFilePath> Optional path As String = ""?"") As String
+        Get
+            Return If(line = -1, ""bad-line"", ""line"") & If(member = ""Main"", ""Main"", ""bad-member"") & If(path = ""?"", ""bad-path"", ""path"")
+        End Get
+    End Property
+End Class
+Module Program
+    Sub Main()
+        System.Console.Write(New Box().Item())
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=Vb17_13)
+            CompileAndVerify(ordinary, expectedOutput:="lineMainpath").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_ExtensionCallerInformation()
+            Dim extension = CreateCompilation("
+Imports System.Runtime.CompilerServices
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(<CallerLineNumber> Optional line As Integer = -1, <CallerMemberName> Optional member As String = ""?"", <CallerFilePath> Optional path As String = ""?"") As String
+            Get
+                Return If(line = -1, ""bad-line"", ""line"") & If(member = ""Main"", ""Main"", ""bad-member"") & If(path = ""?"", ""bad-path"", ""path"")
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        System.Console.Write(New Box().Item())
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(extension, expectedOutput:="lineMainpath").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_CallerArgumentExpressionOrdinal()
+            Dim compilation = CreateCompilation("
+Imports System.Runtime.CompilerServices
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(first As Integer, second As Integer, <CallerArgumentExpression(""second"")> Optional text As String = ""?"") As String
+            Get
+                Return text
+            End Get
+        End Property
+        Public ReadOnly Property FromReceiver(<CallerArgumentExpression(""box"")> Optional text As String = ""?"") As String
+            Get
+                Return text
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim total As New Box()
+        System.Console.Write(total.Item(1, 2 + 3))
+        System.Console.Write(""|"")
+        System.Console.Write(total.FromReceiver())
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50)
+            Dim verifier = CompileAndVerify(compilation, expectedOutput:="2 + 3|?")
+            Assert.DoesNotContain("BC42505", verifier.Diagnostics.Select(Function(diagnostic) diagnostic.Id))
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_CallerArgumentExpressionRejectedNames()
+            Dim compilation = CreateCompilation("
+Imports System.Runtime.CompilerServices
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(<CallerArgumentExpression(""missing"")> Optional text As String = ""?"", <CallerArgumentExpression(""echo"")> Optional echo As String = ""?"") As String
+            Get
+                Return text & echo
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50)
+            Dim ids = compilation.GetDiagnostics().Select(Function(diagnostic) diagnostic.Id).Distinct()
+            Assert.Contains("BC42505", ids)
+            Assert.Contains("BC42504", ids)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_ReferenceKindsAndRetarget()
+            Dim producer = CreateCompilation(OptionalWriteOnlyDeclaration(), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim implementation = producer.EmitToImageReference()
+            Dim metadataOnly = MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
+            Dim implementationConsumer = CreateCompilation(OptionalWriteOnlyConsumer(), references:={implementation}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(implementationConsumer, expectedOutput:="74").VerifyDiagnostics()
+            Dim metadataConsumer = CreateCompilation(OptionalWriteOnlyConsumer(), references:={metadataOnly}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            metadataConsumer.VerifyDiagnostics()
+            Dim imported = AssignedProperty(metadataConsumer, "box.Item()")
+            Assert.True(imported.Parameters.Single().IsOptional)
+            Assert.Equal(7, imported.Parameters.Single().ExplicitDefaultValue)
+
+            Dim lib1 = CreateCompilation("
+<Assembly: System.Reflection.AssemblyVersion(""1.0.0.0"")>
+Public Class Box
+    Public N As Integer
+End Class
+", assemblyName:="Lib", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim lib2 = CreateCompilation("
+<Assembly: System.Reflection.AssemblyVersion(""1.0.1.0"")>
+Public Class Box
+    Public N As Integer
+End Class
+", assemblyName:="Lib", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim retargetProducer = CreateCompilation("
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(Optional index As Integer = 7) As Integer
+            Set(value As Integer)
+                box.N = index
+            End Set
+        End Property
+    End Extension
+End Module
+", references:={lib1.EmitToImageReference()}, assemblyName:="RetargetProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim current = CreateCompilation(OptionalWriteOnlyConsumer(), references:={lib2.EmitToImageReference(), retargetProducer.ToMetadataReference()}, assemblyName:="RetargetConsumer", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            current.VerifyDiagnostics()
+            Assert.NotEmpty(current.EmitToArray())
+            Dim [property] = AssignedProperty(current, "box.Item()")
+            Assert.True([property].Parameters.Single().IsOptional)
+            Assert.Equal(7, [property].Parameters.Single().ExplicitDefaultValue)
+            Dim reducedFrom = [property].GetType().GetProperty("ReducedFrom", BindingFlags.Instance Or BindingFlags.Public Or BindingFlags.NonPublic).GetValue([property])
+            Assert.Contains("RetargetingPropertySymbol", reducedFrom.GetType().Name)
+            Dim receiver = DirectCast([property].GetType().GetProperty("ReceiverType", BindingFlags.Instance Or BindingFlags.Public Or BindingFlags.NonPublic).GetValue([property]), ITypeSymbol)
+            Assert.Equal(New Version(1, 0, 1, 0), receiver.ContainingAssembly.Identity.Version)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_OverloadDiagnostics()
+            Dim compilation = CreateCompilation("
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index
+            End Get
+        End Property
+        Public ReadOnly Property Item(Optional index As Integer = 1) As Integer
+            Get
+                Return index
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim omitted = box.Item()
+        Dim supplied = box.Item(4)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim ids = compilation.GetDiagnostics().Select(Function(diagnostic) diagnostic.Id).Distinct()
+            Assert.Contains("BC30300", ids)
+            Assert.Contains("BC30455", ids)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_DefaultAndLatestStayLegacy()
+            For Each version In {LanguageVersion.Default, LanguageVersion.Latest}
+                Dim compilation = CreateCompilation(OptionalWriteOnlySource(), options:=TestOptions.ReleaseDll, parseOptions:=TestOptions.Regular.WithLanguageVersion(version))
+                Assert.Equal(LanguageVersion.VisualBasic17_13, compilation.LanguageVersion)
+                Dim ids = compilation.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error).Select(Function(diagnostic) diagnostic.Id).Distinct()
+                Assert.Contains("BC30188", ids)
+                Assert.Contains("BC30456", ids)
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_MetadataFlags()
+            Dim producer = CreateCompilation(OptionalWriteOnlyDeclaration(), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            AssertOptionalIndexMetadata(producer.EmitToArray())
+            AssertOptionalIndexMetadata(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_CSharpProducer()
+            Dim csharp = CreateCSharpCompilation("
+public class Box { public int N; }
+public static class BoxExtensions
+{
+    extension(Box box)
+    {
+        public int this[int index = 7]
+        {
+            set { box.N = index; }
+        }
+    }
+}
+", compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            Assert.Contains("CS1066", csharp.GetDiagnostics().Select(Function(diagnostic) diagnostic.Id))
+            Dim consumer = CreateCompilation(OptionalWriteOnlyConsumer(), references:={csharp.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(consumer, expectedOutput:="74").VerifyDiagnostics()
+            Dim imported = AssignedProperty(consumer, "box.Item()")
+            Assert.True(imported.Parameters.Single().IsOptional)
+            Assert.Equal(7, imported.Parameters.Single().ExplicitDefaultValue)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_OptionalIndex_CSharpConsumer()
+            Dim producer = CreateCompilation(OptionalWriteOnlyDeclaration(), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim references = TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()})
+            Dim options = New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+            Dim explicitIndex = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var box = new Box();
+        box[4] = 1;
+        box[index: 5] = 2;
+    }
+}
+", referencedAssemblies:=references, compilationOptions:=options)
+            explicitIndex.VerifyDiagnostics()
+            Dim omitted = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var box = new Box();
+        box[] = 1;
+    }
+}
+", referencedAssemblies:=references, compilationOptions:=options)
+            Dim ids = omitted.GetDiagnostics().Select(Function(diagnostic) diagnostic.Id).Distinct()
+            Assert.Contains("CS1001", ids)
+        End Sub
+
+        Private Shared Function OptionalReadOnlySource() As String
+            Return "
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(Optional index As Integer = 7) As Integer
+            Get
+                Return index
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item())
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.Item(index:=5))
+        System.Console.Write(box())
+    End Sub
+End Module
+"
+        End Function
+
+        Private Shared Function OptionalReadWriteSource() As String
+            Return "
+Public Class Box
+    Public N As Integer
+    Public Gets As Integer
+    Public Sets As Integer
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public Property Item(Optional index As Integer = 3) As Integer
+            Get
+                box.Gets += 1
+                Return index
+            End Get
+            Set(value As Integer)
+                box.Sets += 1
+                box.N = index * 10 + value
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item() += 1
+        System.Console.Write(box.Gets)
+        System.Console.Write(box.Sets)
+        System.Console.Write(box.N)
+    End Sub
+End Module
+"
+        End Function
+
+        Private Shared Function OptionalWriteOnlyDeclaration() As String
+            Return "
+Public Class Box
+    Public N As Integer
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(Optional index As Integer = 7) As Integer
+            Set(value As Integer)
+                box.N = index
+            End Set
+        End Property
+    End Extension
+End Module
+"
+        End Function
+
+        Private Shared Function OptionalWriteOnlyConsumer() As String
+            Return "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item() = 1
+        System.Console.Write(box.N)
+        box.Item(4) = 1
+        System.Console.Write(box.N)
+    End Sub
+End Module
+"
+        End Function
+
+        Private Shared Function OptionalWriteOnlySource() As String
+            Return OptionalWriteOnlyDeclaration() & OptionalWriteOnlyConsumer()
+        End Function
+
+        Private Shared Sub AssertOptionalIndexMetadata(image As ImmutableArray(Of Byte))
+            Dim implementationOptional = False
+            Dim groupingUnmarked = False
+            Using stream = New IO.MemoryStream(image.ToArray())
+                Using pe = New PEReader(stream)
+                    Dim reader = pe.GetMetadataReader()
+                    For Each handle In reader.MethodDefinitions
+                        Dim method = reader.GetMethodDefinition(handle)
+                        If reader.GetString(method.Name) <> "set_Item" Then
+                            Continue For
+                        End If
+
+                        Dim typeName = reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name)
+                        For Each parameterHandle In method.GetParameters()
+                            Dim parameter = reader.GetParameter(parameterHandle)
+                            If reader.GetString(parameter.Name) <> "index" Then
+                                Continue For
+                            End If
+
+                            If typeName = "Extensions" Then
+                                Assert.Equal(ParameterAttributes.Optional Or ParameterAttributes.HasDefault, parameter.Attributes)
+                                implementationOptional = True
+                            ElseIf typeName.StartsWith("<G>$", StringComparison.Ordinal) Then
+                                Assert.Equal(ParameterAttributes.None, parameter.Attributes)
+                                groupingUnmarked = True
+                            End If
+                        Next
+                    Next
+                End Using
+            End Using
+
+            Assert.True(implementationOptional)
+            Assert.True(groupingUnmarked)
+        End Sub
+
         Private Shared Function ExtensionConsumer(includeDefaultIndex As Boolean) As String
             Return "
 Module Program
