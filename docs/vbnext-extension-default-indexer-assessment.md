@@ -34,6 +34,12 @@ The investigation recommended adding the PE instance extension properties to def
 
 The owner permanently approves Alternative A. Reconstructed PE extension properties participate in the existing default-candidate collection. The consumer's effective language version gates both named and default extension-property binding. An interface-typed receiver may use an applicable extension property when ordinary default-member lookup finds none. Every eligible parameterized extension property is a candidate. `DefaultMemberAttribute` does not choose among them. Existing overload resolution decides, including an existing ambiguity. `ExtensionProperty_PeReference_DefaultIndexRemainsUnresolved` may be replaced by a positive `vbnext` expectation. The write-only reduced-parameter loss stays a separate defect and is not part of this correction. Metadata emission is not redesigned.
 
-This acceptance does not mark the correction implemented. VB-039 stays open.
+This acceptance does not by itself mark the correction implemented. The implementation is recorded below. VB-039 stays open.
+
+## Implementation
+
+Alternative A is implemented and verified. It is not formally owner-accepted. `PENamedTypeSymbol.AppendProbableExtensionDefaultProperties` adds reconstructed parameterized extension properties. `LookupForExtensionDefaultProperties` returns below `vbnext`. `LookupDefaultPropertyInInterface` calls that lookup when no ordinary default member was found. Implementation `8e81af6bf6d86f28e9c68cf1560306346854b19a`.
+
+`ExtensionPropertyTests` passed 47. `NullableMetadataEmissionTests` passed 8. `ExtensionMethodTests` passed 37. `PropertyTests` passed 156. Deterministic producer images are byte-identical. A PE consumer printed `zzz` on .NET 11. Exact net47 compilation matches. The corrected net10.0 compiler is SHA-256 `F97EC8035E74A7C34791C10354DC6ABA86B8AE4E70B63A1F0FD098A39E405F2A`. The write-only BC30057 defect and the single-`DefaultMemberAttribute` candidate stay separate. VB-039 stays open.
 
 The evidence is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-DEFAULT-INDEXER-ASSESSMENT-REPORT.md`.

@@ -37,9 +37,13 @@ The CompilationReference language-version correction is formally accepted. Alter
 
 ## Current status for default extension-indexer lookup — November 28, 2026
 
-**The default extension-indexer lookup assessment is formally accepted. Alternative A is permanently approved. The correction is not yet implemented. VB-039 remains open.**
+**The default extension-indexer lookup correction is implemented and verified. It is awaiting formal owner acceptance. VB-039 remains open.**
 
-The investigation record below stays as written. Named PE access binds. Default `box(0)` through an implementation or metadata-only reference is BC30367 with no candidate. An interface variable is BC30547 even in the same compilation. A 17.13 compilation reference rejects the name and still binds `box(0)`. The approved correction adds reconstructed PE properties to default collection, calls that lookup from the interface path when no ordinary default member is found, and applies the consumer language-version check. Every eligible parameterized extension property is a candidate. The write-only reduced-parameter loss stays separate and is not authorized. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
+The assessment acceptance below remains the decision record. Implementation `8e81af6bf6d86f28e9c68cf1560306346854b19a` adds reconstructed PE properties to default collection, gates that lookup below `vbnext`, and calls it from interface lookup when no ordinary default member is found. `ExtensionPropertyTests` passed 47, nullable emission passed 8, extension methods passed 37, and property tests passed 156. Deterministic images are unchanged. The corrected net10.0 compiler is SHA-256 `F97EC8035E74A7C34791C10354DC6ABA86B8AE4E70B63A1F0FD098A39E405F2A`. The write-only parameter loss and the single-`DefaultMemberAttribute` candidate stay separate. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
+
+**The default extension-indexer lookup assessment is formally accepted. Alternative A is permanently approved. The implementation status is the paragraph above. VB-039 remains open.**
+
+The investigation record below is the pre-implementation behavior. Named PE access bound. Default `box(0)` through an implementation or metadata-only reference was BC30367 with no candidate. An interface variable was BC30547 even in the same compilation. A 17.13 compilation reference rejected the name and still bound `box(0)`. Those are the defects the implementation corrects. The write-only reduced-parameter loss stays separate. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
 
 The verification closeout section below is the verification record. Its statement that formal acceptance was withheld is superseded by this acceptance. The November 27 section remains the implementation record.
 
