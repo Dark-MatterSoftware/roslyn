@@ -245,6 +245,10 @@ Interoperability correction only: teach the existing default-property lookup to 
 
 Desktop: not a blocker for application code that calls ordinary default properties. It is a mixed-solution gap when a C# library's supported way to index a receiver is an extension indexer.
 
+### Optional index correction
+
+The VB optional-index correction `c40d476e92cb60d8c46ff93d93cf9cd7d6803c38` does not change this C# gap and does not change grouping metadata. A C# extension indexer with `int index = 7` reports CS1066 and still emits a default that a VB consumer uses for an omitted index, printing `74`. VB-produced metadata is consumed in C# as `box[4] = 1` and `box[index: 5] = 2`. An empty C# indexer argument list remains CS1001. Formal acceptance of the VB correction remains pending. VB-039 stays open.
+
 ## 8. Collection expression arguments
 
 C# 15 adds a leading `with(...)` element that supplies constructor or collection-builder arguments, then the elements. The local syntax is `WithElementSyntax`. Tests live under `src/Compilers/CSharp/Test/Emit3/Semantics/CollectionExpressionTests_WithElement_*.cs`. Not executed.
