@@ -37,9 +37,13 @@ The CompilationReference language-version correction is formally accepted. Alter
 
 ## Current status for default extension-indexer lookup — November 28, 2026
 
-**The default extension-indexer lookup correction is formally owner-accepted within its approved scope. VB-039 remains open.**
+**The write-only reduced extension-property assessment is published. Alternative A is recommended and not approved. VB-039 remains open.**
 
-The implementation paragraph below is the implementation record. A closeout confirmed `RetargetingPropertySymbol` compilation-reference behavior, unchanged ordinary interface precedence, and identical same-compilation and PE evaluation output `REFGRIJWSKGLS3RXE`. The 47-test RED run was not repeated after two test-span corrections; the individual compiler failures and the adjusted retarget failure remain the failing-before evidence. The pre-correction netstandard2.0 binary was not preserved. The next assessment is the separate write-only reduced-property defect. It was not started. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
+`ReducedExtensionPropertySymbol.Parameters` returns an empty list when a write-only property has no getter. Named and default assignment report BC30057 on the same compilation, a compilation reference, implementation PE, metadata-only PE, and a retargeted compilation reference. Non-parameterized write-only properties, ordinary write-only properties, and read/write extension properties still bind. The detail is `docs/vbnext-extension-write-only-property-assessment.md`.
+
+**The default extension-indexer lookup correction is formally owner-accepted within its approved scope. The assessment status is the paragraph above. VB-039 remains open.**
+
+The implementation paragraph below is the implementation record. A closeout confirmed `RetargetingPropertySymbol` compilation-reference behavior, unchanged ordinary interface precedence, and identical same-compilation and PE evaluation output `REFGRIJWSKGLS3RXE`. The 47-test RED run was not repeated after two test-span corrections; the individual compiler failures and the adjusted retarget failure remain the failing-before evidence. The pre-correction netstandard2.0 binary was not preserved. The statement that the write-only assessment was not started is superseded by the status above. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
 
 **The default extension-indexer lookup correction is implemented and verified. Formal acceptance is the paragraph above. VB-039 remains open.**
 
