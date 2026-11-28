@@ -992,6 +992,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     Return
                 End If
 
+                ' The consumer's effective language version gates default extension properties for every
+                ' reference representation, just as it gates named extension properties.
+                If binder.Compilation.LanguageVersion < LanguageVersion.VbNext Then
+                    Return
+                End If
+
                 Dim currentBinder = binder
                 Dim properties = ArrayBuilder(Of PropertySymbol).GetInstance()
                 Do
@@ -1034,6 +1040,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                         Return
                     End If
                 Next
+
+                ' An ordinary interface default member, including one found above, keeps precedence.
+                If Not result.IsGood Then
+                    LookupForExtensionDefaultProperties(result, [interface], binder, useSiteInfo)
+                End If
             End Sub
 
             Private Shared Sub LookupDefaultPropertyInTypeParameter(

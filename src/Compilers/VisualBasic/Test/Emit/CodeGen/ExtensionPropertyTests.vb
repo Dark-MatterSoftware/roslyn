@@ -248,8 +248,27 @@ class Program
         End Sub
 
         <Fact>
-        Public Sub ExtensionProperty_PeReference_DefaultIndexRemainsUnresolved()
+        Public Sub ExtensionProperty_PeReference_DefaultIndexBinds()
             Dim producer = ExtensionProducer()
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Value = ""hi""
+        System.Console.Write(box(0))
+        System.Console.Write(box.Item(0))
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+
+            CompileAndVerify(consumer, expectedOutput:="hh").VerifyDiagnostics()
+            AssertDefaultProperty(consumer, "box(0)", "Item")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_MetadataOnly_DefaultIndexBinds()
+            Dim producer = ExtensionProducer()
+            Dim reference = MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
             Dim consumer = CreateCompilation("
 Module Program
     Sub Main()
@@ -257,10 +276,420 @@ Module Program
         Dim value = box(0)
     End Sub
 End Module
-", references:={producer.EmitToImageReference()}, parseOptions:=VbNext)
+", references:={reference}, parseOptions:=VbNext)
 
-            consumer.VerifyDiagnostics(
-                Diagnostic(ERRID.ERR_NoDefaultNotExtend1, "box").WithArguments("Box").WithLocation(5, 21))
+            consumer.VerifyDiagnostics()
+            AssertDefaultProperty(consumer, "box(0)", "Item")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_PeReference_ReadWriteDefaultAccessBinds()
+            Dim producer = CreateCompilation("
+Public Class Box
+    Public Value As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public Property Item(index As Integer) As Char
+            Get
+                Return box.Value(index)
+            End Get
+            Set(value As Char)
+                box.Value = value
+            End Set
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Value = ""hi""
+        box(0) = ""z""c
+        System.Console.Write(box.Value)
+        box.Item(0) = ""y""c
+        System.Console.Write(box.Value)
+        System.Console.Write(box(0))
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+
+            CompileAndVerify(consumer, expectedOutput:="zyy").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_InterfaceDefaultIndexBinds()
+            Dim producer = CreateCompilation("
+Public Interface IText
+    Function Text() As String
+End Interface
+Public Class NamedText
+    Implements IText
+    Public Function Text() As String Implements IText.Text
+        Return ""cat""
+    End Function
+End Class
+Public Module TextExtensions
+    Extension(text As IText)
+        Public ReadOnly Property Item(index As Integer) As Char
+            Get
+                Return text.Text()(index)
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim source = "
+Module Program
+    Sub Main()
+        Dim text As IText = New NamedText()
+        System.Console.Write(text(0))
+        Dim concrete As New NamedText()
+        System.Console.Write(concrete(0))
+    End Sub
+End Module
+"
+            CompileAndVerify(CreateCompilation(producer.SyntaxTrees.Single().ToString() & source, options:=TestOptions.ReleaseExe, parseOptions:=VbNext), expectedOutput:="cc").VerifyDiagnostics()
+            Dim consumer = CreateCompilation(source, references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(consumer, expectedOutput:="cc").VerifyDiagnostics()
+            AssertDefaultProperty(consumer, "text(0)", "Item")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_StructurePeDefaultIndexBinds()
+            Dim producer = CreateCompilation("
+Public Structure Pair
+    Public N As Integer
+End Structure
+Public Module PairExtensions
+    Extension(pair As Pair)
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return pair.N + index
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim pair As Pair
+        pair.N = 2
+        System.Console.Write(pair(1))
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+
+            CompileAndVerify(consumer, expectedOutput:="3").VerifyDiagnostics()
+            AssertDefaultProperty(consumer, "pair(1)", "Item")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_GenericPeDefaultIndexBinds()
+            Dim producer = CreateCompilation("
+Public Class Holder(Of T)
+    Public Value As T
+End Class
+Public Module HolderExtensions
+    Extension(holder As Holder(Of Integer))
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return holder.Value + index
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim holder As New Holder(Of Integer)()
+        holder.Value = 4
+        System.Console.Write(holder(1))
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+
+            CompileAndVerify(consumer, expectedOutput:="5").VerifyDiagnostics()
+            AssertDefaultProperty(consumer, "holder(1)", "Item")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_CompilationReference_DefaultIndexRejectedBelowVbNext()
+            Dim producer = ExtensionProducer()
+            For Each parseOptions In LegacyParseOptions()
+                Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim value = box(0)
+        Dim count = ""ab"".WordCount()
+    End Sub
+End Module
+", references:={producer.ToMetadataReference()}, parseOptions:=parseOptions)
+                Assert.Equal(LanguageVersion.VisualBasic17_13, consumer.LanguageVersion)
+                consumer.VerifyDiagnostics(
+                    Diagnostic(ERRID.ERR_NoDefaultNotExtend1, "box").WithArguments("Box").WithLocation(5, 21))
+                Assert.Null(consumer.GetSemanticModel(consumer.SyntaxTrees.Single()).GetSymbolInfo(DefaultInvocation(consumer, "box(0)")).Symbol)
+                AssertBoundName(consumer, "WordCount")
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_RetargetedPe_DefaultIndexFollowsConsumerLanguageVersion()
+            Dim lib1 = CreateCompilation("
+<Assembly: System.Reflection.AssemblyVersion(""1.0.0.0"")>
+Public Class Box
+    Public Value As String
+End Class
+", assemblyName:="Lib", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim lib2 = CreateCompilation("
+<Assembly: System.Reflection.AssemblyVersion(""1.0.1.0"")>
+Public Class Box
+    Public Value As String
+End Class
+", assemblyName:="Lib", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim producer = CreateCompilation("
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As Char
+            Get
+                Return box.Value(index)
+            End Get
+        End Property
+    End Extension
+    <System.Runtime.CompilerServices.Extension>
+    Public Function WordCount(box As Box) As Integer
+        Return box.Value.Length
+    End Function
+End Module
+", references:={lib1.EmitToImageReference()}, assemblyName:="RetargetProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim source = "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Value = ""hi""
+        Dim named = box.Item(0)
+        Dim value = box(0)
+        Dim count = box.WordCount()
+    End Sub
+End Module
+"
+            Dim legacy = CreateCompilation(source, references:={lib2.EmitToImageReference(), producer.EmitToImageReference()}, assemblyName:="RetargetConsumer", parseOptions:=Vb17_13)
+            Assert.Equal(LanguageVersion.VisualBasic17_13, legacy.LanguageVersion)
+            legacy.VerifyDiagnostics(
+                Diagnostic(ERRID.ERR_NameNotMember2, "box.Item").WithArguments("Item", "Box").WithLocation(6, 21),
+                Diagnostic(ERRID.ERR_NoDefaultNotExtend1, "box").WithArguments("Box").WithLocation(7, 21))
+            AssertBoundName(legacy, "WordCount")
+
+            Dim current = CreateCompilation(source, references:={lib2.EmitToImageReference(), producer.EmitToImageReference()}, assemblyName:="RetargetConsumer", parseOptions:=VbNext)
+            current.VerifyDiagnostics()
+            AssertDefaultProperty(current, "box(0)", "Item")
+            Dim [property] = DirectCast(current.GetSemanticModel(current.SyntaxTrees.Single()).GetSymbolInfo(DefaultInvocation(current, "box(0)")).Symbol, IPropertySymbol)
+            Dim reducedFrom = [property].GetType().GetProperty("ReducedFrom", BindingFlags.Instance Or BindingFlags.Public Or BindingFlags.NonPublic).GetValue([property])
+            Assert.Contains("PEExtensionPropertySymbol", reducedFrom.GetType().Name)
+            Dim receiver = [property].GetType().GetProperty("ReceiverType", BindingFlags.Instance Or BindingFlags.Public Or BindingFlags.NonPublic).GetValue([property])
+            Dim receiverType = DirectCast(receiver, ITypeSymbol)
+            Assert.Equal("Lib", receiverType.ContainingAssembly.Name)
+            Assert.Equal(New Version(1, 0, 1, 0), receiverType.ContainingAssembly.Identity.Version)
+            Assert.NotNull([property].GetMethod)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_FriendPeDefaultIndexBinds()
+            Dim producer = CreateCompilation("
+<Assembly: System.Runtime.CompilerServices.InternalsVisibleTo(""FriendConsumer"")>
+Public Class Box
+    Public Value As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Friend ReadOnly Property Item(index As Integer) As Char
+            Get
+                Return box.Value(index)
+            End Get
+        End Property
+    End Extension
+End Module
+", assemblyName:="FriendProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Value = ""hi""
+        System.Console.Write(box(0))
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, assemblyName:="FriendConsumer", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+
+            CompileAndVerify(consumer, expectedOutput:="h").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_UnauthorizedFriendDefaultIndexIsRejected()
+            Dim producer = CreateCompilation("
+<Assembly: System.Runtime.CompilerServices.InternalsVisibleTo(""FriendConsumer"")>
+Public Class Box
+    Public Value As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Friend ReadOnly Property Item(index As Integer) As Char
+            Get
+                Return box.Value(index)
+            End Get
+        End Property
+    End Extension
+End Module
+", assemblyName:="FriendProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim value = box(0)
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, assemblyName:="OtherConsumer", parseOptions:=VbNext)
+            Assert.Null(consumer.GetSemanticModel(consumer.SyntaxTrees.Single()).GetSymbolInfo(DefaultInvocation(consumer, "box(0)")).Symbol)
+            Assert.Contains(consumer.GetDiagnostics(), Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_PeMultipleParameterizedPropertiesAreAmbiguous()
+            For Each order In {New String() {"Item", "At", "Cell"}, New String() {"Cell", "At", "Item"}}
+                Dim properties = String.Join(Environment.NewLine, order.Select(Function(name) "
+        Public ReadOnly Property " & name & "(index As Integer) As Char
+            Get
+                Return box.Value(index)
+            End Get
+        End Property"))
+                Dim producer = CreateCompilation("
+Public Class Box
+    Public Value As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+" & properties & "
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+                Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim named = box.At(0)
+        Dim value = box(0)
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, parseOptions:=VbNext)
+                AssertBoundName(consumer, "At")
+                Dim info = consumer.GetSemanticModel(consumer.SyntaxTrees.Single()).GetSymbolInfo(DefaultInvocation(consumer, "box(0)"))
+                Assert.Null(info.Symbol)
+                Assert.Equal(CandidateReason.OverloadResolutionFailure, info.CandidateReason)
+                Assert.Equal(3, info.CandidateSymbols.Length)
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_PeDifferentSignaturesResolve()
+            Dim producer = CreateCompilation("
+Public Class Box
+    Public Value As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As Char
+            Get
+                Return box.Value(index)
+            End Get
+        End Property
+        Public ReadOnly Property At(name As String) As Char
+            Get
+                Return name(0)
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Value = ""hi""
+        Dim byIndex = box(0)
+        Dim byName = box(""ab"")
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, parseOptions:=VbNext)
+            consumer.VerifyDiagnostics()
+            AssertDefaultProperty(consumer, "box(0)", "Item")
+            AssertDefaultProperty(consumer, "box(""ab"")", "At")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_InstanceDefaultPropertyWinsOverExtension()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Default Public ReadOnly Property Slot(index As Integer) As Char
+        Get
+            Return ""s""c
+        End Get
+    End Property
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As Char
+            Get
+                Return ""e""c
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim value = box(0)
+    End Sub
+End Module
+", parseOptions:=VbNext)
+            compilation.VerifyDiagnostics()
+            AssertDefaultProperty(compilation, "box(0)", "Slot")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_ArrayAndDelegateAreNotExtensionDefaults()
+            Dim compilation = CreateCompilation("
+Option Strict On
+Public Class Box
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As Char
+            Get
+                Return ""e""c
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim letters() As String = {""ab""}
+        Dim grid(,) As Integer = {{1}}
+        Dim callback As System.Func(Of Integer, Integer) = Function(n) n
+        Dim late As Object = New Box()
+        Dim letter = letters(0)
+        Dim cell = grid(0, 0)
+        Dim called = callback(1)
+        Dim rejected = late(0)
+    End Sub
+End Module
+", parseOptions:=VbNext)
+            compilation.VerifyDiagnostics(
+                Diagnostic(ERRID.ERR_StrictDisallowsLateBinding, "late").WithLocation(23, 24))
+            Assert.Null(compilation.GetSemanticModel(compilation.SyntaxTrees.Single()).GetSymbolInfo(DefaultInvocation(compilation, "letters(0)")).Symbol)
+            Assert.Equal("Invoke", compilation.GetSemanticModel(compilation.SyntaxTrees.Single()).GetSymbolInfo(DefaultInvocation(compilation, "callback(1)")).Symbol.Name)
         End Sub
 
         <Fact>
@@ -955,6 +1384,17 @@ Module Program
 End Module
 ", references:={lib2.EmitToImageReference(), producer.ToMetadataReference()}, assemblyName:="RetargetConsumer", parseOptions:=parseOptions)
         End Function
+
+        Private Shared Function DefaultInvocation(compilation As VisualBasicCompilation, text As String) As Syntax.InvocationExpressionSyntax
+            Return compilation.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType(Of Syntax.InvocationExpressionSyntax)().Single(Function(invocation) invocation.ToString() = text)
+        End Function
+
+        Private Shared Sub AssertDefaultProperty(compilation As VisualBasicCompilation, text As String, propertyName As String)
+            Dim info = compilation.GetSemanticModel(compilation.SyntaxTrees.Single()).GetSymbolInfo(DefaultInvocation(compilation, text))
+            Assert.NotNull(info.Symbol)
+            Assert.Equal(propertyName, info.Symbol.Name)
+            Assert.Equal(SymbolKind.Property, info.Symbol.Kind)
+        End Sub
 
         Private Shared Function MemberAccess(compilation As VisualBasicCompilation, name As String) As Syntax.MemberAccessExpressionSyntax
             Return compilation.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType(Of Syntax.MemberAccessExpressionSyntax)().Single(Function(access) access.Name.Identifier.ValueText = name)

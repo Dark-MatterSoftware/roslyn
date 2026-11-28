@@ -1848,6 +1848,19 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
         End Sub
 
         ''' <summary>
+        ''' Reconstructed extension properties are not members of this type. Default lookup uses the same
+        ''' parameterized-property rule as source: every instance extension property with an index parameter.
+        ''' </summary>
+        Friend Overrides Sub AppendProbableExtensionDefaultProperties(properties As ArrayBuilder(Of PropertySymbol))
+            MyBase.AppendProbableExtensionDefaultProperties(properties)
+            For Each [property] In GetExtensionMembers().InstanceProperties
+                If [property].IsExtensionProperty AndAlso [property].ParameterCount > 1 Then
+                    properties.Add([property])
+                End If
+            Next
+        End Sub
+
+        ''' <summary>
         ''' The receiver type of a static method that implements an operator of a C# 14 extension block.
         ''' </summary>
         Friend Function GetExtensionOperatorType(method As MethodSymbol) As TypeSymbol
