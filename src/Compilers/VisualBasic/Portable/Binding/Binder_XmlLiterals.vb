@@ -1667,11 +1667,18 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Public Overrides ReadOnly Property Parameters As ImmutableArray(Of ParameterSymbol)
             Get
                 Dim getter = GetMethod
-                If getter Is Nothing Then
+                If getter IsNot Nothing Then
+                    Return getter.Parameters
+                End If
+
+                ' A write-only property has no getter. Its reduced setter is the indexes
+                ' followed by the assigned value. The value is not an index parameter.
+                Dim setter = SetMethod
+                If setter Is Nothing OrElse setter.Parameters.Length = 0 Then
                     Return ImmutableArray(Of ParameterSymbol).Empty
                 End If
 
-                Return getter.Parameters
+                Return setter.Parameters.RemoveAt(setter.Parameters.Length - 1)
             End Get
         End Property
 

@@ -1385,6 +1385,767 @@ End Module
 ", references:={lib2.EmitToImageReference(), producer.ToMetadataReference()}, assemblyName:="RetargetConsumer", parseOptions:=parseOptions)
         End Function
 
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_SameCompilationAssigns()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(0) = ""named""
+        box(0) = ""default""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            compilation.VerifyDiagnostics()
+            AssertWriteOnlyIndexes(AssignedProperty(compilation, "box.Item(0)"), "index")
+            AssertWriteOnlyIndexes(AssignedProperty(compilation, "box(0)"), "index")
+            Dim model = compilation.GetSemanticModel(compilation.SyntaxTrees.Single())
+            Dim invocation = DefaultInvocation(compilation, "box.Item(0)")
+            Dim info = model.GetSymbolInfo(invocation)
+            Assert.Equal(CandidateReason.None, info.CandidateReason)
+            Assert.Empty(info.CandidateSymbols)
+            Assert.Equal("String", model.GetTypeInfo(invocation).Type.Name)
+            Assert.Equal(OperationKind.PropertyReference, model.GetOperation(invocation).Kind)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyCell_AssignsTwoIndexes()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Cell(row As Integer, column As Integer) As String
+            Set(value As String)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Cell(0, 1) = ""value""
+        box(0, 1) = ""value""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            compilation.VerifyDiagnostics()
+            AssertWriteOnlyIndexes(AssignedProperty(compilation, "box.Cell(0, 1)"), "row", "column")
+            AssertWriteOnlyIndexes(AssignedProperty(compilation, "box(0, 1)"), "row", "column")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_ReferenceKinds()
+            Dim producer = WriteOnlyProducer()
+            Dim implementation = producer.EmitToImageReference()
+            Dim metadataOnly = MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
+            For Each reference In {producer.ToMetadataReference(), implementation, metadataOnly}
+                Dim consumer = CreateCompilation(WriteOnlyConsumer(), references:={reference}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+                consumer.VerifyDiagnostics()
+                AssertWriteOnlyIndexes(AssignedProperty(consumer, "box.Item(0)"), "index")
+                AssertWriteOnlyIndexes(AssignedProperty(consumer, "box(0)"), "index")
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_RetargetedCompilationReference()
+            Dim lib1 = CreateCompilation("
+<Assembly: System.Reflection.AssemblyVersion(""1.0.0.0"")>
+Public Class Box
+    Public Storage As String
+End Class
+", assemblyName:="Lib", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim lib2 = CreateCompilation("
+<Assembly: System.Reflection.AssemblyVersion(""1.0.1.0"")>
+Public Class Box
+    Public Storage As String
+End Class
+", assemblyName:="Lib", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim producer = CreateCompilation("
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Word(box As Box) As String
+        Return box.Storage
+    End Function
+End Module
+", references:={lib1.EmitToImageReference()}, assemblyName:="RetargetProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim current = CreateCompilation(WriteOnlyConsumer("Dim word = box.Word()"), references:={lib2.EmitToImageReference(), producer.ToMetadataReference()}, assemblyName:="RetargetConsumer", parseOptions:=VbNext)
+            current.VerifyDiagnostics()
+            Dim [property] = AssignedProperty(current, "box(0)")
+            AssertWriteOnlyIndexes([property], "index")
+            Dim reducedFrom = [property].GetType().GetProperty("ReducedFrom", BindingFlags.Instance Or BindingFlags.Public Or BindingFlags.NonPublic).GetValue([property])
+            Assert.Contains("RetargetingPropertySymbol", reducedFrom.GetType().Name)
+            Dim receiver = DirectCast([property].GetType().GetProperty("ReceiverType", BindingFlags.Instance Or BindingFlags.Public Or BindingFlags.NonPublic).GetValue([property]), ITypeSymbol)
+            Assert.Equal(New Version(1, 0, 1, 0), receiver.ContainingAssembly.Identity.Version)
+            AssertBoundName(current, "Word")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_Receivers()
+            Dim interfaceReceiver = CreateCompilation("
+Public Interface IText
+End Interface
+Public Module Extensions
+    Extension(text As IText)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim text As IText = Nothing
+        text.Item(0) = ""named""
+        text(0) = ""default""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            interfaceReceiver.VerifyDiagnostics()
+            AssertWriteOnlyIndexes(AssignedProperty(interfaceReceiver, "text.Item(0)"), "index")
+            AssertWriteOnlyIndexes(AssignedProperty(interfaceReceiver, "text(0)"), "index")
+
+            Dim structureReceiver = CreateCompilation("
+Public Structure Pair
+    Public N As Integer
+End Structure
+Public Module Extensions
+    Extension(pair As Pair)
+        Public WriteOnly Property Item(index As Integer) As Integer
+            Set(value As Integer)
+                pair.N = value
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim pair As Pair
+        pair.Item(0) = 1
+        pair(0) = 2
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim structureCodes = structureReceiver.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error).Select(Function(diagnostic) diagnostic.Code).ToArray()
+            Assert.Equal(2, structureCodes.Length)
+            Assert.All(structureCodes, Sub(code) Assert.Equal(ERRID.ERR_LValueRequired, code))
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_ClosedGenericReceiver()
+            Dim compilation = CreateCompilation("
+Public Class Holder(Of T)
+    Public Storage As T
+End Class
+Public Module HolderExtensions
+    Extension(holder As Holder(Of String))
+        Public WriteOnly Property Item(key As String) As String
+            Set(value As String)
+                holder.Storage = value
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim holder As New Holder(Of String)()
+        holder.Item(""k"") = ""v""
+        holder(""k"") = ""v""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            compilation.VerifyDiagnostics()
+            Dim [property] = AssignedProperty(compilation, "holder.Item(""k"")")
+            AssertWriteOnlyIndexes([property], "key")
+            Assert.Equal("String", [property].Parameters(0).Type.Name)
+            Assert.Equal("String", [property].SetMethod.Parameters(0).Type.Name)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_AmbiguityAndBetterMatch()
+            Dim ambiguous = CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property
+        Public WriteOnly Property At(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box(0) = ""value""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(ambiguous.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoMostSpecificOverload2)
+            Dim ambiguousInfo = ambiguous.GetSemanticModel(ambiguous.SyntaxTrees.Single()).GetSymbolInfo(DefaultInvocation(ambiguous, "box(0)"))
+            Assert.Null(ambiguousInfo.Symbol)
+            Assert.Equal(CandidateReason.NotAVariable, ambiguousInfo.CandidateReason)
+            Assert.Equal(2, ambiguousInfo.CandidateSymbols.Length)
+
+            Dim better = CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property
+        Public WriteOnly Property Item(name As String) As String
+            Set(value As String)
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(0) = ""value""
+        box(""name"") = ""value""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            better.VerifyDiagnostics()
+            Assert.Equal(SpecialType.System_Int32, AssignedProperty(better, "box.Item(0)").Parameters(0).Type.SpecialType)
+            Assert.Equal(SpecialType.System_String, AssignedProperty(better, "box(""name"")").Parameters(0).Type.SpecialType)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_NamedAndInvalidArguments()
+            Dim valid = CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(index:=0) = ""named""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            valid.VerifyDiagnostics()
+            AssertWriteOnlyIndexes(AssignedProperty(valid, "box.Item(index:=0)"), "index")
+
+            Dim invalid = CreateCompilation("
+Option Strict On
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(0, 1) = ""extra""
+        box.Item(""x"") = ""bad""
+        box.Item(missing:=0) = ""unknown""
+        Dim read = box.Item(0)
+        box.Item(0) += ""compound""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim codes = invalid.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error).Select(Function(diagnostic) diagnostic.Code).ToArray()
+            Assert.Contains(ERRID.ERR_TooManyArgs1, codes)
+            Assert.Contains(ERRID.ERR_NarrowingConversionDisallowed2, codes)
+            Assert.Contains(ERRID.ERR_NamedParamNotFound2, codes)
+            Assert.Contains(ERRID.ERR_NoGetProperty1, codes)
+            Assert.Contains("index As Integer", invalid.GetDiagnostics().Single(Function(diagnostic) diagnostic.Code = ERRID.ERR_TooManyArgs1).GetMessage())
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_RuntimeOrder()
+            Dim compilation = CreateCompilation("
+Imports System
+Public Class Box
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+                Console.Write(""S"")
+            End Set
+        End Property
+        Public WriteOnly Property Cell(row As Integer, column As Integer) As String
+            Set(value As String)
+                Console.Write(""T"")
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Function Make() As Box
+        Console.Write(""R"")
+        Return New Box()
+    End Function
+    Function Mark(name As String) As Integer
+        Console.Write(name)
+        Return name.Length
+    End Function
+    Function Text(name As String) As String
+        Console.Write(name)
+        Return name
+    End Function
+    Function Boom() As Integer
+        Console.Write(""X"")
+        Throw New Exception()
+    End Function
+    Sub Main()
+        Make().Item(Mark(""E"")) = Text(""W"")
+        Make().Cell(Mark(""E""), Mark(""F"")) = Text(""W"")
+        Try
+            Make().Cell(Boom(), Mark(""Y"")) = Text(""Z"")
+        Catch
+            Console.Write(""C"")
+        End Try
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="REWSREFWTRXC").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_PeRuntimeOrder()
+            Dim producer = CreateCompilation("
+Imports System
+Public Class Box
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+                Console.Write(""S"")
+            End Set
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation("
+Imports System
+Module Program
+    Function Make() As Box
+        Console.Write(""R"")
+        Return New Box()
+    End Function
+    Function Mark(name As String) As Integer
+        Console.Write(name)
+        Return 0
+    End Function
+    Function Text(name As String) As String
+        Console.Write(name)
+        Return name
+    End Function
+    Sub Main()
+        Make().Item(Mark(""E"")) = Text(""W"")
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(consumer, expectedOutput:="REWS").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_ParamArray()
+            Dim paramArrayProperty = CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(ParamArray indexes() As Integer) As String
+            Set(value As String)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(1, 2) = ""values""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            paramArrayProperty.VerifyDiagnostics()
+            Assert.True(AssignedProperty(paramArrayProperty, "box.Item(1, 2)").Parameters.Single().IsParams)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_AuthorizedFriend()
+            Dim producer = CreateCompilation("
+<Assembly: System.Runtime.CompilerServices.InternalsVisibleTo(""FriendConsumer"")>
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Friend WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+End Module
+", assemblyName:="FriendProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim authorized = CreateCompilation(WriteOnlyConsumer(), references:={producer.EmitToImageReference()}, assemblyName:="FriendConsumer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            authorized.VerifyDiagnostics()
+            AssertWriteOnlyIndexes(AssignedProperty(authorized, "box.Item(0)"), "index")
+            Dim unauthorized = CreateCompilation(WriteOnlyConsumer(), references:={producer.EmitToImageReference()}, assemblyName:="OtherConsumer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(unauthorized.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NameNotMember2)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlySink_AssignsAndRejectsRead()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Sink As String
+            Set(value As String)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Word(box As Box) As String
+        Return box.Storage
+    End Function
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Sink = ""sink""
+        Dim read = box.Sink
+        Dim word = box.Word()
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            compilation.VerifyDiagnostics(
+                Diagnostic(ERRID.ERR_NoGetProperty1, "box.Sink").WithArguments("Sink").WithLocation(22, 20))
+            Dim sink = AssignedProperty(compilation, "box.Sink")
+            Assert.Empty(sink.Parameters)
+            Assert.Null(sink.GetMethod)
+            Assert.Equal("value", sink.SetMethod.Parameters.Single().Name)
+            AssertBoundName(compilation, "Word")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_ReadWriteControls()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Mark(index As Integer) As Char
+            Get
+                Return ""m""c
+            End Get
+        End Property
+        Public Property Text(index As Integer) As Char
+            Get
+                Return ""t""c
+            End Get
+            Set(value As Char)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim mark = box.Mark(0)
+        box.Mark(0) = ""x""c
+        Dim text = box.Text(0)
+        box.Text(0) = ""z""c
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            compilation.VerifyDiagnostics(
+                Diagnostic(ERRID.ERR_NoSetProperty1, "box.Mark(0) = ""x""c").WithArguments("Mark").WithLocation(26, 9))
+            Dim markInvocation = compilation.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType(Of Syntax.InvocationExpressionSyntax)().First(Function(invocation) invocation.ToString() = "box.Mark(0)")
+            Dim mark = DirectCast(compilation.GetSemanticModel(compilation.SyntaxTrees.Single()).GetSymbolInfo(markInvocation).Symbol, IPropertySymbol)
+            Assert.Equal("index", mark.Parameters.Single().Name)
+            Assert.Equal(mark.GetMethod.Parameters.Single().Name, mark.Parameters.Single().Name)
+            Assert.Null(mark.SetMethod)
+            Dim text = AssignedProperty(compilation, "box.Text(0)")
+            Assert.Equal("index", text.Parameters.Single().Name)
+            Assert.Equal(text.GetMethod.Parameters.Single().Name, text.Parameters.Single().Name)
+            Assert.Equal("value", text.SetMethod.Parameters.Last().Name)
+            Assert.Equal(2, text.SetMethod.Parameters.Length)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_OrdinaryControls()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public Storage As String
+    Public WriteOnly Property OrdinarySink As String
+        Set(value As String)
+            Storage = value
+        End Set
+    End Property
+End Class
+Public Class Plain
+    Public Storage As String
+    Public WriteOnly Default Property OrdinaryItem(index As Integer) As String
+        Set(value As String)
+            Storage = value
+        End Set
+    End Property
+End Class
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.OrdinarySink = ""sink""
+        Dim plain As New Plain()
+        plain(0) = ""default""
+        plain.OrdinaryItem(1) = ""named""
+        plain(0) += ""compound""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(compilation.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoGetProperty1)
+            Assert.Equal("index", AssignedProperty(compilation, "plain(0)").Parameters.Single().Name)
+            Assert.Empty(AssignedProperty(compilation, "box.OrdinarySink").Parameters)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_LegacyRejection()
+            Dim producer = WriteOnlyProducer()
+            Dim consumerSource = WriteOnlyConsumer("Dim word = box.Word()")
+            For Each parseOptions In LegacyParseOptions()
+                Dim consumer = CreateCompilation(consumerSource, references:={producer.ToMetadataReference()}, parseOptions:=parseOptions)
+                Assert.Equal(LanguageVersion.VisualBasic17_13, consumer.LanguageVersion)
+                Assert.Contains(consumer.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NameNotMember2)
+                Assert.Contains(consumer.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoDefaultNotExtend1)
+                AssertBoundName(consumer, "Word")
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_PrecedenceAndImports()
+            Dim precedence = CreateCompilation("
+Public Class Box
+    Public Storage As String
+    Public WriteOnly Default Property Slot(index As Integer) As String
+        Set(value As String)
+            Storage = value
+        End Set
+    End Property
+End Class
+Public Interface IText
+    Default WriteOnly Property Slot(index As Integer) As String
+End Interface
+Public Module Extensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property
+    End Extension
+    Extension(text As IText)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box(0) = ""ordinary""
+        Dim text As IText = Nothing
+        text(0) = ""ordinary""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            precedence.VerifyDiagnostics()
+            Assert.Equal("Slot", AssignedProperty(precedence, "box(0)").Name)
+            Assert.Equal("Slot", AssignedProperty(precedence, "text(0)").Name)
+
+            Dim missingImports = CreateCompilation("
+Namespace Outer
+    Public Class Box
+        Public Storage As String
+    End Class
+    Public Module BoxExtensions
+        Extension(box As Box)
+            Public WriteOnly Property Item(index As Integer) As String
+                Set(value As String)
+                End Set
+            End Property
+        End Extension
+    End Module
+End Namespace
+Module Program
+    Sub Main()
+        Dim box As New Outer.Box()
+        box.Item(0) = ""named""
+        box(0) = ""default""
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(missingImports.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NameNotMember2)
+            Assert.Contains(missingImports.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoDefaultNotExtend1)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_CSharpConsumer()
+            Dim producer = WriteOnlyProducer()
+            Dim assignment = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var box = new Box();
+        box[0] = ""indexed"";
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            assignment.VerifyDiagnostics()
+            Dim read = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var box = new Box();
+        char text = box[0];
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            Assert.Contains(read.GetDiagnostics(), Function(diagnostic) diagnostic.Id = "CS0154")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyIndex_CSharpProducer()
+            Dim csharp = CreateCSharpCompilation("
+public class Box { public string Storage; }
+public static class BoxExtensions
+{
+    extension(Box box)
+    {
+        public string this[int index]
+        {
+            set { box.Storage = value; }
+        }
+    }
+}
+", compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            csharp.VerifyDiagnostics()
+            Dim consumer = CreateCompilation(WriteOnlyConsumer(), references:={csharp.EmitToImageReference()}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            consumer.VerifyDiagnostics()
+            Dim [property] = AssignedProperty(consumer, "box(0)")
+            AssertWriteOnlyIndexes([property], "index")
+            Assert.Null([property].GetMethod)
+        End Sub
+
+        Private Shared Function WriteOnlyProducer() As VisualBasicCompilation
+            Return CreateCompilation("
+Public Class Box
+    Public Storage As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+                box.Storage = value
+            End Set
+        End Property
+    End Extension
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Word(box As Box) As String
+        Return box.Storage
+    End Function
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+        End Function
+
+        Private Shared Function WriteOnlyConsumer(Optional extra As String = "") As String
+            Return "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(0) = ""named""
+        box(0) = ""default""
+        " & extra & "
+    End Sub
+End Module
+"
+        End Function
+
+        Private Shared Function AssignedProperty(compilation As VisualBasicCompilation, left As String) As IPropertySymbol
+            Dim assignment = compilation.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType(Of Syntax.AssignmentStatementSyntax)().First(Function(node) node.Left.ToString() = left)
+            Return DirectCast(compilation.GetSemanticModel(compilation.SyntaxTrees.Single()).GetSymbolInfo(assignment.Left).Symbol, IPropertySymbol)
+        End Function
+
+        Private Shared Sub AssertWriteOnlyIndexes(propertySymbol As IPropertySymbol, ParamArray names() As String)
+            Assert.Null(propertySymbol.GetMethod)
+            Assert.NotNull(propertySymbol.SetMethod)
+            Assert.Equal(names.Length, propertySymbol.Parameters.Length)
+            Assert.Equal(names.Length + 1, propertySymbol.SetMethod.Parameters.Length)
+            Assert.Equal("value", propertySymbol.SetMethod.Parameters.Last().Name)
+            For index = 0 To names.Length - 1
+                Dim parameter = propertySymbol.Parameters(index)
+                Assert.Equal(names(index), parameter.Name)
+                Assert.Equal(index, parameter.Ordinal)
+                Assert.Empty(parameter.CustomModifiers)
+                Assert.Equal(propertySymbol.SetMethod.Parameters(index).Name, parameter.Name)
+                Assert.Equal(propertySymbol.SetMethod.Parameters(index).Ordinal, parameter.Ordinal)
+                Assert.Equal(SymbolKind.Method, parameter.ContainingSymbol.Kind)
+            Next
+        End Sub
+
         Private Shared Function DefaultInvocation(compilation As VisualBasicCompilation, text As String) As Syntax.InvocationExpressionSyntax
             Return compilation.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType(Of Syntax.InvocationExpressionSyntax)().Single(Function(invocation) invocation.ToString() = text)
         End Function
