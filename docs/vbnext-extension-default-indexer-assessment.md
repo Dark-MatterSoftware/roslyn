@@ -1,6 +1,6 @@
 # Default extension-indexer lookup
 
-This assessment is not an implementation and it is not an acceptance. The CompilationReference language-version correction stays accepted. VB-039 stays open.
+The owner formally accepts this assessment, including its documented verification limitations. Acceptance of the investigation is not implementation of the correction. The CompilationReference language-version correction stays accepted. VB-039 stays open.
 
 The mission is [vbnext-mission.md](vbnext-mission.md). The metadata history is [vbnext-extension-metadata-architecture.md](vbnext-extension-metadata-architecture.md).
 
@@ -28,8 +28,12 @@ On 17.13, default, and latest, a compilation reference rejects the name with BC3
 
 ## Recommended correction
 
-Alternative A, not authorized: add the PE instance extension properties to default collection, call the same lookup from the interface path when no instance default property is found, and skip candidates when the consumer language version is below `vbnext`. Do not change metadata. Do not use `DefaultMemberAttribute` to choose among several parameterized properties. The write-only parameter loss stays a separate defect.
+The investigation recommended adding the PE instance extension properties to default collection, calling the same lookup from the interface path when no instance default property is found, and skipping candidates when the consumer language version is below `vbnext`.
 
-`ExtensionProperty_PeReference_DefaultIndexRemainsUnresolved` still expects BC30367. A later implementation must change that expectation under the same authorization.
+## Formal acceptance
+
+The owner permanently approves Alternative A. Reconstructed PE extension properties participate in the existing default-candidate collection. The consumer's effective language version gates both named and default extension-property binding. An interface-typed receiver may use an applicable extension property when ordinary default-member lookup finds none. Every eligible parameterized extension property is a candidate. `DefaultMemberAttribute` does not choose among them. Existing overload resolution decides, including an existing ambiguity. `ExtensionProperty_PeReference_DefaultIndexRemainsUnresolved` may be replaced by a positive `vbnext` expectation. The write-only reduced-parameter loss stays a separate defect and is not part of this correction. Metadata emission is not redesigned.
+
+This acceptance does not mark the correction implemented. VB-039 stays open.
 
 The evidence is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-DEFAULT-INDEXER-ASSESSMENT-REPORT.md`.

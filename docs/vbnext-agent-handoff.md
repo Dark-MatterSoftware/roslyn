@@ -37,9 +37,9 @@ The CompilationReference language-version correction is formally accepted. Alter
 
 ## Current status for default extension-indexer lookup — November 28, 2026
 
-**The default extension-indexer lookup assessment is complete and awaiting owner review. No production change was made. VB-039 remains open.**
+**The default extension-indexer lookup assessment is formally accepted. Alternative A is permanently approved. The correction is not yet implemented. VB-039 remains open.**
 
-Named PE access binds. Default `box(0)` through an implementation or metadata-only reference is BC30367 with no candidate. An interface variable is BC30547 even in the same compilation. A 17.13 compilation reference rejects the name and still binds `box(0)`. The recommended correction adds reconstructed PE properties to default collection, calls that lookup from the interface path, and applies the accepted language-version check. It is not authorized. The write-only reduced-parameter loss is separate. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
+The investigation record below stays as written. Named PE access binds. Default `box(0)` through an implementation or metadata-only reference is BC30367 with no candidate. An interface variable is BC30547 even in the same compilation. A 17.13 compilation reference rejects the name and still binds `box(0)`. The approved correction adds reconstructed PE properties to default collection, calls that lookup from the interface path when no ordinary default member is found, and applies the consumer language-version check. Every eligible parameterized extension property is a candidate. The write-only reduced-parameter loss stays separate and is not authorized. The detail is `docs/vbnext-extension-default-indexer-assessment.md`.
 
 The verification closeout section below is the verification record. Its statement that formal acceptance was withheld is superseded by this acceptance. The November 27 section remains the implementation record.
 
