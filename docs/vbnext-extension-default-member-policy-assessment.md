@@ -17,4 +17,4 @@ The recommendation is separate groupings, one per property family, with same-nam
 
 Retaining the first-declared name is deterministic and still makes declaration order a cross-language break. A canonical name would not expose the other properties. An alias property and a ban on multiple VB names are rejected. `DefaultMemberAttribute` does not allow multiple instances.
 
-Owner decisions A through H are pending. No production source, permanent test, or compiler rebuild was changed.
+Owner decisions A through H in this assessment were the policy questions. The later proof is recorded in [vbnext-extension-property-family-grouping-proof.md](vbnext-extension-property-family-grouping-proof.md). It was an authorized experiment, not permanent approval. Variant B is the recommended architecture and is not approved. The historical results above are unchanged. No production source was published.
