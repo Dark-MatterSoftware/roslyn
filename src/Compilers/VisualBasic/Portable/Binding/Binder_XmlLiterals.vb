@@ -1612,6 +1612,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End Get
         End Property
 
+        Public Overrides Function GetAttributes() As ImmutableArray(Of VisualBasicAttributeData)
+            ' The reduced symbol is what consumers complete. Forwarding reaches the
+            ' original property, whose obsolete data otherwise stays uninitialized.
+            Return _originalDefinition.GetAttributes()
+        End Function
+
         Public Overrides ReadOnly Property IsDefault As Boolean
             Get
                 Return _originalDefinition.ParameterCount > 1
@@ -1850,6 +1856,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     Return _originalDefinition.ObsoleteAttributeData
                 End Get
             End Property
+
+            Public Overrides Function GetAttributes() As ImmutableArray(Of VisualBasicAttributeData)
+                Return _originalDefinition.GetAttributes()
+            End Function
 
             Public Overrides ReadOnly Property IsMustOverride As Boolean
                 Get

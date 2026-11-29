@@ -787,6 +787,58 @@ End Module
         End Sub
 
         <Fact>
+        Public Sub ExtensionProperty_CompilationReference_CompletesObsoleteState()
+            Dim producer = CreateCompilation("
+Imports System
+Public Class Box
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        <Obsolete(""retired"")>
+        Public ReadOnly Property Tag As String
+            Get
+                Return ""tag""
+            End Get
+        End Property
+        <Obsolete(""do not write"", True)>
+        Public WriteOnly Property Sink As String
+            Set(value As String)
+            End Set
+        End Property
+        Public ReadOnly Property Plain As String
+            Get
+                Return ""plain""
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+
+            Dim consumerSource = "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim plain = box.Plain
+        Dim tag = box.Tag
+        box.Sink = ""x""
+    End Sub
+End Module
+"
+            Dim consumer = CreateCompilation(consumerSource, references:={producer.ToMetadataReference()}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            consumer.VerifyDiagnostics(
+                Diagnostic(ERRID.WRN_UseOfObsoleteSymbol2, "box.Tag").WithArguments("Public ReadOnly Property Tag As String", "retired").WithLocation(6, 19),
+                Diagnostic(ERRID.ERR_UseOfObsoleteSymbol2, "box.Sink").WithArguments("Public WriteOnly Property Sink As String", "do not write").WithLocation(7, 9))
+
+            Dim image = producer.EmitToImageReference()
+            Dim fromImage = CreateCompilation(consumerSource, references:={image}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            fromImage.VerifyDiagnostics()
+            AssertBoundName(fromImage, "Plain")
+            AssertBoundName(fromImage, "Tag")
+            AssertBoundName(fromImage, "Sink")
+        End Sub
+
+        <Fact>
         Public Sub ExtensionProperty_Friend_VbNextBindsAcrossReferenceKinds()
             Dim producer = FriendProducer()
             Dim implementation = producer.EmitToImageReference()

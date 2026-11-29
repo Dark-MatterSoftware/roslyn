@@ -693,6 +693,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                         End If
                         Dim name = eventDecl.Identifier.ValueText
                         results.Add(name)
+
+                    Case SyntaxKind.ExtensionBlock
+                        ' Attributes on extension-block members belong to this type. The
+                        ' member names stay out of this set, as they did before this scan.
+                        Dim nestedFlags As SingleTypeDeclaration.TypeDeclarationFlags = 0
+                        GetNonTypeMemberNames(DirectCast(statement, ExtensionBlockSyntax).Members, nestedFlags)
+                        If (nestedFlags And SingleTypeDeclaration.TypeDeclarationFlags.AnyMemberHasAttributes) <> 0 Then
+                            anyMemberHasAttributes = True
+                        End If
                 End Select
             Next
 
