@@ -2,6 +2,10 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — VB-039 closed
+
+VB-039 is formally complete and closed within its approved scope. The formally accepted compiler implementation is `523baf520c35c532eb515d02a0ca2df0d5a4cc35`. Net10.0 Visual Basic SHA-256 `C17A2553AC98433C959444F09B153807E64CDE8611B3A61F77237CDC25051A44`. Netstandard2.0 Visual Basic SHA-256 `2EFED1828D74959CAA6E76E46679DF3DC7F8340556AF6E48AF5236048A4CA00F`. The approved scope is slices 9c, 9d, and 9e together with the accepted extension-member metadata architecture and the corrections accepted under VB-039. VB-030 and VB-187 remain closed. VB-107 and the existing VB-117 classification remain open and were not expanded. Generic extension-block declaration syntax was not started. Wave 37 was not started. This closure is not release acceptance. The sections below are historical and remain as written.
+
 ## Current status for named extension-property overload formal acceptance
 
 The owner formally accepted the named extension-property overload correction on 2026-11-29T13:42:27Z. The accepted production implementation is `4d32834dbbac4459a650cc454037a2050c057120`. The accepted compiler is net10.0 `51739C3BCBC377CA0F342D54647E1CA31C0039A50AC88953357EF538A532B69D`. Equivalent properties across containing binders are BC30521, and that result is ratified. Extension methods still select the nearer equivalent method. VB-039 remains open. The detail is `docs/vbnext-named-extension-property-overload-correction.md`.
