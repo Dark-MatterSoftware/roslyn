@@ -2,6 +2,10 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status for named extension-property overload correction — November 29, 2026
+
+The correction is implemented in `4d32834dbbac4459a650cc454037a2050c057120`. Named extension-property lookup keeps the viable overload group. The accepted compiler is unchanged: `C91773DDC7A87242B132CFA229D57FD99C85185F38C800F05F445C635B3CCB68`. The candidate is not accepted. Release results are 468 passed, 0 failed, and 11 skipped. The detail is `docs/vbnext-named-extension-property-overload-correction.md`. VB-039 remains open.
+
 ## Current status for VB-187 — November 27, 2026
 
 The status sections below are the November 3, 2026, record and are kept as written. They are not the current status of VB-187.
@@ -35,7 +39,7 @@ Alternative B is formally accepted. An existing `ExtensionMarkerAttribute` that 
 
 The CompilationReference language-version correction is formally accepted. Alternative A is permanent. `LookupForExtensionProperties` skips every extension-property candidate when the consumer language version is below `vbnext`. Explicit 17.13, default, and latest reject that binding through a compilation reference, an implementation reference, and a metadata-only reference. Explicit `vbnext` still binds. Default and latest stay on 17.13. The historical friend BC30389 stays out of the defect inventory. Implementation `ed1bf941010ae22278ad0c0e01f69e4fe7abaed1`. Verification `1ffbc4306e889463ba5b71c67ef96ce6e1675e34`. Accepted evidence is 5 failing-before tests and 4 passes, then 9 passes, and separate suites of 34, 37, and 8 passes. Those suites are 79 passes, zero failures, and zero skips. The nine focused tests are inside the 34. Accepted limitations are no 4.7 CLR run, a net472 build without test execution, no execution of metadata-only images, no Visual Studio session, a representative metadata comparison, and the unresolved reduced nullable annotation `None`. Default PE `box(index)`, a second parameterized property in one grouping, and remaining regression coverage stay open. The detail is `docs/vbnext-extension-compilationreference-assessment.md`.
 
-## Current status for named extension-property overload correction — November 29, 2026
+## Current status for named extension-property overload authorization — November 29, 2026
 
 The owner authorized a bounded correction in `LookupForExtensionProperties`: replace `MergePrioritized` with `MergeOverloadedOrPrioritized(..., checkIfCurrentHasOverloads:=False)`. Decisions A through F are recorded in `docs/vbnext-named-extension-property-overload-correction.md`. The correction is not implemented in this authorization. Formal acceptance of any resulting compiler is deferred. The Debug `ObsoleteState` candidate stays separate. VB-039 remains open.
 
