@@ -467,6 +467,13 @@ DoneWithErrorReporting:
                 Return Nothing
             End If
 
+            If implementedSym.IsShared AndAlso
+               (implementedSym.IsMustOverride OrElse implementedSym.IsOverridable) AndAlso
+               binder.Compilation.LanguageVersion >= LanguageVersion.VbNext AndAlso
+               Not binder.Compilation.Assembly.SupportsRuntimeCapability(RuntimeCapability.VirtualStaticsInInterfaces) Then
+                Binder.ReportDiagnostic(diagBag, implementedMemberSyntax, ERRID.ERR_RuntimeDoesNotSupportStaticAbstractMembersInInterfaces)
+            End If
+
             ' Validate that implementing property implements all accessors of the implemented property
             If implementedSym.Kind = SymbolKind.Property Then
                 Dim implementedProperty As PropertySymbol = TryCast(implementedSym, PropertySymbol)

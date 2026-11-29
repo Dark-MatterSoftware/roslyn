@@ -5569,6 +5569,9 @@
   <data name="ERR_RuntimeDoesNotSupportProtectedAccessForInterfaceMember" xml:space="preserve">
     <value>Target runtime doesn't support 'Protected', 'Protected Friend', or 'Private Protected' accessibility for a member of an interface.</value>
   </data>
+  <data name="ERR_RuntimeDoesNotSupportStaticAbstractMembersInInterfaces" xml:space="preserve">
+    <value>Target runtime doesn't support shared abstract or virtual members in interfaces.</value>
+  </data>
   <data name="WRN_AttributeNotSupportedInVB" xml:space="preserve">
     <value>'{0}' is not supported in VB.</value>
   </data>

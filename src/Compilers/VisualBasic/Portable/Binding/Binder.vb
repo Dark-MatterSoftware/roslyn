@@ -1054,6 +1054,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 ' which the call is constrained to.
                 If receiverOpt?.Type Is Nothing OrElse receiverOpt.Type.TypeKind <> TypeKind.TypeParameter Then
                     ReportDiagnostic(diagnostics, node, ERRID.ERR_BadAbstractStaticMemberAccess)
+                ElseIf Compilation.SourceModule IsNot symbol.ContainingModule AndAlso
+                       Not Compilation.Assembly.SupportsRuntimeCapability(RuntimeCapability.VirtualStaticsInInterfaces) Then
+                    ' The declaration compilation already reports the capability. A use of a member from another module does not.
+                    ReportDiagnostic(diagnostics, node, ERRID.ERR_RuntimeDoesNotSupportStaticAbstractMembersInInterfaces)
                 End If
 
             ElseIf Not IsNameOfArgument(node) AndAlso

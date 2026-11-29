@@ -1880,7 +1880,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         ERR_ImplementWithReadOnlyByRef2 = 37421
         ERR_AwaitInStaticLocalInitializer = 37422
 
-        ERR_NextAvailable = 37423
+        ERR_RuntimeDoesNotSupportStaticAbstractMembersInInterfaces = 37423
+
+        ERR_NextAvailable = 37424
 
         '// WARNINGS BEGIN HERE
         WRN_UseOfObsoleteSymbol2 = 40000

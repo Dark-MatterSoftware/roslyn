@@ -129,6 +129,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 modifiers = New MemberModifiers(modifiers.FoundFlags, checkedFlags)
             End If
 
+            If SourceMethodSymbol.NeedsStaticAbstractInterfaceRuntime(bodyBinder.Compilation, containingType.IsInterface, modifiers.AllFlags) Then
+                Binder.ReportDiagnostic(diagnostics, syntax.Identifier, ERRID.ERR_RuntimeDoesNotSupportStaticAbstractMembersInInterfaces)
+            End If
+
             Dim isPartialDefinition = (modifiers.AllFlags And SourceMemberFlags.Partial) <> 0 AndAlso blockSyntaxOpt Is Nothing
             Dim identifier = syntax.Identifier
             Dim name = identifier.ValueText

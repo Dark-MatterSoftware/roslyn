@@ -95,6 +95,17 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             Return (flags And Not SourceMemberFlags.AccessibilityMask) Or SourceMemberFlags.AccessibilityPublic
         End Function
 
+        ' A Shared MustOverride or Shared Overridable interface member is a static abstract or virtual member.
+        ' The target runtime reports that capability through RuntimeFeature.VirtualStaticsInInterfaces.
+        ' A plain Shared member with a body is not virtual, so it does not require the capability.
+        Friend Shared Function NeedsStaticAbstractInterfaceRuntime(compilation As VisualBasicCompilation, isInterface As Boolean, flags As SourceMemberFlags) As Boolean
+            Return compilation.LanguageVersion >= LanguageVersion.VbNext AndAlso
+                   isInterface AndAlso
+                   (flags And SourceMemberFlags.Shared) <> 0 AndAlso
+                   ((flags And SourceMemberFlags.MustOverride) <> 0 OrElse (flags And SourceMemberFlags.Overridable) <> 0) AndAlso
+                   Not compilation.Assembly.SupportsRuntimeCapability(RuntimeCapability.VirtualStaticsInInterfaces)
+        End Function
+
         ' Create a regular method, with the given, name, declarator, and declaration syntax.
         Friend Shared Function CreateRegularMethod(container As SourceMemberContainerTypeSymbol,
                                                    syntax As MethodStatementSyntax,
@@ -142,6 +153,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 ' Shared Overridable gives the member its default body, so it needs one.
                 binder.ReportModifierError(syntax.Modifiers, ERRID.ERR_BadInterfaceMethodFlags1, diagBag, SyntaxKind.OverridableKeyword)
                 flags = flags And Not SourceMemberFlags.Overridable
+            End If
+
+            If NeedsStaticAbstractInterfaceRuntime(binder.Compilation, container.IsInterface, flags) Then
+                binder.ReportDiagnostic(diagBag, syntax.Identifier, ERRID.ERR_RuntimeDoesNotSupportStaticAbstractMembersInInterfaces)
             End If
 
             If syntax.HandlesClause IsNot Nothing Then
@@ -385,6 +400,16 @@ lReportErrorOnTwoTokens:
 
             Debug.Assert((flags And SourceMemberFlags.AccessibilityPublic) <> 0)
             Debug.Assert((flags And SourceMemberFlags.Shared) <> 0)
+
+            ' Every interface operator is marked abstract unless it is Shared Overridable.
+            ' Only the approved Shared MustOverride and Shared Overridable forms require the runtime capability.
+            ' A plain Shared Operator is already rejected by the parser and must not gain this diagnostic.
+            If container.IsInterface AndAlso
+               binder.Compilation.LanguageVersion >= LanguageVersion.VbNext AndAlso
+               (syntax.Modifiers.Any(SyntaxKind.MustOverrideKeyword) OrElse syntax.Modifiers.Any(SyntaxKind.OverridableKeyword)) AndAlso
+               Not binder.Compilation.Assembly.SupportsRuntimeCapability(RuntimeCapability.VirtualStaticsInInterfaces) Then
+                binder.ReportDiagnostic(diagBag, syntax.OperatorToken, ERRID.ERR_RuntimeDoesNotSupportStaticAbstractMembersInInterfaces)
+            End If
 
             'Name
             Dim name As String = GetMemberNameFromSyntax(syntax)
