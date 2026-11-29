@@ -2,6 +2,16 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — imported union metadata recognized
+
+This section supersedes the statement below that C# 15 union metadata consumption was not started. The VB-015 closure and the accepted closeout compiler remain in force. That compiler was not rebuilt or overwritten.
+
+Visual Basic now reports `IsUnion` and `UnionCaseTypes` for an imported class or structure marked with `System.Runtime.CompilerServices.UnionAttribute`. Case types come from a nested public `IUnionMembers` interface's `Create` methods when that interface is implemented, and otherwise from public single-argument instance constructors. Recognition is metadata, not a Visual Basic declaration, and it is not gated on `vbnext`. Explicit 17.13, `default`, and `latest` report the same symbol fact. No union keyword, conversion, pattern, or exhaustiveness behavior was added.
+
+Implementation `7ace5dbfc9d`. Tests `d94afa481c2`. The candidate is pending owner review and was not deployed. Directory `D:\Development\VBNext\Evidence\LanguageCompletion\UnionMetadataConsumption\candidate-compiler`. Net10.0 Visual Basic SHA-256 `2323D8B46C242172FFAA34F1DEAF8C62857598AD1F6B04DC5ADC811489E0BB15`. Netstandard2.0 Visual Basic SHA-256 `8AEDF71FD941E89368BF726F0448C971F5FD4859693D3282B020EBCB3C12495B`. C# and Common production source are unchanged. Their rebuilt candidate hashes differ from the accepted compiler. The accepted compiler remains `D:\Development\VBNext\Evidence\LanguageCompletion\CSharp13CSharp14Closeout\candidate-compiler`, net10.0 Visual Basic SHA-256 `45DA2E683069A464D215D972A6053FBE11F94A150F18111C9381BE49EDF60502`.
+
+The record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-UNION-METADATA-CONSUMPTION-REPORT.md`. VB-015, VB-030, VB-039, and VB-187 remain closed. Closed hierarchy metadata is the next proposed interoperability assignment. It was not started. Wave 37 was not started.
+
 ## Current status — VB-015 closed and C# 13/14 closeout compiler accepted
 
 This section supersedes the pending-candidate statement in the closeout section below. That section remains the historical closeout record.
