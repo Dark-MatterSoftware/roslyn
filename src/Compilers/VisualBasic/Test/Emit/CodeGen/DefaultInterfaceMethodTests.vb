@@ -233,7 +233,7 @@ Class Person
         Return ""ok""
     End Function
 End Class
-", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext, targetFramework:=TargetFramework.Net90)
 
             compilation.VerifyDiagnostics()
 
@@ -262,7 +262,7 @@ Module Program
         Return T.GetName()
     End Function
 End Module
-", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext, targetFramework:=TargetFramework.Net90)
 
             compilation.VerifyDiagnostics()
 
