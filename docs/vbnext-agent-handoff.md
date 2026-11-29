@@ -2,6 +2,16 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — VB-015 closed and C# 13/14 closeout compiler accepted
+
+This section supersedes the pending-candidate statement in the closeout section below. That section remains the historical closeout record.
+
+The preserved C# 13/14 closeout compiler is formally accepted. Implementation `cf93681a4ed3594ea016bf5e949d253753baa5e8`. It was not rebuilt for this acceptance. Directory `D:\Development\VBNext\Evidence\LanguageCompletion\CSharp13CSharp14Closeout\candidate-compiler`. Net10.0 Visual Basic SHA-256 `45DA2E683069A464D215D972A6053FBE11F94A150F18111C9381BE49EDF60502`. Netstandard2.0 Visual Basic SHA-256 `B5830CF66E239616D804CCFC1381493ACA9AF5BF028370A7A4E38DE31689613E`. The previous accepted compiler remains preserved at `D:\Development\VBNext\Evidence\LanguageCompletion\StaticAbstractInterfaceRuntimeCompatibility\candidate-compiler`, net10.0 Visual Basic SHA-256 `FEB62853FBE72C310A76C10E6D13EB658C54870C44FF7CA77F1D38B737DBFF72`.
+
+VB-015 is formally closed within slices 6a, 6b, and the approved partial default-property extension. No other approved VB-015 obligation is recorded. Overload-resolution priority remains the upstream Visual Basic 17.13 contract. The closeout sentence that Visual Basic has no collection-expression syntax means there is no C# collection expression. VB-131 remains the approved array-literal conversion to collection types, and it does not adopt the C# 13 span-versus-array betterness rule. No unfinished VB-131 obligation was found.
+
+The acceptance record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-VB015-CONSOLIDATED-FINAL-ACCEPTANCE-REPORT.md`. This acceptance was not deployed. Desktop development, Preview 1, and VB.Next 1.0 are not complete. VB-030, VB-039, and VB-187 remain closed. VB-107, the existing VB-117 classification, generic extension-block declarations, and generic array-element nullable substitution remain separately tracked. The next proposed assignment is C# 15 union metadata consumption. It was not started. Wave 37 was not started.
+
 ## Current status — C# 13 and C# 14 verification closeout
 
 The closeout is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP13-CSHARP14-CLOSEOUT-REPORT.md`. Implementation `cf93681a4ed3594ea016bf5e949d253753baa5e8` completes partial default properties within the existing VB-015 contract. There is no overload-resolution production change.
