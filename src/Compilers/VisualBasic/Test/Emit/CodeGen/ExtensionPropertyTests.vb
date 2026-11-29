@@ -3086,6 +3086,861 @@ End Module
             Return handle.Kind.ToString()
         End Function
 
+        <Fact>
+        Public Sub ExtensionProperty_DistinctFamilies_ExposeBothCSharpIndexers()
+            Dim producer = FamilyProducer(ItemProperty() & AtProperty())
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[""abc""]);", "abc")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "40")
+            VerifyFamilyVb(FamilyModule(ItemProperty() & AtProperty()) & FamilyProgram("
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.At(""abc""))
+        System.Console.Write(box(4))
+        System.Console.Write(box(""abc""))"), "40abc40abc")
+            AssertFamilies(producer, "At", "<G>$D7E216227B50A201", "<M>$73244CD89C36C983", "Item", "<G>$3911407031E8B6B9", "<M>$4805D0364C30A62B")
+            AssertImplementationCount(producer, "get_Item", 1)
+            AssertImplementationCount(producer, "get_At", 1)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_DistinctFamilies_ReversedOrder_ExposeBothCSharpIndexers()
+            Dim producer = FamilyProducer(AtProperty() & ItemProperty())
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "40")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[""abc""]);", "abc")
+            AssertFamilies(producer, "At", "<G>$D7E216227B50A201", "<M>$73244CD89C36C983", "Item", "<G>$3911407031E8B6B9", "<M>$4805D0364C30A62B")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_ThreeFamilies_ExposeEachCSharpIndexer()
+            Dim producer = FamilyProducer(ItemProperty() & AtProperty() & FlagProperty())
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[true]);", "yes")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "40")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[""abc""]);", "abc")
+            Assert.Equal(3, ReadFamilies(producer.EmitToArray()).Length)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_DistinctFamilies_SeparateBlocks_ExposeBothCSharpIndexers()
+            Dim producer = CreateCompilation(FamilyBox() & "
+Public Module BoxExtensions
+    Extension(box As Box)
+" & ItemProperty() & "
+    End Extension
+    Extension(box As Box)
+" & AtProperty() & "
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[""abc""]);", "abc")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "40")
+            AssertFamilies(producer, "At", "<G>$D7E216227B50A201", "<M>$73244CD89C36C983", "Item", "<G>$3911407031E8B6B9", "<M>$4805D0364C30A62B")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_DistinctFamilies_PartialModules_AreOrderIndependent()
+            Dim first = PartialFamilyCompilation(ItemProperty(), AtProperty())
+            Dim reversed = PartialFamilyCompilation(AtProperty(), ItemProperty())
+            VerifyFamilyCSharp(first, "System.Console.Write(box[""abc""]);", "abc")
+            VerifyFamilyCSharp(reversed, "System.Console.Write(box[4]);", "40")
+            AssertFamilies(first, "At", "<G>$D7E216227B50A201", "<M>$73244CD89C36C983", "Item", "<G>$3911407031E8B6B9", "<M>$4805D0364C30A62B")
+            AssertFamilies(reversed, "At", "<G>$D7E216227B50A201", "<M>$73244CD89C36C983", "Item", "<G>$3911407031E8B6B9", "<M>$4805D0364C30A62B")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_SingleFamily_PreservesHistoricalGroupingAndMarker()
+            Dim producer = FamilyProducer(ItemProperty())
+            AssertFamilies(producer, "Item", "<G>$8D07098A8288F079", "<M>$7F93D3209D6E48BB")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "40")
+            VerifyFamilyVb(FamilyModule(ItemProperty()) & FamilyProgram("
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box(4))"), "4040")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_SameNameOverloads_StayOneFamily()
+            Dim producer = FamilyProducer("
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property
+        Public ReadOnly Property Item(index As Integer, column As Integer) As Integer
+            Get
+                Return index * 100 + column
+            End Get
+        End Property")
+            AssertFamilies(producer, "Item", "<G>$8D07098A8288F079", "<M>$7F93D3209D6E48BB")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "40")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4, 3]);", "403")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_CaseVariants_StayOneFamily()
+            Dim producer = FamilyProducer("
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property
+        Public ReadOnly Property ITEM(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property")
+            AssertFamilies(producer, "Item", "<G>$8D07098A8288F079", "<M>$7F93D3209D6E48BB")
+            VerifyFamilyVb(FamilyModule("
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property
+        Public ReadOnly Property ITEM(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property") & FamilyProgram("
+        System.Console.Write(box(4))
+        System.Console.Write(box(""abc""))"), "40abc")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_BetterCandidate_SelectsNewlyExposedFamily()
+            Dim producer = FamilyProducer(OptionalItemProperty() & ExactAtProperty())
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "A4")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4, 2]);", "I4:2")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4, 3]);", "I4:3")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_BetterCandidate_ReversedOrder_SelectsNewlyExposedFamily()
+            Dim producer = FamilyProducer(ExactAtProperty() & OptionalItemProperty())
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "A4")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4, 2]);", "I4:2")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4, 3]);", "I4:3")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_IdenticalReadableFamilies_RemainAmbiguous()
+            Dim properties = "
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""I""
+            End Get
+        End Property
+        Public ReadOnly Property At(index As Integer) As String
+            Get
+                Return ""A""
+            End Get
+        End Property"
+            VerifyFamilyVb(FamilyModule(properties) & FamilyProgram("
+        System.Console.Write(box.Item(1))
+        System.Console.Write(box.At(1))"), "IA")
+            Dim ambiguous = CreateCompilation(FamilyModule(properties) & FamilyProgram("
+        Dim value = box(1)"), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(ambiguous.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoMostSpecificOverload2)
+            Dim csharp = FamilyCSharp(FamilyProducer(properties), "System.Console.Write(box[1]);")
+            Assert.Contains("CS0021", csharp.GetDiagnostics().Select(Function(diagnostic) diagnostic.Id))
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_ReadableAndWriteOnlyFamilies_RemainAmbiguous()
+            Dim properties = "
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""I""
+            End Get
+        End Property
+        Public WriteOnly Property Sink(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property"
+            VerifyFamilyVb(FamilyModule(properties) & FamilyProgram("
+        System.Console.Write(box.Item(1))
+        box.Sink(1) = ""z"""), "I")
+            Dim ambiguous = CreateCompilation(FamilyModule(properties) & FamilyProgram("
+        Dim value = box(1)"), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(ambiguous.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoMostSpecificOverload2)
+            Dim csharp = FamilyCSharp(FamilyProducer(properties), "var value = box[1];")
+            Assert.Contains("CS0021", csharp.GetDiagnostics().Select(Function(diagnostic) diagnostic.Id))
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NoncompetingWriteOnlyFamily_Binds()
+            Dim producer = FamilyProducer("
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""I"" & index.ToString()
+            End Get
+        End Property
+        Public WriteOnly Property Sink(key As String) As String
+            Set(value As String)
+                System.Console.Write(""S"" & key & value)
+            End Set
+        End Property")
+            VerifyFamilyCSharp(producer, "
+        System.Console.Write(box[4]);
+        box[""ab""] = ""z"";", "I4Sabz")
+            VerifyFamilyVb(FamilyModule("
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""I"" & index.ToString()
+            End Get
+        End Property
+        Public WriteOnly Property Sink(key As String) As String
+            Set(value As String)
+                System.Console.Write(""S"" & key & value)
+            End Set
+        End Property") & FamilyProgram("
+        System.Console.Write(box(4))
+        box(""ab"") = ""z"""), "I4Sabz")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_ParamArrayFamily_DefersToBetterOptionalSignature()
+            Dim producer = FamilyProducer(OptionalItemProperty() & "
+        Public ReadOnly Property Spread(ParamArray values As Integer()) As String
+            Get
+                Return ""P"" & values.Length.ToString()
+            End Get
+        End Property")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "I4:2")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4, 5, 6]);", "P3")
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[new int[] { 4, 5 }]);", "P2")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_MixedModule_PreservesOrdinaryMembers()
+            Dim properties = "
+        Public ReadOnly Property Marker As String
+            Get
+                Return ""M""
+            End Get
+        End Property
+" & ItemProperty() & AtProperty()
+            Dim source = FamilyBox() & "
+Public Module BoxExtensions
+    <System.Runtime.CompilerServices.Extension>
+    Public Function WordCount(value As String) As Integer
+        Return value.Length
+    End Function
+    Extension(box As Box)
+" & properties & "
+    End Extension
+End Module
+"
+            Dim producer = CreateCompilation(source, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            VerifyFamilyCSharp(producer, "
+        System.Console.Write(box.Marker);
+        System.Console.Write(box[4]);
+        System.Console.Write(box[""ab""]);
+        System.Console.Write(""hi"".WordCount());", "M40ab2")
+            VerifyFamilyVb(source & FamilyProgram("
+        System.Console.Write(box.Marker)
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.At(""ab""))
+        System.Console.Write(""hi"".WordCount())"), "M40ab2")
+            Dim families = ReadFamilies(producer.EmitToArray())
+            Assert.Equal(2, families.Length)
+            Assert.Contains(ReadGroupingNames(producer.EmitToArray()), Function(name) name = "<G>$8D07098A8288F079")
+            AssertImplementationCount(producer, "get_Item", 1)
+            AssertImplementationCount(producer, "get_At", 1)
+            AssertImplementationCount(producer, "get_Marker", 1)
+            AssertImplementationCount(producer, "WordCount", 1)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_MultiFamilyOptionalParameter_PreservesHasDefault()
+            Dim image = FamilyProducer(ItemProperty() & "
+        Public ReadOnly Property At(index As Integer, Optional column As Integer = 2) As Integer
+            Get
+                Return column
+            End Get
+        End Property").EmitToArray()
+            Dim parameter = FindObservedParameter(image, "get_At", "column", grouping:=True)
+            Assert.True(parameter.Found)
+            Assert.Equal(ParameterAttributes.Optional Or ParameterAttributes.HasDefault, parameter.Attributes)
+            Assert.Equal("Int32:02-00-00-00", parameter.Constant)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_FriendFamily_RespectsInternalsVisibleTo()
+            Dim producer = CreateCompilation("
+<Assembly: System.Runtime.CompilerServices.InternalsVisibleTo(""FriendConsumer"")>
+" & FamilyModule(ItemProperty() & "
+        Friend ReadOnly Property At(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property"), assemblyName:="FriendProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim consumer = CreateCompilation(FamilyProgram("
+        System.Console.Write(box(4))
+        System.Console.Write(box(""abc""))"), references:={producer.EmitToImageReference()}, assemblyName:="FriendConsumer", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(consumer, expectedOutput:="40abc").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_UnauthorizedAssembly_RejectsFriendFamily()
+            Dim producer = CreateCompilation("
+<Assembly: System.Runtime.CompilerServices.InternalsVisibleTo(""FriendConsumer"")>
+" & FamilyModule(ItemProperty() & "
+        Friend ReadOnly Property At(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property"), assemblyName:="FriendProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation(FamilyProgram("
+        Dim hidden = box.At(""abc"")"), references:={producer.EmitToImageReference()}, assemblyName:="OtherConsumer", parseOptions:=VbNext)
+            Assert.Null(consumer.GetSemanticModel(consumer.SyntaxTrees.Single()).GetSymbolInfo(MemberAccess(consumer, "At")).Symbol)
+            Assert.Contains(consumer.GetDiagnostics(), Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error)
+            VerifyFamilyCSharp(producer, "System.Console.Write(box[4]);", "40")
+            Dim hidden = FamilyCSharp(producer, "System.Console.Write(box[""abc""]);")
+            Assert.Contains(hidden.GetDiagnostics(), Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_InterfaceFamilies_ExposeBothCSharpIndexers()
+            Dim producer = CreateCompilation("
+Public Interface IText
+    Function Text() As String
+End Interface
+Public Class NamedText
+    Implements IText
+    Public Function Text() As String Implements IText.Text
+        Return ""cat""
+    End Function
+End Class
+Public Module TextExtensions
+    Extension(text As IText)
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""I"" & index.ToString()
+            End Get
+        End Property
+        Public ReadOnly Property At(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim csharp = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        IText text = new NamedText();
+        System.Console.Write(text[4]);
+        System.Console.Write(text[""ab""]);
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.ConsoleApplication))
+            CompileAndVerify(csharp, expectedOutput:="I4ab").VerifyDiagnostics()
+            Assert.Equal(2, ReadFamilies(producer.EmitToArray()).Length)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_StructureFamilies_ExposeBothCSharpIndexers()
+            Dim producer = CreateCompilation("
+Public Structure Pair
+    Public N As Integer
+End Structure
+Public Module PairExtensions
+    Extension(pair As Pair)
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return pair.N + index
+            End Get
+        End Property
+        Public ReadOnly Property At(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim csharp = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var pair = new Pair();
+        pair.N = 3;
+        System.Console.Write(pair[4]);
+        System.Console.Write(pair[""ab""]);
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.ConsoleApplication))
+            CompileAndVerify(csharp, expectedOutput:="7ab").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_ConstructedGenericFamilies_ExposeBothCSharpIndexers()
+            Dim producer = CreateCompilation("
+Public Class Holder(Of T)
+    Public Value As T
+End Class
+Public Module HolderExtensions
+    Extension(holder As Holder(Of Integer))
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return holder.Value + index
+            End Get
+        End Property
+        Public ReadOnly Property At(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim csharp = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var holder = new Holder<int>();
+        holder.Value = 3;
+        System.Console.Write(holder[4]);
+        System.Console.Write(holder[""ab""]);
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.ConsoleApplication))
+            CompileAndVerify(csharp, expectedOutput:="7ab").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_InstanceMember_PrecedesExtensionFamily()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public ReadOnly Property Item(index As Integer) As String
+        Get
+            Return ""native""
+        End Get
+    End Property
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""extension""
+            End Get
+        End Property
+        Public ReadOnly Property At(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(1))
+        System.Console.Write(box.At(""ab""))
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="nativeab").VerifyDiagnostics()
+            AssertBoundName(compilation, "Item")
+            Dim item = BoundProperty(compilation, "Item")
+            Assert.Equal("Box", item.ContainingType.Name)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WithoutImports_HidesFamilies()
+            Dim producer = CreateCompilation(FamilyBox() & "
+Namespace Outer
+Public Module BoxExtensions
+    Extension(box As Box)
+" & ItemProperty() & AtProperty() & "
+    End Extension
+End Module
+End Namespace
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim hidden = CreateCompilation(FamilyProgram("
+        Dim value = box.Item(4)"), references:={producer.EmitToImageReference()}, parseOptions:=VbNext)
+            Assert.Contains(hidden.GetDiagnostics(), Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error)
+            Dim imported = CreateCompilation("
+Imports Outer
+" & FamilyProgram("
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.At(""ab""))"), references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(imported, expectedOutput:="40ab").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_Families_MetadataOnlyReference_BindsBoth()
+            Dim producer = FamilyProducer(ItemProperty() & AtProperty())
+            Dim reference = MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
+            Dim consumer = CreateCompilation(FamilyProgram("
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.At(""ab""))
+        System.Console.Write(box(4))
+        System.Console.Write(box(""ab""))"), references:={reference}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            consumer.VerifyDiagnostics()
+            AssertBoundName(consumer, "Item")
+            AssertBoundName(consumer, "At")
+            AssertDefaultProperty(consumer, "box(4)", "Item")
+            AssertDefaultProperty(consumer, "box(""ab"")", "At")
+            Assert.Equal(2, ReadFamilies(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True))).Length)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_Families_CompilationReference_BindsBoth()
+            Dim producer = FamilyProducer(ItemProperty() & AtProperty())
+            Dim consumer = CreateCompilation(FamilyProgram("
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.At(""ab""))
+        System.Console.Write(box(4))
+        System.Console.Write(box(""ab""))"), references:={producer.ToMetadataReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(consumer, expectedOutput:="40ab40ab").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_Families_RetargetedReference_FollowsLanguageVersion()
+            Dim lib1 = CreateCompilation("
+<Assembly: System.Reflection.AssemblyVersion(""1.0.0.0"")>
+" & FamilyBox(), assemblyName:="Lib", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim lib2 = CreateCompilation("
+<Assembly: System.Reflection.AssemblyVersion(""1.0.1.0"")>
+" & FamilyBox(), assemblyName:="Lib", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim producer = CreateCompilation("
+Public Module BoxExtensions
+    Extension(box As Box)
+" & ItemProperty() & AtProperty() & "
+    End Extension
+    <System.Runtime.CompilerServices.Extension>
+    Public Function WordCount(value As String) As Integer
+        Return value.Length
+    End Function
+End Module
+", references:={lib1.EmitToImageReference()}, assemblyName:="RetargetProducer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim source = "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim item = box.Item(4)
+        Dim at = box.At(""ab"")
+        Dim count = ""ab"".WordCount()
+    End Sub
+End Module
+"
+            Dim legacy = CreateCompilation(source, references:={lib2.EmitToImageReference(), producer.ToMetadataReference()}, assemblyName:="RetargetConsumer", parseOptions:=Vb17_13)
+            Assert.Contains(legacy.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NameNotMember2)
+            AssertBoundName(legacy, "WordCount")
+            Dim current = CreateCompilation(source, references:={lib2.EmitToImageReference(), producer.ToMetadataReference()}, assemblyName:="RetargetConsumer", parseOptions:=VbNext)
+            current.VerifyDiagnostics()
+            Dim item = BoundProperty(current, "Item")
+            Dim reducedFrom = item.GetType().GetProperty("ReducedFrom", BindingFlags.Instance Or BindingFlags.Public Or BindingFlags.NonPublic).GetValue(item)
+            Assert.Contains("RetargetingPropertySymbol", reducedFrom.GetType().Name)
+            Dim receiver = item.GetType().GetProperty("ReceiverType", BindingFlags.Instance Or BindingFlags.Public Or BindingFlags.NonPublic).GetValue(item)
+            Dim receiverType = DirectCast(receiver, ITypeSymbol)
+            Assert.Equal("Lib", receiverType.ContainingAssembly.Name)
+            Assert.Equal(New Version(1, 0, 1, 0), receiverType.ContainingAssembly.Identity.Version)
+            AssertBoundName(current, "At")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_Families_RepeatedEmission_IsDeterministic()
+            Dim source = FamilyModule(ItemProperty() & AtProperty())
+            Dim options = TestOptions.ReleaseDll.WithDeterministic(True)
+            Dim first = CreateCompilation(source, options:=options, parseOptions:=VbNext, assemblyName:="FamilyDeterminism")
+            Dim second = CreateCompilation(source, options:=options, parseOptions:=VbNext, assemblyName:="FamilyDeterminism")
+            first.VerifyDiagnostics()
+            second.VerifyDiagnostics()
+            Assert.Equal(first.EmitToArray().ToArray(), second.EmitToArray().ToArray())
+            Dim metadataOptions = New EmitOptions(metadataOnly:=True)
+            Assert.Equal(first.EmitToArray(options:=metadataOptions).ToArray(), second.EmitToArray(options:=metadataOptions).ToArray())
+            Dim singleFamily = CreateCompilation(FamilyModule(ItemProperty()), options:=options, parseOptions:=VbNext, assemblyName:="FamilyDeterminism")
+            Assert.Equal(singleFamily.EmitToArray().ToArray(), CreateCompilation(FamilyModule(ItemProperty()), options:=options, parseOptions:=VbNext, assemblyName:="FamilyDeterminism").EmitToArray().ToArray())
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_LegacyConsumer_DoesNotBindSeparatedFamilies()
+            Dim producer = CreateCompilation(FamilyBox() & "
+Public Module BoxExtensions
+    Extension(box As Box)
+" & ItemProperty() & AtProperty() & "
+    End Extension
+    <System.Runtime.CompilerServices.Extension>
+    Public Function WordCount(value As String) As Integer
+        Return value.Length
+    End Function
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            For Each parseOptions In {Vb17_13, TestOptions.Regular.WithLanguageVersion(LanguageVersion.Default), TestOptions.Regular.WithLanguageVersion(LanguageVersion.Latest)}
+                Dim consumer = CreateCompilation(FamilyProgram("
+        Dim item = box.Item(4)
+        Dim at = box.At(""ab"")
+        Dim count = ""ab"".WordCount()"), references:={producer.EmitToImageReference()}, parseOptions:=parseOptions)
+                Assert.Contains(consumer.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NameNotMember2)
+                AssertBoundName(consumer, "WordCount")
+                Assert.Equal(LanguageVersion.VisualBasic17_13, consumer.LanguageVersion)
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NonparameterizedProperty_RemainsOnReceiverGrouping()
+            Dim producer = FamilyProducer("
+        Public ReadOnly Property Marker As String
+            Get
+                Return ""M""
+            End Get
+        End Property
+" & ItemProperty())
+            AssertFamilies(producer, "Item", "<G>$8D07098A8288F079", "<M>$7F93D3209D6E48BB")
+            Assert.Equal(1, ReadGroupingNames(producer.EmitToArray()).Length)
+        End Sub
+
+        Private Function PartialFamilyCompilation(firstProperties As String, secondProperties As String) As VisualBasicCompilation
+            Dim compilation = CreateCompilation(FamilyBox() & "
+Partial Public Module BoxExtensions
+    Extension(box As Box)
+" & firstProperties & "
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            compilation = compilation.AddSyntaxTrees(VisualBasicSyntaxTree.ParseText("
+Partial Public Module BoxExtensions
+    Extension(box As Box)
+" & secondProperties & "
+    End Extension
+End Module
+", VbNext))
+            compilation.VerifyDiagnostics()
+            Return compilation
+        End Function
+
+        Private Shared Function FamilyBox() As String
+            Return "
+Public Class Box
+    Public N As Integer
+    Public Tag As Integer = 7
+End Class
+"
+        End Function
+
+        Private Shared Function FamilyModule(properties As String) As String
+            Return FamilyBox() & "
+Public Module BoxExtensions
+    Extension(box As Box)
+" & properties & "
+    End Extension
+End Module
+"
+        End Function
+
+        Private Shared Function FamilyProgram(statements As String) As String
+            Return "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+" & statements & "
+    End Sub
+End Module
+"
+        End Function
+
+        Private Shared Function ItemProperty() As String
+            Return "
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property"
+        End Function
+
+        Private Shared Function AtProperty() As String
+            Return "
+        Public ReadOnly Property At(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property"
+        End Function
+
+        Private Shared Function FlagProperty() As String
+            Return "
+        Public ReadOnly Property Flag(enabled As Boolean) As String
+            Get
+                Return If(enabled, ""yes"", ""no"")
+            End Get
+        End Property"
+        End Function
+
+        Private Shared Function OptionalItemProperty() As String
+            Return "
+        Public ReadOnly Property Item(index As Integer, Optional column As Integer = 2) As String
+            Get
+                Return ""I"" & index.ToString() & "":"" & column.ToString()
+            End Get
+        End Property"
+        End Function
+
+        Private Shared Function ExactAtProperty() As String
+            Return "
+        Public ReadOnly Property At(index As Integer) As String
+            Get
+                Return ""A"" & index.ToString()
+            End Get
+        End Property"
+        End Function
+
+        Private Function FamilyProducer(properties As String) As VisualBasicCompilation
+            Dim compilation = CreateCompilation(FamilyModule(properties), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            compilation.VerifyDiagnostics()
+            Return compilation
+        End Function
+
+        Private Sub VerifyFamilyVb(source As String, expected As String)
+            CompileAndVerify(CreateCompilation(source, options:=TestOptions.ReleaseExe, parseOptions:=VbNext), expectedOutput:=expected).VerifyDiagnostics()
+        End Sub
+
+        Private Sub VerifyFamilyCSharp(producer As VisualBasicCompilation, statements As String, expected As String)
+            CompileAndVerify(FamilyCSharp(producer, statements), expectedOutput:=expected).VerifyDiagnostics()
+        End Sub
+
+        Private Function FamilyCSharp(producer As VisualBasicCompilation, statements As String) As Microsoft.CodeAnalysis.CSharp.CSharpCompilation
+            Return CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var box = new Box();
+" & statements & "
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.ConsoleApplication))
+        End Function
+
+        Private Structure FamilyRecord
+            Public DefaultMember As String
+            Public Grouping As String
+            Public Marker As String
+        End Structure
+
+        Private Shared Function ReadFamilies(image As ImmutableArray(Of Byte)) As FamilyRecord()
+            Dim records As New List(Of FamilyRecord)
+            Using stream = New IO.MemoryStream(image.ToArray())
+                Using pe = New PEReader(stream)
+                    Dim reader = pe.GetMetadataReader()
+                    For Each handle In reader.TypeDefinitions
+                        Dim type = reader.GetTypeDefinition(handle)
+                        Dim name = reader.GetString(type.Name)
+                        If Not name.StartsWith("<G>$", StringComparison.Ordinal) Then
+                            Continue For
+                        End If
+
+                        Dim defaultMember = ReadDefaultMember(reader, type)
+                        If defaultMember Is Nothing Then
+                            Continue For
+                        End If
+
+                        Dim marker = ""
+                        For Each nestedHandle In type.GetNestedTypes()
+                            Dim nestedName = reader.GetString(reader.GetTypeDefinition(nestedHandle).Name)
+                            If nestedName.StartsWith("<M>$", StringComparison.Ordinal) Then
+                                marker = nestedName
+                            End If
+                        Next
+
+                        records.Add(New FamilyRecord With {.DefaultMember = defaultMember, .Grouping = name, .Marker = marker})
+                    Next
+                End Using
+            End Using
+
+            Return records.OrderBy(Function(record) record.DefaultMember, StringComparer.Ordinal).ToArray()
+        End Function
+
+        Private Shared Function ReadDefaultMember(reader As MetadataReader, type As TypeDefinition) As String
+            For Each handle In type.GetCustomAttributes()
+                Dim attribute = reader.GetCustomAttribute(handle)
+                If attribute.Constructor.Kind <> HandleKind.MemberReference Then
+                    Continue For
+                End If
+
+                Dim constructor = reader.GetMemberReference(CType(attribute.Constructor, MemberReferenceHandle))
+                If constructor.Parent.Kind <> HandleKind.TypeReference Then
+                    Continue For
+                End If
+
+                Dim parent = reader.GetTypeReference(CType(constructor.Parent, TypeReferenceHandle))
+                If reader.GetString(parent.Name) <> "DefaultMemberAttribute" Then
+                    Continue For
+                End If
+
+                Dim blob = reader.GetBlobReader(attribute.Value)
+                blob.ReadUInt16()
+                Return blob.ReadSerializedString()
+            Next
+
+            Return Nothing
+        End Function
+
+        Private Shared Function ReadGroupingNames(image As ImmutableArray(Of Byte)) As String()
+            Dim names As New List(Of String)
+            Using stream = New IO.MemoryStream(image.ToArray())
+                Using pe = New PEReader(stream)
+                    Dim reader = pe.GetMetadataReader()
+                    For Each handle In reader.TypeDefinitions
+                        Dim name = reader.GetString(reader.GetTypeDefinition(handle).Name)
+                        If name.StartsWith("<G>$", StringComparison.Ordinal) Then
+                            names.Add(name)
+                        End If
+                    Next
+                End Using
+            End Using
+
+            names.Sort(StringComparer.Ordinal)
+            Return names.ToArray()
+        End Function
+
+        Private Shared Sub AssertFamilies(producer As VisualBasicCompilation, ParamArray expected() As String)
+            Dim actual = ReadFamilies(producer.EmitToArray())
+            Assert.Equal(expected.Length \ 3, actual.Length)
+            For index = 0 To actual.Length - 1
+                Assert.Equal(expected(index * 3), actual(index).DefaultMember)
+                Assert.Equal(expected(index * 3 + 1), actual(index).Grouping)
+                Assert.Equal(expected(index * 3 + 2), actual(index).Marker)
+            Next
+        End Sub
+
+        Private Shared Sub AssertImplementationCount(producer As VisualBasicCompilation, methodName As String, expected As Integer)
+            Dim count = 0
+            Using stream = New IO.MemoryStream(producer.EmitToArray().ToArray())
+                Using pe = New PEReader(stream)
+                    Dim reader = pe.GetMetadataReader()
+                    For Each handle In reader.MethodDefinitions
+                        Dim method = reader.GetMethodDefinition(handle)
+                        If reader.GetString(method.Name) <> methodName Then
+                            Continue For
+                        End If
+
+                        Dim typeName = reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name)
+                        If typeName = "BoxExtensions" Then
+                            count += 1
+                        End If
+                    Next
+                End Using
+            End Using
+
+            Assert.Equal(expected, count)
+        End Sub
+
         Private Shared Function ExtensionConsumer(includeDefaultIndex As Boolean) As String
             Return "
 Module Program

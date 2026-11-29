@@ -71,6 +71,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
             Dim groups = New Dictionary(Of String, ArrayBuilder(Of SourcePropertySymbol))(StringComparer.Ordinal)
             Dim order = ArrayBuilder(Of String).GetInstance()
+            Dim pending = ArrayBuilder(Of SourcePropertySymbol).GetInstance()
             For Each member In container.GetMembers()
                 Dim [property] = TryCast(member, SourcePropertySymbol)
                 If [property] Is Nothing OrElse Not [property].IsExtensionProperty Then
@@ -82,7 +83,43 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                     Continue For
                 End If
 
-                Dim key = parameters(0).Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+                pending.Add([property])
+            Next
+
+            ' Parameterized properties have parameters beyond the receiver.
+            ' IdentifierComparison.ToLower counts same-name overloads as one family.
+            ' Zero or one family keeps the receiver key, and with it the existing
+            ' grouping and marker identities. Two or more families each use a
+            ' length-prefixed key, so declaration order does not choose which family
+            ' is visible. That transition changes the synthesized identity of every
+            ' separated family. Nonparameterized properties stay on the receiver key.
+            Dim familyCounts = New Dictionary(Of String, HashSet(Of String))(StringComparer.Ordinal)
+            For Each [property] In pending
+                Dim parameters = [property].Parameters
+                If parameters.Length <= 1 Then
+                    Continue For
+                End If
+
+                Dim receiverKey = parameters(0).Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+                Dim families As HashSet(Of String) = Nothing
+                If Not familyCounts.TryGetValue(receiverKey, families) Then
+                    families = New HashSet(Of String)(StringComparer.Ordinal)
+                    familyCounts.Add(receiverKey, families)
+                End If
+
+                families.Add(IdentifierComparison.ToLower([property].MetadataName))
+            Next
+
+            For Each [property] In pending
+                Dim parameters = [property].Parameters
+                Dim receiverKey = parameters(0).Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+                Dim key = receiverKey
+                Dim families As HashSet(Of String) = Nothing
+                If parameters.Length > 1 AndAlso familyCounts.TryGetValue(receiverKey, families) AndAlso families.Count > 1 Then
+                    Dim family = IdentifierComparison.ToLower([property].MetadataName)
+                    key = "P|" & receiverKey.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) & "|" & receiverKey & "|" & family
+                End If
+
                 Dim builder As ArrayBuilder(Of SourcePropertySymbol) = Nothing
                 If Not groups.TryGetValue(key, builder) Then
                     builder = ArrayBuilder(Of SourcePropertySymbol).GetInstance()
@@ -93,6 +130,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 builder.Add([property])
             Next
 
+            pending.Free()
             If order.Count = 0 Then
                 order.Free()
                 Return ImmutableArray(Of NamedTypeSymbol).Empty
