@@ -84,6 +84,8 @@ These rows are the Wave 1 catalog. Build them in the positions given in [Impleme
 
 These are gaps the current compiler already names. `TypeSymbol.vb` returns fixed "not a record / not a ref-like type / not a readonly structure / not a union" answers. Attributes for module initializers and `SkipLocalsInit` warn with `WRN_AttributeNotSupportedInVB`. Required-member attributes are rejected with `ERR_DoNotUseRequiredMember`. Generic attributes are called out as unsupported. Partial properties and partial events return nothing from the symbol API. `UnmanagedCallersOnly` is rejected in `SourceMethodSymbol.vb`.
 
+The sentences in this catalog that describe partial properties as stubbed, `Async Sub Main` as rejected, or overload-resolution priority as work still to schedule are the original inventory. Current status is `docs/vbnext-agent-handoff.md`. VB-009 slice 1b accepts `Async Function Main` on `vbnext`. `Async Sub Main` still reports `ERR_AsyncSubMain`. Overload-resolution priority is upstream Visual Basic 17.13 behavior, listed above as already in this tree. VB-015 slices 6a and 6b are done, and partial default properties are included in that contract.
+
 | Id | Feature | Notes |
 | --- | --- | --- |
 | VB-011 | Required members | Author and object-initializer enforcement. Depends on initializer binding. Natural follow-up to VB-002. |

@@ -2,6 +2,18 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — C# 13 and C# 14 verification closeout
+
+The closeout is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP13-CSHARP14-CLOSEOUT-REPORT.md`. Implementation `cf93681a4ed3594ea016bf5e949d253753baa5e8` completes partial default properties within the existing VB-015 contract. There is no overload-resolution production change.
+
+`Feature.OverloadResolutionPriority` stays on `LanguageVersion.VisualBasic17_13`. That mapping came from upstream commit `9c882b73d1ea4c92b850ce4309f3578a220cdcb2`. The SDK 11.0.100 Visual Basic compiler, SHA-256 `7C496611E89061481AE70C69F3733A63760DF0A5E9A9223C73756C89CA617C92`, returns 1 for the priority fixture on explicit 17.13, `default`, and `latest`. The assessment finding is reclassified as the existing upstream contract. Moving the feature to `VbNext` would remove genuine Visual Basic 17.13 behavior.
+
+`Partial Default Property Item(index As Integer) As Integer` is a defining declaration on explicit `vbnext`. The implementing declaration supplies the accessors, and `Default` must match. Visual Basic 17.13, `default`, and `latest` keep BC30025, BC30124, BC30269, and BC30639. The approved VB-015 scope in `docs/vbnext-phases.md` is slices 6a and 6b plus this default-property extension. That scope is technically complete. This assignment does not formally close VB-015, and it does not complete desktop development, Preview 1, or VB.Next 1.0.
+
+The candidate compiler is pending owner review and is not accepted. It was not deployed. Net10.0 Visual Basic SHA-256 `45DA2E683069A464D215D972A6053FBE11F94A150F18111C9381BE49EDF60502`. Netstandard2.0 Visual Basic SHA-256 `B5830CF66E239616D804CCFC1381493ACA9AF5BF028370A7A4E38DE31689613E`. The accepted compiler remains `57235a6f2a32ed13dacb429f55e1aa5487d86fe7`, net10.0 Visual Basic SHA-256 `FEB62853FBE72C310A76C10E6D13EB658C54870C44FF7CA77F1D38B737DBFF72`. C# and Common production source are unchanged since that accepted implementation. Their rebuilt hashes differ. VB-030, VB-039, and VB-187 remain closed. VB-107, the existing VB-117 classification, generic extension-block declaration syntax, and generic array-element nullable substitution remain separately tracked. Wave 37 was not started. Union metadata and closed-hierarchy metadata were not started.
+
+The assessment section below remains the historical record. Its statement that overload-resolution priority is a confirmed defect, and that a partial default property is not accepted, is superseded by this section.
+
 ## Current status — C# 13 and C# 14 feature verification
 
 The assessment is recorded in `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP13-CSHARP14-FEATURE-VERIFICATION-REPORT.md`. The accepted compiler remains `57235a6f2a32ed13dacb429f55e1aa5487d86fe7`. One confirmed defect: `Feature.OverloadResolutionPriority` is available on Visual Basic 17.13, so `default` and `latest` also honor the attribute. Partial `Default Property` is not accepted. Extension indexers are C# 15 and remain VB-107. No production source or permanent tests changed. VB-030, VB-039, and VB-187 remain closed. Wave 37 was not started. This assessment is not release acceptance.
