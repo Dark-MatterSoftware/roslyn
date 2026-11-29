@@ -37,9 +37,9 @@ The CompilationReference language-version correction is formally accepted. Alter
 
 ## Current status for property-family grouping implementation — November 28, 2026
 
-**The owner authorized permanent Variant B inside `ExtensionGroupingBuilder.Build`. Formal acceptance is pending. VB-039 remains open. Wave 37 was not started.**
+**Variant B is implemented inside `ExtensionGroupingBuilder.Build` and published. Formal acceptance is pending. VB-039 remains open. Wave 37 was not started.**
 
-Decisions A through P and the production boundary are recorded in `docs/vbnext-extension-property-family-grouping-implementation.md`. Variant A stays retired as an implementation candidate and its evidence stays preserved. The grouping-parameter correction, VB-030, and VB-187 stay closed. The mixed-case named-call defect stays a separate open candidate. The multi-parameter investigation section below is the evidence that preceded this authorization.
+The production change is 39 insertions and 1 deletion in `Build`. Zero or one parameterized family keeps the receiver key. Two or more differently named families use a length-prefixed family key and `IdentifierComparison.ToLower`. The established `Box` fixture still emits `<G>$8D07098A8288F079` and `<M>$7F93D3209D6E48BB` when it has one parameterized family, and that image is byte-identical to the accepted compiler. `Item` and `At` become `<G>$3911407031E8B6B9` / `<M>$4805D0364C30A62B` and `<G>$D7E216227B50A201` / `<M>$73244CD89C36C983`. C# discovers both indexers. Identical signatures remain BC30521 and CS0021. `box[4]` selects `At` when `At(Integer)` competes with optional `Item`. Compiled consumers keep `get_Item` and `get_At` across producer replacement. The mixed-case named-call defect stays a separate open candidate. The candidate net10.0 compiler is SHA-256 `C91773DDC7A87242B132CFA229D57FD99C85185F38C800F05F445C635B3CCB68`. The accepted compiler designation is unchanged. The detail is `docs/vbnext-extension-property-family-grouping-implementation.md`.
 
 ## Current status for property-family multi-parameter interoperability — November 28, 2026
 

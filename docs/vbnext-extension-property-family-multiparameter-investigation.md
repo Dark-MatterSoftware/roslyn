@@ -8,7 +8,7 @@ The cause is not the parameter count, the optional flag, or ParamArray. A sole o
 
 C# reports the failed extension-indexer overload resolution as CS0021. `TryBindExtensionIndexerCandidates` in `Binder_Expressions.cs` discards the resolution result when it does not succeed, and `BadIndexerExpression` then emits `ERR_BadIndexLHS`. The public semantic model therefore has no symbol and no candidates. That empty candidate list does not show that the internal set was empty. Both properties are imported, both are `IsIndexer`, and each one binds when it is compiled alone.
 
-Variant B remains the provisional candidate because a single family still uses `<G>$8D07098A8288F079` and `<M>$7F93D3209D6E48BB`. Variant A changes that identity even for one family. Neither variant is approved. Experimental compiler hashes identify the preserved artifacts only. A future production compiler is not required to match them.
+Variant B is now the authorized production architecture inside `ExtensionGroupingBuilder.Build`. The implementation record is [vbnext-extension-property-family-grouping-implementation.md](vbnext-extension-property-family-grouping-implementation.md). Formal acceptance is pending. The text above is the investigation record and was not rewritten. Experimental compiler hashes identify the preserved artifacts only. A production compiler is not required to match them.
 
 `GetDefaultMembers` on .NET 11.0.0 returns `Item` for a single-family grouping and one named member for each separated grouping. Optional `column` is `IsOptional` and `HasDefaultValue`, with default `2`. This is not a universal reflection claim.
 

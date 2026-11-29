@@ -11,6 +11,8 @@ Executed order variants:
 - `Cell` first: C# `box[true]` prints `1`.
 - Partial files follow the same rule. The grouping hash stays `<G>$8D07098A8288F079`.
 
+The owner later replaced first-declared selection with Variant B. The production record is [vbnext-extension-property-family-grouping-implementation.md](vbnext-extension-property-family-grouping-implementation.md). Formal acceptance is pending. This assessment remains the policy record.
+
 Same-name overloads of `Item` are all C# indexers. Two modules, and therefore two attributes, make both `box[4]` and `box["abc"]` run. Two extension blocks in one module do not. C# source puts every indexer in one grouping under the metadata name `Item`; that is a C# choice, not a rule VB must copy. `box.At("abc")` is CS1061, so the C# surface for these properties is indexer syntax.
 
 The recommendation is separate groupings, one per property family, with same-name overloads left together. The key would add a culture-invariant case-folded property name to the existing hash. Implementation accessor names stay. Synthesized grouping and marker names change. The C# importer already walks every grouping-shaped nested type, but this compiler has not yet emitted two groupings from one module. That emission proof is the next assignment and is not authorized here.

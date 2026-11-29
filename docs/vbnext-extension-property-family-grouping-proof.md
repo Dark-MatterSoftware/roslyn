@@ -14,4 +14,6 @@ The proof recorded CS0021 for a multi-parameter indexer once its family was sepa
 
 The accepted net10.0 compiler remains SHA-256 `B7C97C8A63993CC5312084B8FC1C9317399EC4ABD6B674382C662B23CA61F9B2`. The Variant B proof compiler is SHA-256 `C965ADF1B8F642D11E0FA04014A3C2F4FCA31AD053E951FDA886E82EB2BC3B5B` and is not the baseline.
 
+The owner later authorized Variant B as the permanent architecture inside `ExtensionGroupingBuilder.Build`. The production implementation and its verification are [vbnext-extension-property-family-grouping-implementation.md](vbnext-extension-property-family-grouping-implementation.md). Formal acceptance is pending. This proof is historical evidence and was not rewritten.
+
 The report is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-PROPERTY-FAMILY-GROUPING-PROOF-REPORT.md`. The raw evidence directory is `D:\Development\VBNext\Evidence\LanguageCompletion\ExtensionPropertyFamilyGroupingProof`. Permanent implementation requires a separate owner decision. Wave 37 was not started.
