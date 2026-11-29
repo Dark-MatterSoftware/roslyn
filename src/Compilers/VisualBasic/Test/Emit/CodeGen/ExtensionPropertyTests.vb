@@ -5146,6 +5146,641 @@ End Module
 "
         End Function
 
+        <Fact>
+        Public Sub ExtensionProperty_NestedBinder_SelectsApplicableProperty()
+            Dim selected = CreateCompilation(NestedBinderSource(
+                nearProperty:="Public ReadOnly Property Item(key As String) As String" & vbCrLf &
+                    "            Get" & vbCrLf &
+                    "                Return ""near""",
+                farProperty:="Public ReadOnly Property Item(index As Integer) As String" & vbCrLf &
+                    "            Get" & vbCrLf &
+                    "                Return ""far""",
+                nearMethod:="Public Function Describe(box As Box, key As String) As String" & vbCrLf &
+                    "        Return ""near-method""",
+                farMethod:="Public Function Describe(box As Box, index As Integer) As String" & vbCrLf &
+                    "        Return ""far-method""",
+                body:="
+                System.Console.Write(box.Item(4))
+                System.Console.Write(box.Item(""ab""))
+                System.Console.Write(box(4))
+                System.Console.Write(box(""ab""))
+                System.Console.Write(box.Describe(4))
+                System.Console.Write(box.Describe(""ab""))"), options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(selected, expectedOutput:="farnearfarnearfar-methodnear-method").VerifyDiagnostics()
+
+            Dim reversed = CreateCompilation(NestedBinderSource(
+                nearProperty:="Public ReadOnly Property Item(index As Integer) As String" & vbCrLf &
+                    "            Get" & vbCrLf &
+                    "                Return ""near""",
+                farProperty:="Public ReadOnly Property Item(key As String) As String" & vbCrLf &
+                    "            Get" & vbCrLf &
+                    "                Return ""far""",
+                nearMethod:="Public Function Describe(box As Box, index As Integer) As String" & vbCrLf &
+                    "        Return ""near-method""",
+                farMethod:="Public Function Describe(box As Box, key As String) As String" & vbCrLf &
+                    "        Return ""far-method""",
+                body:="
+                System.Console.Write(box.Item(4))
+                System.Console.Write(box.Item(""ab""))
+                System.Console.Write(box(4))
+                System.Console.Write(box(""ab""))"), options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(reversed, expectedOutput:="nearfarnearfar").VerifyDiagnostics()
+
+            Dim better = CreateCompilation(NestedBinderSource(
+                nearProperty:="Public ReadOnly Property Item(amount As Long) As String" & vbCrLf &
+                    "            Get" & vbCrLf &
+                    "                Return ""near-long""",
+                farProperty:="Public ReadOnly Property Item(index As Integer) As String" & vbCrLf &
+                    "            Get" & vbCrLf &
+                    "                Return ""far-int""",
+                nearMethod:="Public Function Describe(box As Box, amount As Long) As String" & vbCrLf &
+                    "        Return ""near-method""",
+                farMethod:="Public Function Describe(box As Box, index As Integer) As String" & vbCrLf &
+                    "        Return ""far-method""",
+                body:="
+                System.Console.Write(box.Item(1))
+                System.Console.Write(box.Describe(1))"), options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(better, expectedOutput:="far-intfar-method").VerifyDiagnostics()
+
+            Dim ambiguous = CreateCompilation(NestedBinderSource(
+                nearProperty:="Public ReadOnly Property Item(index As Integer) As String" & vbCrLf &
+                    "            Get" & vbCrLf &
+                    "                Return ""near""",
+                farProperty:="Public ReadOnly Property Item(index As Integer) As String" & vbCrLf &
+                    "            Get" & vbCrLf &
+                    "                Return ""far""",
+                nearMethod:="Public Function Describe(box As Box, index As Integer) As String" & vbCrLf &
+                    "        Return ""near-method""",
+                farMethod:="Public Function Describe(box As Box, index As Integer) As String" & vbCrLf &
+                    "        Return ""far-method""",
+                body:="
+                Dim value = box.Item(1)
+                System.Console.Write(box.Describe(1))"), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(ambiguous.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoMostSpecificOverload2)
+            Dim invocation = ambiguous.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType(Of Syntax.InvocationExpressionSyntax)().First(Function(node) node.ToString() = "box.Describe(1)")
+            Dim method = DirectCast(ambiguous.GetSemanticModel(ambiguous.SyntaxTrees.Single()).GetSymbolInfo(invocation).Symbol, IMethodSymbol)
+            Assert.Equal("NearExtensions", method.ContainingType.Name)
+
+            Dim markers = CreateCompilation("
+Namespace Outer
+    Public Module FarExtensions
+        Extension(source As String)
+            Public ReadOnly Property Marker As String
+                Get
+                    Return ""far""
+                End Get
+            End Property
+        End Extension
+    End Module
+    Namespace Inner
+        Public Module NearExtensions
+            Extension(source As String)
+                Public ReadOnly Property Marker As String
+                    Get
+                        Return ""near""
+                    End Get
+                End Property
+            End Extension
+        End Module
+        Module Program
+            Sub Main()
+                Dim value = ""ab"".Marker
+            End Sub
+        End Module
+    End Namespace
+End Namespace
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(markers.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoMostSpecificOverload2)
+
+            Dim hidden = CreateCompilation("
+Namespace Outer
+    Public Class Box
+    End Class
+    Public Module FarExtensions
+        Extension(box As Box)
+            Public ReadOnly Property Item(index As Integer) As String
+                Get
+                    Return ""far""
+                End Get
+            End Property
+        End Extension
+    End Module
+End Namespace
+Module Program
+    Sub Main()
+        Dim box As New Outer.Box()
+        Dim value = box.Item(4)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(hidden.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NameNotMember2)
+
+            Dim instance = CreateCompilation("
+Public Class Box
+    Public ReadOnly Default Property Item(index As Integer) As String
+        Get
+            Return ""instance""
+        End Get
+    End Property
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""extension""
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box(4))
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(instance, expectedOutput:="instanceinstance").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_FriendOverload_SameAssemblySelectsByArgument()
+            Dim forward = FriendOverloadCompilation(stringFirst:=False)
+            CompileAndVerify(forward, expectedOutput:="40abSI4=9SSab=z40ab").VerifyDiagnostics()
+            Dim reversed = FriendOverloadCompilation(stringFirst:=True)
+            CompileAndVerify(reversed, expectedOutput:="40abSI4=9SSab=z40ab").VerifyDiagnostics()
+
+            Dim producer = CreateCompilation(FriendOverloadSource(stringFirst:=False), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim external = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim value = box.Item(4)
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, assemblyName:="OtherConsumer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(external.GetDiagnostics(), Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_WriteOnlyDefault_AssignsSelectedOverload()
+            Dim compilation = CreateCompilation(WriteOnlyDefaultSource(stringFirst:=False), options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="RI4=d;RSab=e;RI4=n;RSab=m;").VerifyDiagnostics()
+            CompileAndVerify(CreateCompilation(WriteOnlyDefaultSource(stringFirst:=True), options:=TestOptions.ReleaseExe, parseOptions:=VbNext), expectedOutput:="RI4=d;RSab=e;RI4=n;RSab=m;").VerifyDiagnostics()
+
+            Dim reading = CreateCompilation("
+Public Class Box
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim value = box(1)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(reading.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoGetProperty1)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_MixedModule_PreservesFlagsAndForms()
+            Dim compilation = CreateCompilation("
+Public Class Box
+    Public Last As String
+End Class
+Public Module OrdinaryOnly
+    Public Function OrdinaryMethod() As Integer
+        Return 1
+    End Function
+    Public ReadOnly Property OrdinaryProperty As String
+        Get
+            Return ""P""
+        End Get
+    End Property
+End Module
+Public Module MethodsOnly
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Count(box As Box) As String
+        Return ""W""
+    End Function
+End Module
+Public Module Mixed
+    Public Function OrdinaryMethod() As Integer
+        Return 2
+    End Function
+    Public ReadOnly Property OrdinaryProperty As String
+        Get
+            Return ""Q""
+        End Get
+    End Property
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Word(box As Box) As String
+        Return ""T""
+    End Function
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Tail(box As Box, Optional count As Integer = 3) As Integer
+        Return count
+    End Function
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Parts(box As Box, ParamArray values() As String) As Integer
+        Return values.Length
+    End Function
+    Extension(box As Box)
+        Public Shared Function Tag() As String
+            Return ""G""
+        End Function
+        Public ReadOnly Property Marker As String
+            Get
+                Return ""M""
+            End Get
+        End Property
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index
+            End Get
+        End Property
+        Public ReadOnly Property At(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(OrdinaryOnly.OrdinaryMethod())
+        System.Console.Write(OrdinaryOnly.OrdinaryProperty)
+        System.Console.Write(Mixed.OrdinaryMethod())
+        System.Console.Write(Mixed.OrdinaryProperty)
+        System.Console.Write(box.Word())
+        System.Console.Write(Mixed.Tag())
+        System.Console.Write(box.Marker)
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.At(""ab""))
+        System.Console.Write(box(4))
+        System.Console.Write(box(""ab""))
+        System.Console.Write(box.Tail())
+        System.Console.Write(box.Parts(""a"", ""b""))
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            CompileAndVerify(compilation, expectedOutput:="1P2QTGM4ab4ab32").VerifyDiagnostics()
+            Dim image = compilation.EmitToArray()
+            AssertModuleFlags(image, "OrdinaryOnly", abstractModule:=False)
+            AssertModuleFlags(image, "MethodsOnly", abstractModule:=False)
+            AssertModuleFlags(image, "Mixed", abstractModule:=True)
+            Assert.True(ReadGroupingNames(image).Any(Function(name) name.StartsWith("<G>$", StringComparison.Ordinal)))
+            Assert.Contains("<M>$", ReadMarkerNames(image))
+
+            Dim legacy = CreateCompilation("
+Imports System.Runtime.CompilerServices
+Public Module OrdinaryOnly
+    Public Function OrdinaryMethod() As Integer
+        Return 1
+    End Function
+    <Extension>
+    Public Function Word(value As String) As Integer
+        Return value.Length
+    End Function
+End Module
+Module Program
+    Sub Main()
+        System.Console.Write(OrdinaryOnly.OrdinaryMethod())
+        System.Console.Write(""ab"".Word())
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=Vb17_13)
+            CompileAndVerify(legacy, expectedOutput:="12").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_ReturnTypeAttribute_StaysOnGetterReturn()
+            Dim producer = CreateCompilation("
+Imports System
+<AttributeUsage(AttributeTargets.ReturnValue, AllowMultiple:=False)>
+Public Class ReturnNoteAttribute
+    Inherits Attribute
+    Public Sub New(text As String)
+    End Sub
+    Public Property Extra As Integer
+End Class
+<AttributeUsage(AttributeTargets.Property)>
+Public Class NoteAttribute
+    Inherits Attribute
+    Public Sub New(text As String)
+    End Sub
+End Class
+<AttributeUsage(AttributeTargets.Method)>
+Public Class AccessorNoteAttribute
+    Inherits Attribute
+    Public Sub New(text As String)
+    End Sub
+End Class
+Public Class Box
+    <Note(""ordinary-property"")>
+    Public ReadOnly Property Ordinary As <ReturnNote(""ordinary"", Extra:=2)> String
+        <AccessorNote(""ordinary-read"")>
+        Get
+            Return ""o""
+        End Get
+    End Property
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        <Note(""kept"")>
+        Public Property Item(index As Integer) As <ReturnNote(""item"", Extra:=3)> String
+            <AccessorNote(""read"")>
+            Get
+                Return ""v""
+            End Get
+            <AccessorNote(""write"")>
+            Set(value As String)
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim ordinary = box.Ordinary
+        Dim named = box.Item(1)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim reduced = BoundProperty(producer, "Item")
+            AssertReturnNote(reduced.GetMethod.GetReturnTypeAttributes(), "item", 3)
+            AssertReturnNote(reduced.GetMethod.ReducedFrom.GetReturnTypeAttributes(), "item", 3)
+            Assert.DoesNotContain(reduced.GetAttributes(), Function(attribute) attribute.AttributeClass.Name = "ReturnNoteAttribute")
+            Assert.Equal("kept", reduced.GetAttributes().Single(Function(attribute) attribute.AttributeClass.Name = "NoteAttribute").ConstructorArguments(0).Value)
+            Assert.Empty(reduced.SetMethod.GetReturnTypeAttributes())
+            Assert.Equal("write", reduced.SetMethod.GetAttributes().Single(Function(attribute) attribute.AttributeClass.Name = "AccessorNoteAttribute").ConstructorArguments(0).Value)
+            Assert.Equal("read", reduced.GetMethod.GetAttributes().Single(Function(attribute) attribute.AttributeClass.Name = "AccessorNoteAttribute").ConstructorArguments(0).Value)
+            Dim ordinary = BoundProperty(producer, "Ordinary")
+            AssertReturnNote(ordinary.GetMethod.GetReturnTypeAttributes(), "ordinary", 2)
+            Assert.DoesNotContain(ordinary.GetAttributes(), Function(attribute) attribute.AttributeClass.Name = "ReturnNoteAttribute")
+
+            Dim emitted = producer.EmitToArray()
+            Assert.Equal("ReturnNoteAttribute", ReturnParameterAttributeNames(emitted, "get_Item", grouping:=False))
+            Assert.Equal("ReturnNoteAttribute", ReturnParameterAttributeNames(emitted, "get_Item", grouping:=True))
+            Assert.Equal("", ReturnParameterAttributeNames(emitted, "set_Item", grouping:=False))
+            Assert.Equal("", ReturnParameterAttributeNames(emitted, "set_Item", grouping:=True))
+            Assert.Equal(0, AttributeCount(MemberAttributeNames(emitted, "Item", grouping:=True, isProperty:=True), "ReturnNoteAttribute"))
+            Assert.Equal(0, AttributeCount(MemberAttributeNames(emitted, "<Extension>$", grouping:=False, isProperty:=False), "ReturnNoteAttribute"))
+            Assert.Contains("NoteAttribute", MemberAttributeNames(emitted, "Item", grouping:=True, isProperty:=True))
+            Assert.Contains("AccessorNoteAttribute", MemberAttributeNames(emitted, "get_Item", grouping:=True, isProperty:=False))
+            Assert.Contains("AccessorNoteAttribute", MemberAttributeNames(emitted, "set_Item", grouping:=True, isProperty:=False))
+
+            Dim metadataOnly = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim named = box.Item(1)
+        Dim ordinary = box.Ordinary
+    End Sub
+End Module
+", references:={MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            metadataOnly.VerifyDiagnostics()
+            AssertReturnNote(BoundProperty(metadataOnly, "Item").GetMethod.GetReturnTypeAttributes(), "item", 3)
+            AssertReturnNote(BoundProperty(metadataOnly, "Ordinary").GetMethod.GetReturnTypeAttributes(), "ordinary", 2)
+            Assert.Empty(BoundProperty(metadataOnly, "Item").SetMethod.GetReturnTypeAttributes())
+
+            Dim csharp = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var box = new Box();
+        var named = box[1];
+        var ordinary = box.Ordinary;
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            csharp.VerifyDiagnostics()
+            Dim tree = csharp.SyntaxTrees.Single()
+            Dim model = csharp.GetSemanticModel(tree)
+            Dim indexed = tree.GetRoot().DescendantNodes().OfType(Of Microsoft.CodeAnalysis.CSharp.Syntax.ElementAccessExpressionSyntax)().Single()
+            AssertReturnNote(DirectCast(model.GetSymbolInfo(indexed).Symbol, IPropertySymbol).GetMethod.GetReturnTypeAttributes(), "item", 3)
+            Dim ordinaryAccess = tree.GetRoot().DescendantNodes().OfType(Of Microsoft.CodeAnalysis.CSharp.Syntax.MemberAccessExpressionSyntax)().Single(Function(access) access.Name.Identifier.ValueText = "Ordinary")
+            AssertReturnNote(DirectCast(model.GetSymbolInfo(ordinaryAccess).Symbol, IPropertySymbol).GetMethod.GetReturnTypeAttributes(), "ordinary", 2)
+        End Sub
+
+        Private Shared Function NestedBinderSource(nearProperty As String, farProperty As String, nearMethod As String, farMethod As String, body As String) As String
+            Return "
+Namespace Outer
+    Public Class Box
+    End Class
+    Public Module FarExtensions
+        Extension(box As Box)
+            " & farProperty & "
+            End Get
+            End Property
+        End Extension
+        <System.Runtime.CompilerServices.Extension>
+        " & farMethod & "
+        End Function
+    End Module
+    Namespace Inner
+        Public Module NearExtensions
+            Extension(box As Box)
+                " & nearProperty & "
+            End Get
+            End Property
+            End Extension
+            <System.Runtime.CompilerServices.Extension>
+            " & nearMethod & "
+        End Function
+        End Module
+        Module Program
+            Sub Main()
+                Dim box As New Box()
+                " & body & "
+            End Sub
+        End Module
+    End Namespace
+End Namespace
+"
+        End Function
+
+        Private Shared Function FriendOverloadCompilation(stringFirst As Boolean) As VisualBasicCompilation
+            Return CreateCompilation(FriendOverloadSource(stringFirst) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.Item(""ab""))
+        box.Item(4) = 9
+        System.Console.Write(box.Last)
+        box.Item(""ab"") = ""z""
+        System.Console.Write(box.Last)
+        System.Console.Write(box(4))
+        System.Console.Write(box(""ab""))
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+        End Function
+
+        Private Shared Function FriendOverloadSource(stringFirst As Boolean) As String
+            Dim integerProperty = "
+        Friend Property Item(index As Integer) As Integer
+            Get
+                box.Last = ""GI"" & index.ToString()
+                Return index * 10
+            End Get
+            Set(value As Integer)
+                box.Last = ""SI"" & index.ToString() & ""="" & value.ToString()
+            End Set
+        End Property
+"
+            Dim stringProperty = "
+        Friend Property ITEM(key As String) As String
+            Get
+                box.Last = ""GS"" & key
+                Return key
+            End Get
+            Set(value As String)
+                box.Last = ""SS"" & key & ""="" & value
+            End Set
+        End Property
+"
+            Return "
+Public Class Box
+    Public Last As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+" & If(stringFirst, stringProperty & integerProperty, integerProperty & stringProperty) & "
+    End Extension
+End Module
+"
+        End Function
+
+        Private Shared Function WriteOnlyDefaultSource(stringFirst As Boolean) As String
+            Dim integerProperty = "
+        Public WriteOnly Property Item(index As Integer) As String
+            Set(value As String)
+                Box.Log &= ""I"" & index.ToString() & ""="" & value & "";""
+            End Set
+        End Property
+"
+            Dim stringProperty = "
+        Public WriteOnly Property ITEM(key As String) As String
+            Set(value As String)
+                Box.Log &= ""S"" & key & ""="" & value & "";""
+            End Set
+        End Property
+"
+            Return "
+Public Class Box
+    Public Shared Log As String = """"
+    Public Shared Function Make() As Box
+        Log &= ""R""
+        Return New Box()
+    End Function
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+" & If(stringFirst, stringProperty & integerProperty, integerProperty & stringProperty) & "
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Box.Make()(4) = ""d""
+        Box.Make()(""ab"") = ""e""
+        Box.Make().Item(4) = ""n""
+        Box.Make().Item(""ab"") = ""m""
+        System.Console.Write(Box.Log)
+    End Sub
+End Module
+"
+        End Function
+
+        Private Shared Sub AssertModuleFlags(image As ImmutableArray(Of Byte), moduleName As String, abstractModule As Boolean)
+            Using stream = New IO.MemoryStream(image.ToArray())
+                Using reader = New PEReader(stream)
+                    Dim metadata = reader.GetMetadataReader()
+                    For Each handle In metadata.TypeDefinitions
+                        Dim type = metadata.GetTypeDefinition(handle)
+                        If metadata.GetString(type.Name) <> moduleName Then
+                            Continue For
+                        End If
+
+                        Assert.Equal(abstractModule, (type.Attributes And TypeAttributes.Abstract) <> 0)
+                        Assert.Equal(TypeAttributes.Sealed, type.Attributes And TypeAttributes.Sealed)
+                        Return
+                    Next
+                End Using
+            End Using
+
+            Assert.Fail(moduleName & " was not emitted.")
+        End Sub
+
+        Private Shared Function ReadMarkerNames(image As ImmutableArray(Of Byte)) As String
+            Dim names As New List(Of String)
+            Using stream = New IO.MemoryStream(image.ToArray())
+                Using reader = New PEReader(stream)
+                    Dim metadata = reader.GetMetadataReader()
+                    For Each handle In metadata.TypeDefinitions
+                        Dim name = metadata.GetString(metadata.GetTypeDefinition(handle).Name)
+                        If name.StartsWith("<M>$", StringComparison.Ordinal) Then
+                            names.Add(name)
+                        End If
+                    Next
+                End Using
+            End Using
+
+            Return String.Join(",", names)
+        End Function
+
+        Private Shared Sub AssertReturnNote(attributes As ImmutableArray(Of AttributeData), text As String, extra As Integer)
+            Dim note = attributes.Single(Function(attribute) attribute.AttributeClass.Name = "ReturnNoteAttribute")
+            Assert.Equal(text, note.ConstructorArguments(0).Value)
+            Assert.Equal(extra, note.NamedArguments.Single().Value.Value)
+        End Sub
+
+        Private Shared Function ReturnParameterAttributeNames(image As ImmutableArray(Of Byte), methodName As String, grouping As Boolean) As String
+            Using stream = New IO.MemoryStream(image.ToArray())
+                Using reader = New PEReader(stream)
+                    Dim metadata = reader.GetMetadataReader()
+                    Dim names As New List(Of String)
+                    For Each handle In metadata.MethodDefinitions
+                        Dim method = metadata.GetMethodDefinition(handle)
+                        If metadata.GetString(method.Name) <> methodName Then
+                            Continue For
+                        End If
+
+                        Dim typeName = metadata.GetString(metadata.GetTypeDefinition(method.GetDeclaringType()).Name)
+                        If typeName.StartsWith("<G>$", StringComparison.Ordinal) <> grouping Then
+                            Continue For
+                        End If
+
+                        For Each parameterHandle In method.GetParameters()
+                            Dim parameter = metadata.GetParameter(parameterHandle)
+                            If parameter.SequenceNumber <> 0 Then
+                                Continue For
+                            End If
+
+                            For Each attributeHandle In parameter.GetCustomAttributes()
+                                names.Add(AttributeTypeName(metadata, metadata.GetCustomAttribute(attributeHandle)))
+                            Next
+                        Next
+                    Next
+
+                    names.Sort(StringComparer.Ordinal)
+                    Return String.Join(",", names)
+                End Using
+            End Using
+        End Function
+
         Private Shared Function NamedCalls() As String
             Return "
 Module Program
