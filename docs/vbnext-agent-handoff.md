@@ -37,7 +37,13 @@ The CompilationReference language-version correction is formally accepted. Alter
 
 ## Current status for extension grouping parameter metadata — November 28, 2026
 
-**The owner accepts the multiple parameterized extension-property metadata assessment and authorizes grouping-parameter forwarding. The correction is not implemented or verified. `DefaultMemberAttribute` selection stays deferred. Earlier corrections stay accepted. VB-039 remains open.**
+**Grouping-parameter forwarding is implemented and technically verified. It is not formally owner-accepted. `DefaultMemberAttribute` selection stays deferred. VB-039 remains open.**
+
+Acceptance of the assessment is `5e7e7eac7faf2eaa11edff8fd911c0c166c3873d`. Production commit `15d7222575896117e1b11b675c648d6f672db515` changes `ExtensionGroupingMethodSymbol.CopyParameter` only. Net10.0 RED was 6 failed and 1 passed after the caller fixture used `TargetFramework.Net50`. GREEN was 7 passed. Unique regression total is 337 passed and 1 skipped (`Retarget_Events`). Corrected net10.0 compiler SHA-256 `B7C97C8A63993CC5312084B8FC1C9317399EC4ABD6B674382C662B23CA61F9B2`. VB runtime output is `42|47|43`. Companion C# output is `42|42|47|44`. The previous producer is CS0021 for that C# program. The report is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-GROUPING-PARAMETER-CORRECTION-REPORT.md`, 6,424 bytes, SHA-256 `A0224CAD97AAC8A65D309D7CE46122BBA06028D635DB9E2D1FFF54A4C2E803F3`. Wave 37 was not started.
+
+## Current status for extension grouping parameter authorization — November 28, 2026
+
+This entry is superseded by the verification section above. **The owner accepts the multiple parameterized extension-property metadata assessment and authorizes grouping-parameter forwarding. The correction is not implemented or verified. `DefaultMemberAttribute` selection stays deferred. Earlier corrections stay accepted. VB-039 remains open.**
 
 The authorized change is `ExtensionGroupingMethodSymbol.CopyParameter` only. It has not been written. Wave 37 was not started.
 

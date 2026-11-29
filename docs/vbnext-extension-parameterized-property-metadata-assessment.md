@@ -1,6 +1,6 @@
 # Multiple parameterized extension-property metadata
 
-The owner accepts this assessment, including its documented verification limits. The owner authorizes forwarding grouping-parameter metadata in `ExtensionGroupingMethodSymbol.CopyParameter`. That correction is not implemented in this acceptance. `DefaultMemberAttribute` selection stays deferred and is not accepted as a permanent policy. Earlier corrections stay accepted. VB-039 remains open.
+The owner accepts this assessment, including its documented verification limits. The owner authorizes forwarding grouping-parameter metadata in `ExtensionGroupingMethodSymbol.CopyParameter`. That correction is implemented in `15d7222575896117e1b11b675c648d6f672db515` and is technically verified. It is not formally owner-accepted. `DefaultMemberAttribute` selection stays deferred and is not accepted as a permanent policy. Earlier corrections stay accepted. VB-039 remains open.
 
 This assessment is complete and is not itself a correction. The optional-index correction remains accepted. VB-039 remains open. The evidence is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-PARAMETERIZED-PROPERTY-METADATA-ASSESSMENT-REPORT.md`, 22,838 bytes, SHA-256 `02FADEBEA6995932A54531E482F6FAE21D51E16871E1C4AC72D07995C88C34F0`.
 
