@@ -134,8 +134,12 @@ HandleMethodBase:
                             Exit Select
 
                         Else
-                            isPropertyBlock = modifiers.Any(SyntaxKind.DefaultKeyword,
-                                                            SyntaxKind.IteratorKeyword)
+                            ' Default and Iterator properties are blocks. A Partial default property on vbnext
+                            ' is a definition until an accessor appears, like any other Partial property.
+                            Dim partialDefinition = modifiers.Any(SyntaxKind.PartialKeyword) AndAlso
+                                                    Parser.Options.LanguageVersion >= LanguageVersion.VbNext
+                            isPropertyBlock = modifiers.Any(SyntaxKind.IteratorKeyword) OrElse
+                                              (modifiers.Any(SyntaxKind.DefaultKeyword) AndAlso Not partialDefinition)
                         End If
                     End If
 

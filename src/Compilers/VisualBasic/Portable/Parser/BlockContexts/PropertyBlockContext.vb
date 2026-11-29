@@ -124,7 +124,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Syntax.InternalSyntax
             Dim beginBlockStmt As PropertyStatementSyntax = DirectCast(BeginStatement, PropertyStatementSyntax)
 
             ' Check if auto property has params. A property without a body in an interface is abstract, not auto-implemented.
-            If Not _isInInterface AndAlso beginBlockStmt.ParameterList IsNot Nothing AndAlso beginBlockStmt.ParameterList.Parameters.Count > 0 Then
+            ' A Partial property on vbnext is a definition, not an auto property, even when it has parameters.
+            Dim partialDefinition = beginBlockStmt.Modifiers.Any(SyntaxKind.PartialKeyword) AndAlso
+                                    Parser.Options.LanguageVersion >= LanguageVersion.VbNext
+            If Not _isInInterface AndAlso Not partialDefinition AndAlso beginBlockStmt.ParameterList IsNot Nothing AndAlso beginBlockStmt.ParameterList.Parameters.Count > 0 Then
                 beginBlockStmt = New PropertyStatementSyntax(beginBlockStmt.Kind,
                                                              beginBlockStmt.AttributeLists.Node,
                                                              beginBlockStmt.Modifiers.Node,

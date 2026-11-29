@@ -2520,6 +2520,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
         Private Shared Function PartialPropertyModifiersMatch(left As SourcePropertySymbol, right As SourcePropertySymbol) As Boolean
             If left.IsReadOnly <> right.IsReadOnly OrElse
                left.IsWriteOnly <> right.IsWriteOnly OrElse
+               left.IsDefault <> right.IsDefault OrElse
                left.IsShared <> right.IsShared OrElse
                left.DeclaredAccessibility <> right.DeclaredAccessibility OrElse
                left.ParameterCount <> right.ParameterCount Then
