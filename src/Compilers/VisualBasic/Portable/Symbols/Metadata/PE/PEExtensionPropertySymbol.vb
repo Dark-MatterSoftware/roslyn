@@ -167,6 +167,16 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                 Return Microsoft.Cci.CallingConvention.Default
             End Get
         End Property
+
+        Public Overrides Function GetAttributes() As ImmutableArray(Of VisualBasicAttributeData)
+            Return _declaration.GetAttributes()
+        End Function
+
+        Friend Overrides ReadOnly Property ObsoleteAttributeData As ObsoleteAttributeData
+            Get
+                Return _declaration.ObsoleteAttributeData
+            End Get
+        End Property
     End Class
 
 End Namespace

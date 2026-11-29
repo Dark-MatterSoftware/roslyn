@@ -603,6 +603,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
     Friend NotInheritable Class ExtensionGroupingPropertySymbol
         Inherits SynthesizedPropertyBase
 
+        Private ReadOnly _source As SourcePropertySymbol
         Private ReadOnly _container As NamedTypeSymbol
         Private ReadOnly _name As String
         Private ReadOnly _type As TypeSymbol
@@ -619,6 +620,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                        setter As MethodSymbol,
                        markerName As String)
             _container = container
+            _source = source
             _name = source.MetadataName
             _type = source.Type
             _typeModifiers = source.TypeCustomModifiers
@@ -721,6 +723,18 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             AddSynthesizedAttribute(attributes, moduleBuilder.TrySynthesizeExtensionMarkerAttribute(_markerName))
         End Sub
 
+        Public Overrides Function GetAttributes() As ImmutableArray(Of VisualBasicAttributeData)
+            ' The grouping property is the metadata declaration. Its user attributes are the
+            ' source property's attributes. The marker is added separately.
+            Return _source.GetAttributes()
+        End Function
+
+        Friend Overrides ReadOnly Property ObsoleteAttributeData As ObsoleteAttributeData
+            Get
+                Return _source.ObsoleteAttributeData
+            End Get
+        End Property
+
     End Class
 
     Friend NotInheritable Class ExtensionGroupingMethodSymbol
@@ -730,6 +744,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
         Private ReadOnly _returnType As TypeSymbol
         Private ReadOnly _methodKind As MethodKind
         Private ReadOnly _accessibility As Accessibility
+        Private ReadOnly _implementation As MethodSymbol
         Private ReadOnly _markerName As String
         Private ReadOnly _throw As Boolean
         Private ReadOnly _specialName As Boolean
@@ -741,6 +756,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             _returnType = implementation.ReturnType
             _methodKind = kind
             _accessibility = implementation.DeclaredAccessibility
+            _implementation = implementation
             _markerName = markerName
             _throw = True
             _specialName = True
@@ -836,6 +852,23 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                     isOptionalUse:=True))
             End If
         End Sub
+
+        Public Overrides Function GetAttributes() As ImmutableArray(Of VisualBasicAttributeData)
+            If _implementation Is Nothing Then
+                Return ImmutableArray(Of VisualBasicAttributeData).Empty
+            End If
+
+            ' Accessor attributes stay with the accessor. Property attributes are not copied here.
+            Return _implementation.GetAttributes()
+        End Function
+
+        Public Overrides Function GetReturnTypeAttributes() As ImmutableArray(Of VisualBasicAttributeData)
+            If _implementation Is Nothing Then
+                Return ImmutableArray(Of VisualBasicAttributeData).Empty
+            End If
+
+            Return _implementation.GetReturnTypeAttributes()
+        End Function
 
         Private Shared Function DummySyntax() As VisualBasicSyntaxNode
             Return DirectCast(VisualBasicSyntaxTree.Dummy.GetRoot(), VisualBasicSyntaxNode)

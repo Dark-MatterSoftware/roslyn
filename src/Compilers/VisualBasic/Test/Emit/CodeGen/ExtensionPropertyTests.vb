@@ -830,12 +830,129 @@ End Module
                 Diagnostic(ERRID.WRN_UseOfObsoleteSymbol2, "box.Tag").WithArguments("Public ReadOnly Property Tag As String", "retired").WithLocation(6, 19),
                 Diagnostic(ERRID.ERR_UseOfObsoleteSymbol2, "box.Sink").WithArguments("Public WriteOnly Property Sink As String", "do not write").WithLocation(7, 9))
 
+            Dim together = producer.AddSyntaxTrees(VisualBasicSyntaxTree.ParseText(consumerSource, options:=VbNext))
+            Dim togetherDiagnostics = together.GetDiagnostics()
+            Assert.Contains(togetherDiagnostics, Function(diagnostic) diagnostic.Code = ERRID.WRN_UseOfObsoleteSymbol2)
+            Assert.Contains(togetherDiagnostics, Function(diagnostic) diagnostic.Code = ERRID.ERR_UseOfObsoleteSymbol2)
+
+            Dim emitted = producer.EmitToArray()
+            Assert.Contains("ObsoleteAttribute", MemberAttributeNames(emitted, "Tag", grouping:=True, isProperty:=True))
+            Assert.Contains("ObsoleteAttribute", MemberAttributeNames(emitted, "Sink", grouping:=True, isProperty:=True))
+            Assert.DoesNotContain("ObsoleteAttribute", MemberAttributeNames(emitted, "Plain", grouping:=True, isProperty:=True))
+
             Dim image = producer.EmitToImageReference()
             Dim fromImage = CreateCompilation(consumerSource, references:={image}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            fromImage.VerifyDiagnostics(
+                Diagnostic(ERRID.WRN_UseOfObsoleteSymbol2, "box.Tag").WithArguments("Public ReadOnly Property Tag As String", "retired").WithLocation(6, 19),
+                Diagnostic(ERRID.ERR_UseOfObsoleteSymbol2, "box.Sink").WithArguments("Public WriteOnly Property Sink As String", "do not write").WithLocation(7, 9))
+
+            Dim metadataOnly = MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
+            Dim fromMetadata = CreateCompilation(consumerSource, references:={metadataOnly}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            fromMetadata.VerifyDiagnostics(
+                Diagnostic(ERRID.WRN_UseOfObsoleteSymbol2, "box.Tag").WithArguments("Public ReadOnly Property Tag As String", "retired").WithLocation(6, 19),
+                Diagnostic(ERRID.ERR_UseOfObsoleteSymbol2, "box.Sink").WithArguments("Public WriteOnly Property Sink As String", "do not write").WithLocation(7, 9))
+
+            Dim csharp = CreateCSharpCompilation("
+class Program
+{
+    static void Main()
+    {
+        var box = new Box();
+        var plain = box.Plain;
+        var tag = box.Tag;
+        box.Sink = ""x"";
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({image}),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            Dim csharpDiagnostics = csharp.GetDiagnostics()
+            Assert.Contains(csharpDiagnostics, Function(diagnostic) diagnostic.Id = "CS0618" AndAlso diagnostic.GetMessage().Contains("retired"))
+            Assert.Contains(csharpDiagnostics, Function(diagnostic) diagnostic.Id = "CS0619" AndAlso diagnostic.GetMessage().Contains("do not write"))
+            Assert.DoesNotContain(csharpDiagnostics, Function(diagnostic) diagnostic.GetMessage().Contains("Plain"))
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_MetadataPreservesPropertyAndAccessorAttributes()
+            Dim producer = CreateCompilation("
+Imports System
+<AttributeUsage(AttributeTargets.Property, AllowMultiple:=True)>
+Public Class NoteAttribute
+    Inherits Attribute
+    Public Sub New(text As String)
+    End Sub
+    Public Property Extra As Integer
+End Class
+<AttributeUsage(AttributeTargets.Method, AllowMultiple:=True)>
+Public Class AccessorNoteAttribute
+    Inherits Attribute
+    Public Sub New(text As String)
+    End Sub
+End Class
+Public Class Box
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        <Note(""kept"", Extra:=4)>
+        <Note(""also"")>
+        Public Property Item(index As Integer) As String
+            <AccessorNote(""read"")>
+            Get
+                Return ""value""
+            End Get
+            <AccessorNote(""write"")>
+            Set(value As String)
+            End Set
+        End Property
+        Public ReadOnly Property Plain As String
+            Get
+                Return ""plain""
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll.WithDeterministic(True), parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+
+            Dim emitted = producer.EmitToArray()
+            Dim groupingProperty = MemberAttributeNames(emitted, "Item", grouping:=True, isProperty:=True)
+            Assert.Equal("ExtensionMarkerAttribute,NoteAttribute,NoteAttribute", groupingProperty)
+            Assert.Equal(0, AttributeCount(groupingProperty, "AccessorNoteAttribute"))
+            Assert.Contains("AccessorNoteAttribute", MemberAttributeNames(emitted, "get_Item", grouping:=True, isProperty:=False))
+            Assert.Contains("AccessorNoteAttribute", MemberAttributeNames(emitted, "set_Item", grouping:=True, isProperty:=False))
+            Assert.Contains("AccessorNoteAttribute", MemberAttributeNames(emitted, "get_Item", grouping:=False, isProperty:=False))
+            Assert.Contains("AccessorNoteAttribute", MemberAttributeNames(emitted, "set_Item", grouping:=False, isProperty:=False))
+            Assert.Equal(0, AttributeCount(MemberAttributeNames(emitted, "Plain", grouping:=True, isProperty:=True), "NoteAttribute"))
+
+            Dim consumerSource = "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim plain = box.Plain
+        Dim named = box.Item(1)
+        Dim defaultValue = box(1)
+        box.Item(1) = ""named""
+        box(1) = ""default""
+    End Sub
+End Module
+"
+            Dim fromImage = CreateCompilation(consumerSource, references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
             fromImage.VerifyDiagnostics()
-            AssertBoundName(fromImage, "Plain")
-            AssertBoundName(fromImage, "Tag")
-            AssertBoundName(fromImage, "Sink")
+            Dim model = fromImage.GetSemanticModel(fromImage.SyntaxTrees.Single())
+            Dim itemAccess = fromImage.SyntaxTrees.Single().GetRoot().DescendantNodes().OfType(Of Syntax.MemberAccessExpressionSyntax)().First(Function(access) access.Name.Identifier.ValueText = "Item")
+            Dim item = DirectCast(model.GetSymbolInfo(itemAccess).Symbol, IPropertySymbol)
+            Dim notes = item.GetAttributes().Where(Function(attribute) attribute.AttributeClass.Name = "NoteAttribute").ToArray()
+            Assert.Equal(2, notes.Length)
+            Assert.Equal(1, item.GetAttributes().Count(Function(attribute) attribute.AttributeClass.Name = "ExtensionMarkerAttribute"))
+            Assert.Equal("kept", notes(0).ConstructorArguments(0).Value)
+            Assert.Equal(4, notes(0).NamedArguments(0).Value.Value)
+            Assert.Equal("also", notes(1).ConstructorArguments(0).Value)
+            Assert.Equal("read", item.GetMethod.GetAttributes().Single(Function(attribute) attribute.AttributeClass.Name = "AccessorNoteAttribute").ConstructorArguments(0).Value)
+            Assert.Equal("write", item.SetMethod.GetAttributes().Single(Function(attribute) attribute.AttributeClass.Name = "AccessorNoteAttribute").ConstructorArguments(0).Value)
+            Dim plainAttributes = BoundProperty(fromImage, "Plain").GetAttributes()
+            Assert.Equal(1, plainAttributes.Length)
+            Assert.Equal("ExtensionMarkerAttribute", plainAttributes.Single().AttributeClass.Name)
+            Dim repeat = CreateCompilation(producer.SyntaxTrees.Single().GetText().ToString(), options:=TestOptions.ReleaseDll.WithDeterministic(True), parseOptions:=VbNext, assemblyName:=producer.AssemblyName)
+            Assert.Equal(emitted.ToArray(), repeat.EmitToArray().ToArray())
         End Sub
 
         <Fact>
@@ -3113,6 +3230,76 @@ End Module
 
             names.Sort(StringComparer.Ordinal)
             Return String.Join(",", names)
+        End Function
+
+        Private Shared Function MemberAttributeNames(image As ImmutableArray(Of Byte), memberName As String, grouping As Boolean, isProperty As Boolean) As String
+            Using stream = New IO.MemoryStream(image.ToArray())
+                Using pe = New PEReader(stream)
+                    Dim reader = pe.GetMetadataReader()
+                    Dim names As New List(Of String)
+                    If isProperty Then
+                        For Each handle In reader.PropertyDefinitions
+                            Dim definition = reader.GetPropertyDefinition(handle)
+                            If reader.GetString(definition.Name) <> memberName OrElse PropertyIsGrouping(reader, handle) <> grouping Then
+                                Continue For
+                            End If
+
+                            For Each attributeHandle In definition.GetCustomAttributes()
+                                names.Add(AttributeTypeName(reader, reader.GetCustomAttribute(attributeHandle)))
+                            Next
+                        Next
+                    Else
+                        For Each handle In reader.MethodDefinitions
+                            Dim method = reader.GetMethodDefinition(handle)
+                            If reader.GetString(method.Name) <> memberName Then
+                                Continue For
+                            End If
+
+                            Dim typeName = reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name)
+                            If typeName.StartsWith("<G>$", StringComparison.Ordinal) <> grouping Then
+                                Continue For
+                            End If
+
+                            For Each attributeHandle In method.GetCustomAttributes()
+                                names.Add(AttributeTypeName(reader, reader.GetCustomAttribute(attributeHandle)))
+                            Next
+                        Next
+                    End If
+
+                    names.Sort(StringComparer.Ordinal)
+                    Return String.Join(",", names)
+                End Using
+            End Using
+        End Function
+
+        Private Shared Function PropertyIsGrouping(reader As MetadataReader, propertyHandle As PropertyDefinitionHandle) As Boolean
+            For Each handle In reader.TypeDefinitions
+                Dim type = reader.GetTypeDefinition(handle)
+                For Each candidate In type.GetProperties()
+                    If candidate <> propertyHandle Then
+                        Continue For
+                    End If
+
+                    Return reader.GetString(type.Name).StartsWith("<G>$", StringComparison.Ordinal)
+                Next
+            Next
+
+            Return False
+        End Function
+
+        Private Shared Function AttributeCount(attributes As String, name As String) As Integer
+            If attributes.Length = 0 Then
+                Return 0
+            End If
+
+            Dim count = 0
+            For Each attribute In attributes.Split(","c)
+                If attribute = name Then
+                    count += 1
+                End If
+            Next
+
+            Return count
         End Function
 
         Private Shared Function AttributeTypeName(reader As MetadataReader, attribute As CustomAttribute) As String
