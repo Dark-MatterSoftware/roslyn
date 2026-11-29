@@ -2,6 +2,10 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — C# 13 and C# 14 feature verification
+
+The assessment is recorded in `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP13-CSHARP14-FEATURE-VERIFICATION-REPORT.md`. The accepted compiler remains `57235a6f2a32ed13dacb429f55e1aa5487d86fe7`. One confirmed defect: `Feature.OverloadResolutionPriority` is available on Visual Basic 17.13, so `default` and `latest` also honor the attribute. Partial `Default Property` is not accepted. Extension indexers are C# 15 and remain VB-107. No production source or permanent tests changed. VB-030, VB-039, and VB-187 remain closed. Wave 37 was not started. This assessment is not release acceptance.
+
 ## Current status — static abstract interface runtime compatibility
 
 The confirmed defect is corrected and formally accepted. Implementation `57235a6f2a32ed13dacb429f55e1aa5487d86fe7` is the accepted compiler. Net10.0 Visual Basic SHA-256 `FEB62853FBE72C310A76C10E6D13EB658C54870C44FF7CA77F1D38B737DBFF72`. Netstandard2.0 Visual Basic SHA-256 `3F383A40BD2C27BF024307A18C5F8EB2DDA9BE510BCE5B15002DA594146128CD`. `Shared MustOverride` and `Shared Overridable` interface members require `RuntimeCapability.VirtualStaticsInInterfaces`. An unsupported target reports BC37423 and does not emit. Plain Shared interface members and instance default interface members keep their existing contracts. The check uses the existing runtime-capability contract. It does not use a framework name or version. VB-030, VB-039, and VB-187 remain closed. This acceptance is not release acceptance and was not deployed. The record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-STATIC-ABSTRACT-INTERFACE-RUNTIME-COMPATIBILITY-REPORT.md`.
