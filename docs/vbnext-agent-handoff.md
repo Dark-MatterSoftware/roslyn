@@ -35,9 +35,15 @@ Alternative B is formally accepted. An existing `ExtensionMarkerAttribute` that 
 
 The CompilationReference language-version correction is formally accepted. Alternative A is permanent. `LookupForExtensionProperties` skips every extension-property candidate when the consumer language version is below `vbnext`. Explicit 17.13, default, and latest reject that binding through a compilation reference, an implementation reference, and a metadata-only reference. Explicit `vbnext` still binds. Default and latest stay on 17.13. The historical friend BC30389 stays out of the defect inventory. Implementation `ed1bf941010ae22278ad0c0e01f69e4fe7abaed1`. Verification `1ffbc4306e889463ba5b71c67ef96ce6e1675e34`. Accepted evidence is 5 failing-before tests and 4 passes, then 9 passes, and separate suites of 34, 37, and 8 passes. Those suites are 79 passes, zero failures, and zero skips. The nine focused tests are inside the 34. Accepted limitations are no 4.7 CLR run, a net472 build without test execution, no execution of metadata-only images, no Visual Studio session, a representative metadata comparison, and the unresolved reduced nullable annotation `None`. Default PE `box(index)`, a second parameterized property in one grouping, and remaining regression coverage stay open. The detail is `docs/vbnext-extension-compilationreference-assessment.md`.
 
+## Current status for property-family grouping implementation — November 28, 2026
+
+**The owner authorized permanent Variant B inside `ExtensionGroupingBuilder.Build`. Formal acceptance is pending. VB-039 remains open. Wave 37 was not started.**
+
+Decisions A through P and the production boundary are recorded in `docs/vbnext-extension-property-family-grouping-implementation.md`. Variant A stays retired as an implementation candidate and its evidence stays preserved. The grouping-parameter correction, VB-030, and VB-187 stay closed. The mixed-case named-call defect stays a separate open candidate. The multi-parameter investigation section below is the evidence that preceded this authorization.
+
 ## Current status for property-family multi-parameter interoperability — November 28, 2026
 
-**The multi-parameter investigation is published. The recorded CS0021 is same-signature indexer ambiguity, not an optional-parameter metadata failure. Variant B stays the provisional candidate and is not approved. The accepted compiler is unchanged. VB-039 remains open. Wave 37 was not started.**
+**Superseded as the current assignment by the property-family grouping implementation authorization above. The investigation evidence below is unchanged. Variant B was provisional when this section was written and is now the authorized production architecture. VB-039 remains open.**
 
 The detail is [vbnext-extension-property-family-multiparameter-investigation.md](vbnext-extension-property-family-multiparameter-investigation.md). A sole optional indexer still prints `42` for `box[4]` and `43` for `box[4, 3]`. Adding a second property with the same parameter types makes both languages unable to choose: Visual Basic reports BC30521, and C# reports CS0021. Native C# rejects that pair with CS0111. The mixed-case `Item`/`ITEM` runtime exception remains an open candidate.
 
