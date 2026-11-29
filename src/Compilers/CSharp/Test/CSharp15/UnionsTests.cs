@@ -91,8 +91,8 @@ sealed class C4 : C1
 
             var vbComp = CreateVisualBasicCompilation("", referencedAssemblies: TargetFrameworkUtil.GetReferences(TargetFramework.Standard).Concat(comp.EmitToImageReference()));
             INamedTypeSymbol s1VB = vbComp.GetTypeByMetadataName("S1");
-            Assert.False(s1VB.IsUnion);
-            Assert.Empty(s1VB.UnionCaseTypes);
+            Assert.True(s1VB.IsUnion);
+            Assert.Equal(SpecialType.System_Int32, s1VB.UnionCaseTypes.Single().SpecialType);
 
             INamedTypeSymbol i1VB = vbComp.GetTypeByMetadataName("I1");
             Assert.False(i1VB.IsUnion);
