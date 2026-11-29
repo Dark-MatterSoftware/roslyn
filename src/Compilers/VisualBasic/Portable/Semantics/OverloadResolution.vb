@@ -3455,7 +3455,11 @@ Bailout:
                     End If
 
                     Dim receiverOpt As BoundExpression = Nothing
-                    If candidateSymbol.IsReducedExtensionMethod() Then
+                    Dim extensionProperty = TryCast(candidateSymbol, PropertySymbol)
+                    ' A reduced extension property drops the receiver parameter. Index -1 is that receiver,
+                    ' the same substitution a reduced extension method already applies.
+                    If candidateSymbol.IsReducedExtensionMethod() OrElse
+                       (extensionProperty IsNot Nothing AndAlso extensionProperty.ReducedFrom IsNot Nothing) Then
                         receiverOpt = methodOrPropertyGroup.ReceiverOpt
                     End If
 

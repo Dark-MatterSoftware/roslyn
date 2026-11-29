@@ -2772,7 +2772,7 @@ End Module
             CompileAndVerify(extension, expectedOutput:="lineMainpath").VerifyDiagnostics()
         End Sub
 
-        <Fact>
+        <ConditionalFact(GetType(CoreClrOnly))>
         Public Sub ExtensionProperty_OptionalIndex_CallerArgumentExpressionOrdinal()
             Dim compilation = CreateCompilation("
 Imports System.Runtime.CompilerServices
@@ -2801,8 +2801,148 @@ Module Program
     End Sub
 End Module
 ", options:=TestOptions.ReleaseExe, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50)
-            Dim verifier = CompileAndVerify(compilation, expectedOutput:="2 + 3|?")
+            Dim verifier = CompileAndVerify(compilation, expectedOutput:="2 + 3|total")
             Assert.DoesNotContain("BC42505", verifier.Diagnostics.Select(Function(diagnostic) diagnostic.Id))
+        End Sub
+
+        <ConditionalFact(GetType(CoreClrOnly))>
+        Public Sub ExtensionProperty_CallerArgumentExpression_UsesReceiverExpression()
+            Dim compilation = CreateCompilation("
+Imports System.Runtime.CompilerServices
+Public Class Box
+    Public Stored As String
+    Public Shared Count As Integer
+End Class
+Public Class Holder
+    Public Value As Box
+End Class
+Public Class Slot
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property FromReceiver(<CallerArgumentExpression(""box"")> Optional text As String = ""?"") As String
+            Get
+                Return text
+            End Get
+        End Property
+        Public ReadOnly Property At(index As Integer, <CallerArgumentExpression(""box"")> Optional fromReceiver As String = ""?"", <CallerArgumentExpression(""index"")> Optional fromIndex As String = ""?"") As String
+            Get
+                Return fromReceiver & ""/"" & fromIndex
+            End Get
+        End Property
+        Public Property Label(<CallerArgumentExpression(""box"")> Optional text As String = ""?"") As String
+            Get
+                Return text
+            End Get
+            Set(value As String)
+                box.Stored = text & ""="" & value
+            End Set
+        End Property
+        Public WriteOnly Property Sink(<CallerArgumentExpression(""box"")> Optional text As String = ""?"") As Integer
+            Set(value As Integer)
+                box.Stored = text & "":"" & value
+            End Set
+        End Property
+    End Extension
+    Extension(slot As Slot)
+        Public ReadOnly Property Item(<CallerArgumentExpression(""slot"")> Optional text As String = ""?"") As String
+            Get
+                Return text
+            End Get
+        End Property
+    End Extension
+    Public Function Make() As Box
+        Box.Count += 1
+        Return New Box()
+    End Function
+End Module
+Module Program
+    Sub Main()
+        Dim total As New Box()
+        Dim holder As New Holder()
+        holder.Value = total
+        Dim value As Object = total
+        Dim slot As New Slot()
+        System.Console.Write(total.FromReceiver())
+        System.Console.Write(""|"")
+        System.Console.Write(holder.Value.FromReceiver())
+        System.Console.Write(""|"")
+        System.Console.Write((total).FromReceiver())
+        System.Console.Write(""|"")
+        System.Console.Write(Make().FromReceiver())
+        System.Console.Write(""|"")
+        System.Console.Write(Box.Count)
+        System.Console.Write(""|"")
+        System.Console.Write(New Box().FromReceiver())
+        System.Console.Write(""|"")
+        System.Console.Write(CType(value, Box).FromReceiver())
+        System.Console.Write(""|"")
+        System.Console.Write(total.At(2 + 3))
+        System.Console.Write(""|"")
+        System.Console.Write(total.At(2 + 3, ""explicit""))
+        System.Console.Write(""|"")
+        System.Console.Write(total.At(index:=2 + 3, fromReceiver:=""named""))
+        System.Console.Write(""|"")
+        System.Console.Write(slot())
+        System.Console.Write(""|"")
+        System.Console.Write(total.Label)
+        total.Label = ""v""
+        System.Console.Write(""|"")
+        System.Console.Write(total.Stored)
+        total.Sink = 4
+        System.Console.Write(""|"")
+        System.Console.Write(total.Stored)
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50)
+            CompileAndVerify(compilation, expectedOutput:="total|holder.Value|(total)|Make()|1|New Box()|CType(value, Box)|total/2 + 3|explicit/2 + 3|named/2 + 3|slot|total|total=v|total:4").VerifyDiagnostics()
+        End Sub
+
+        <ConditionalFact(GetType(CoreClrOnly))>
+        Public Sub ExtensionProperty_CallerArgumentExpression_ReceiverAcrossReferences()
+            Dim producer = CreateCompilation("
+Imports System.Runtime.CompilerServices
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property FromReceiver(<CallerArgumentExpression(""box"")> Optional text As String = ""?"") As String
+            Get
+                Return text
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50)
+            Dim consumer = "
+Module Program
+    Sub Main()
+        Dim total As New Box()
+        System.Console.Write(total.FromReceiver())
+    End Sub
+End Module
+"
+            CompileAndVerify(CreateCompilation(consumer, references:={producer.ToMetadataReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50), expectedOutput:="total").VerifyDiagnostics()
+            CompileAndVerify(CreateCompilation(consumer, references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50), expectedOutput:="total").VerifyDiagnostics()
+            Dim metadataOnly = MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
+            Dim metadataConsumer = CreateCompilation(consumer, references:={metadataOnly}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50)
+            metadataConsumer.VerifyDiagnostics()
+            Dim image = metadataConsumer.EmitToArray()
+            Dim needle = System.Text.Encoding.Unicode.GetBytes("total")
+            Dim found = False
+            For index = 0 To image.Length - needle.Length
+                found = True
+                For offset = 0 To needle.Length - 1
+                    If image(index + offset) <> needle(offset) Then
+                        found = False
+                        Exit For
+                    End If
+                Next
+                If found Then
+                    Exit For
+                End If
+            Next
+            Assert.True(found)
         End Sub
 
         <Fact>
