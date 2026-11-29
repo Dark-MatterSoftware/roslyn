@@ -2,6 +2,10 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status for named extension-property overload formal acceptance
+
+The owner formally accepted the named extension-property overload correction on 2026-11-29T13:42:27Z. The accepted production implementation is `4d32834dbbac4459a650cc454037a2050c057120`. The accepted compiler is net10.0 `51739C3BCBC377CA0F342D54647E1CA31C0039A50AC88953357EF538A532B69D`. Equivalent properties across containing binders are BC30521, and that result is ratified. Extension methods still select the nearer equivalent method. VB-039 remains open. The detail is `docs/vbnext-named-extension-property-overload-correction.md`.
+
 ## Current status for named extension-property overload verification closeout
 
 The closeout started from `9f46f09fbc8268823318206937c4b0c890b475d7`. Distinct containing binders select the applicable extension property. Equivalent properties across binders are ambiguous and match default lookup. Equivalent extension methods still select the nearer method. The candidate is not accepted. RED remains 19 failed and 12 passed. GREEN remains 31 passed. Release remains 468 passed, 0 failed, and 11 skipped. The accepted compiler remains `C91773DDC7A87242B132CFA229D57FD99C85185F38C800F05F445C635B3CCB68`. VB-039 remains open. The detail is `docs/vbnext-named-extension-property-overload-correction.md`.

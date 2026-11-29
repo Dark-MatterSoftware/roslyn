@@ -1,6 +1,6 @@
 # Named extension-property overload resolution correction
 
-The owner authorized this correction on November 29, 2026, after the mixed-case binding assessment. Formal acceptance of the resulting compiler is deferred. VB-039 remains open.
+The owner authorized this correction on November 29, 2026, after the mixed-case binding assessment. The owner formally accepted the correction on 2026-11-29T13:42:27Z. VB-039 remains open. The sections below keep the implementation and closeout record. The formal acceptance section is the current status.
 
 The assessment classified the defect as incorrect candidate collection. `LookupForExtensionProperties` keeps the first viable property. Default extension-property lookup keeps the overload group. Capitalization is not the cause. The internal candidate list was not instrumented.
 
@@ -30,7 +30,7 @@ The correction is implemented in `4d32834dbbac4459a650cc454037a2050c057120`, par
 
 Focused Release tests were 19 failed and 12 passed before the change, then 31 passed after it. Two assertion fixtures were corrected and re-run against the old compiler before that green run. An existing optional-overload diagnostic expected BC30455 because the discarded overload left an omitted-argument error. After both overloads remain candidates, the supplied call is BC30521 and BC30300 remains. That expectation was corrected and the old compiler still reports BC30300 and BC30455.
 
-Release regression totals are 468 passed, 0 failed, and 11 skipped. The candidate compiler is not accepted. The accepted compiler remains `C91773DDC7A87242B132CFA229D57FD99C85185F38C800F05F445C635B3CCB68`. VB-039 remains open. The Debug `ObsoleteState` candidate was not investigated.
+Release regression totals are 468 passed, 0 failed, and 11 skipped. At verification, the candidate compiler was not yet accepted. The compiler then designated accepted was `C91773DDC7A87242B132CFA229D57FD99C85185F38C800F05F445C635B3CCB68`. VB-039 remains open. The Debug `ObsoleteState` candidate was not investigated.
 
 ## Verification closeout
 
@@ -40,4 +40,16 @@ BC30300 remains on the optional-overload declaration. BC30521 replaces BC30455 b
 
 Accepted companion C#, candidate companion C#, and SDK `csc.dll` `F468D8DC285BCCF5EA3B7FBB415AA6D8B42A6BF80BE9A91D5E91530A40F274EB` bind separate read-write and write-only indexers. Exact net47 package 1.0.3 compiles the requested overload, optional, ParamArray, setter, extension-method, and legacy-rejection controls. Original CLR 4.7 was not executed. Producer images remain byte-identical. An already compiled incorrect consumer still fails after producer replacement.
 
-RED remains 19 failed and 12 passed. GREEN remains 31 passed. Release remains 468 passed, 0 failed, and 11 skipped. Those runs record the compiler path and do not record an in-process hash. The closeout probes record the loaded hashes. No additional lookup suite was warranted. The Debug `ObsoleteState` candidate remains separate. The candidate is not accepted. The detail is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-NAMED-EXTENSION-PROPERTY-OVERLOAD-ACCEPTANCE-CLOSEOUT-REPORT.md`.
+RED remains 19 failed and 12 passed. GREEN remains 31 passed. Release remains 468 passed, 0 failed, and 11 skipped. Those runs record the compiler path and do not record an in-process hash. The closeout probes record the loaded hashes. No additional lookup suite was warranted. The Debug `ObsoleteState` candidate remains separate. The closeout left formal acceptance pending. The detail is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-NAMED-EXTENSION-PROPERTY-OVERLOAD-ACCEPTANCE-CLOSEOUT-REPORT.md`.
+
+## Formal acceptance
+
+The owner formally accepted this correction on 2026-11-29T13:42:27Z. The accepted production implementation is `4d32834dbbac4459a650cc454037a2050c057120`. Implementation verification is `9f46f09fbc8268823318206937c4b0c890b475d7`. Targeted closeout is `1511d67d8d29d8e069a1f04252bd081353a28359`. The acceptance documentation commit is separate and does not identify the compiler build.
+
+The accepted compiler is the preserved candidate at `D:\Development\VBNext\Evidence\LanguageCompletion\NamedExtensionPropertyOverloadCorrection\candidate-compiler`. Net10.0 is 6,575,104 bytes, SHA-256 `51739C3BCBC377CA0F342D54647E1CA31C0039A50AC88953357EF538A532B69D`. Netstandard2.0 is 6,572,544 bytes, SHA-256 `56520CF2C3BA5634E4AD32ECE9405D66801019E89AE15CF5B499D82C70E6A6AC`. Companions are `3DEB514BA9E5411EC698E773DF9A6D3101F4719D4DAFFB2FDBF64364879B0E98` and `6CBF1E6DE1732E0C6C28F390DBE047BAF600482010EDFA94942381BB75F7B9F4`. Version `42.42.42.42`, token `31bf3856ad364e35`. The directory name is unchanged.
+
+The previous accepted compiler remains the historical baseline. Net10.0 `C91773DDC7A87242B132CFA229D57FD99C85185F38C800F05F445C635B3CCB68`. Netstandard2.0 `9E730D8AD8ABA351F96E3F477B75BEAD545A71C60A17A59D65AAAC9BA9EEF83B`.
+
+Decision A accepts the one merge change. Decision B ratifies cross-binder overload collection: a farther applicable property may be selected, and equivalent eligible properties are BC30521. Extension methods still select the nearer equivalent method. Decision C accepts representative metadata and C# indexer evidence, including `<G>$8D07098A8288F079` and `<M>$7F93D3209D6E48BB`. Decision D accepts ordinary Visual Basic behavior under explicit `vbnext` and 17.13, including instance precedence. Decision E accepts RED 19/12, GREEN 31/0/0, and Release 468/0/11/479, with the historical in-process hash limitation. Three permanent tests stay deferred: nested-binder overload selection, same-assembly Friend overload selection, and write-only default assignment. Decision F leaves the Debug `ObsoleteState` assertion unresolved and outside the accepted limitations.
+
+BC30300 remains. BC30521 replaces BC30455 in the optional-overload fixture, which also has a declaration error. Genuine ambiguity is independently established. Exact net47 compilation is accepted. Original CLR 4.7 execution was not performed. Old consumer IL is not repaired by producer replacement. No Visual Studio deployment was performed. The detail is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-NAMED-EXTENSION-PROPERTY-OVERLOAD-FINAL-ACCEPTANCE-REPORT.md`.
