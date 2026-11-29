@@ -1,6 +1,8 @@
 # Multiple parameterized extension-property metadata
 
-This assessment is complete and is not a correction. The optional-index correction remains accepted. VB-039 remains open. The evidence is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-PARAMETERIZED-PROPERTY-METADATA-ASSESSMENT-REPORT.md`, 22,838 bytes, SHA-256 `02FADEBEA6995932A54531E482F6FAE21D51E16871E1C4AC72D07995C88C34F0`.
+The owner accepts this assessment, including its documented verification limits. The owner authorizes forwarding grouping-parameter metadata in `ExtensionGroupingMethodSymbol.CopyParameter`. That correction is not implemented in this acceptance. `DefaultMemberAttribute` selection stays deferred and is not accepted as a permanent policy. Earlier corrections stay accepted. VB-039 remains open.
+
+This assessment is complete and is not itself a correction. The optional-index correction remains accepted. VB-039 remains open. The evidence is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-PARAMETERIZED-PROPERTY-METADATA-ASSESSMENT-REPORT.md`, 22,838 bytes, SHA-256 `02FADEBEA6995932A54531E482F6FAE21D51E16871E1C4AC72D07995C88C34F0`.
 
 Visual Basic emits multiple parameterized extension properties for one receiver in one grouping and reconstructs all of them. Named access binds the named property. Equivalent default calls are ambiguous. Different signatures resolve. An ordinary default property wins. Explicit 17.13, default, and latest stay on 17.13 and reject extension consumption. A retargeted compilation reference uses `RetargetingPropertySymbol` and `Lib` 1.0.1.0. Runtime output for the marked consumer is `I4|A2|A2|S71|S32`.
 

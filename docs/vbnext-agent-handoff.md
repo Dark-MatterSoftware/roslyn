@@ -35,9 +35,15 @@ Alternative B is formally accepted. An existing `ExtensionMarkerAttribute` that 
 
 The CompilationReference language-version correction is formally accepted. Alternative A is permanent. `LookupForExtensionProperties` skips every extension-property candidate when the consumer language version is below `vbnext`. Explicit 17.13, default, and latest reject that binding through a compilation reference, an implementation reference, and a metadata-only reference. Explicit `vbnext` still binds. Default and latest stay on 17.13. The historical friend BC30389 stays out of the defect inventory. Implementation `ed1bf941010ae22278ad0c0e01f69e4fe7abaed1`. Verification `1ffbc4306e889463ba5b71c67ef96ce6e1675e34`. Accepted evidence is 5 failing-before tests and 4 passes, then 9 passes, and separate suites of 34, 37, and 8 passes. Those suites are 79 passes, zero failures, and zero skips. The nine focused tests are inside the 34. Accepted limitations are no 4.7 CLR run, a net472 build without test execution, no execution of metadata-only images, no Visual Studio session, a representative metadata comparison, and the unresolved reduced nullable annotation `None`. Default PE `box(index)`, a second parameterized property in one grouping, and remaining regression coverage stay open. The detail is `docs/vbnext-extension-compilationreference-assessment.md`.
 
+## Current status for extension grouping parameter metadata — November 28, 2026
+
+**The owner accepts the multiple parameterized extension-property metadata assessment and authorizes grouping-parameter forwarding. The correction is not implemented or verified. `DefaultMemberAttribute` selection stays deferred. Earlier corrections stay accepted. VB-039 remains open.**
+
+The authorized change is `ExtensionGroupingMethodSymbol.CopyParameter` only. It has not been written. Wave 37 was not started.
+
 ## Current status for parameterized extension-property metadata — November 28, 2026
 
-**The multiple parameterized extension-property metadata assessment is complete. No correction is approved or implemented. VB-039 remains open.**
+This entry is superseded by the grouping-parameter authorization above. **The multiple parameterized extension-property metadata assessment is complete. No correction is approved or implemented. VB-039 remains open.**
 
 Visual Basic reconstructs every parameterized property in a grouping. Equivalent default calls stay ambiguous. C# sees only the `DefaultMember` name: `box[4]` prints `I4`, and `box["ab"]` is CS0021 when that property is named `At`. Grouping parameters omit optional and default metadata that the implementation methods and the C# grouping declaration keep. The recommended correction is `ExtensionGroupingMethodSymbol.CopyParameter` forwarding. It awaits owner review. The report is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-EXTENSION-PARAMETERIZED-PROPERTY-METADATA-ASSESSMENT-REPORT.md`, 22,838 bytes, SHA-256 `02FADEBEA6995932A54531E482F6FAE21D51E16871E1C4AC72D07995C88C34F0`.
 
