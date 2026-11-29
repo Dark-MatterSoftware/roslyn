@@ -956,6 +956,125 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             End Get
         End Property
 
+        Private _lazyIsUnion As ThreeState = ThreeState.Unknown
+        Private _lazyUnionCaseTypes As ImmutableArray(Of TypeSymbol)
+
+        ''' <summary>
+        ''' A class or structure with <c>System.Runtime.CompilerServices.UnionAttribute</c> is a union.
+        ''' The attribute is a compiler metadata marker. Its presence does not depend on the Visual Basic language version.
+        ''' </summary>
+        Public Overrides ReadOnly Property IsUnion As Boolean
+            Get
+                If Not _lazyIsUnion.HasValue() Then
+                    Dim isClassOrStructure = TypeKind = TypeKind.Class OrElse TypeKind = TypeKind.Struct
+                    Dim hasAttribute = isClassOrStructure AndAlso
+                        DirectCast(ContainingModule, PEModuleSymbol).Module.FindTargetAttribute(_handle, AttributeDescription.UnionAttribute).HasValue
+                    _lazyIsUnion = hasAttribute.ToThreeState()
+                End If
+
+                Return _lazyIsUnion.Value()
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property UnionCaseTypes As ImmutableArray(Of TypeSymbol)
+            Get
+                If _lazyUnionCaseTypes.IsDefault Then
+                    ImmutableInterlocked.InterlockedInitialize(_lazyUnionCaseTypes, ComputeUnionCaseTypes())
+                End If
+
+                Return _lazyUnionCaseTypes
+            End Get
+        End Property
+
+        Private Function ComputeUnionCaseTypes() As ImmutableArray(Of TypeSymbol)
+            If Not IsUnion Then
+                Return ImmutableArray(Of TypeSymbol).Empty
+            End If
+
+            Dim cases = ArrayBuilder(Of TypeSymbol).GetInstance()
+            Dim provider = GetUnionMembersInterface()
+            If provider IsNot Nothing Then
+                AddUnionFactoryCases(provider, cases)
+                For Each baseInterface In provider.AllInterfacesNoUseSiteDiagnostics
+                    AddUnionFactoryCases(baseInterface, cases)
+                Next
+            Else
+                For Each constructor In InstanceConstructors
+                    If constructor.DeclaredAccessibility = Accessibility.Public AndAlso constructor.ParameterCount = 1 Then
+                        Dim parameter = constructor.Parameters(0)
+                        If Not parameter.IsByRef OrElse parameter.IsReadOnlyByRef Then
+                            AddUnionCase(cases, parameter.Type)
+                        End If
+                    End If
+                Next
+            End If
+
+            Return cases.ToImmutableAndFree()
+        End Function
+
+        Private Function GetUnionMembersInterface() As NamedTypeSymbol
+            For Each nested In GetTypeMembers(WellKnownMemberNames.UnionMembersInterfaceName)
+                If nested.Arity <> 0 Then
+                    Continue For
+                End If
+
+                If nested.DeclaredAccessibility = Accessibility.Public AndAlso
+                   nested.TypeKind = TypeKind.Interface AndAlso
+                   ImplementsUnionInterface(nested) Then
+                    Return nested
+                End If
+
+                Return Nothing
+            Next
+
+            Return Nothing
+        End Function
+
+        Private Function ImplementsUnionInterface(nested As NamedTypeSymbol) As Boolean
+            For Each implemented In AllInterfacesNoUseSiteDiagnostics
+                If TypeSymbol.Equals(implemented.OriginalDefinition, nested, TypeCompareKind.ConsiderEverything) Then
+                    Return True
+                End If
+            Next
+
+            Return False
+        End Function
+
+        Private Sub AddUnionFactoryCases(provider As NamedTypeSymbol, cases As ArrayBuilder(Of TypeSymbol))
+            For Each member In provider.GetMembers(WellKnownMemberNames.UnionFactoryMethodName)
+                Dim method = TryCast(member, MethodSymbol)
+                If method IsNot Nothing AndAlso IsSuitableUnionFactory(method) Then
+                    AddUnionCase(cases, method.Parameters(0).Type)
+                End If
+            Next
+        End Sub
+
+        Private Function IsSuitableUnionFactory(method As MethodSymbol) As Boolean
+            If Not method.IsShared OrElse
+               method.Arity <> 0 OrElse
+               method.MethodKind <> MethodKind.Ordinary OrElse
+               method.DeclaredAccessibility <> Accessibility.Public OrElse
+               method.IsSub OrElse
+               method.ReturnsByRef OrElse
+               method.ParameterCount <> 1 Then
+                Return False
+            End If
+
+            Dim parameter = method.Parameters(0)
+            Return (Not parameter.IsByRef OrElse parameter.IsReadOnlyByRef) AndAlso
+                TypeSymbol.Equals(method.ReturnType, Me, TypeCompareKind.AllIgnoreOptions)
+        End Function
+
+        Private Shared Sub AddUnionCase(cases As ArrayBuilder(Of TypeSymbol), caseType As TypeSymbol)
+            For Each existing In cases
+                If TypeSymbol.Equals(existing, caseType, TypeCompareKind.AllIgnoreOptions) Then
+                    Return
+                End If
+            Next
+
+            cases.Add(caseType)
+        End Sub
+
         Public Overrides ReadOnly Property IsRefLikeType As Boolean
             Get
                 If Not _lazyIsRefLike.HasValue() Then

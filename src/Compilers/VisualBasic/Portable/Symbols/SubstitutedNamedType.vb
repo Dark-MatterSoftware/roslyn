@@ -143,6 +143,39 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             End Get
         End Property
 
+        Public NotOverridable Overrides ReadOnly Property IsUnion As Boolean
+            Get
+                Return OriginalDefinition.IsUnion
+            End Get
+        End Property
+
+        Public NotOverridable Overrides ReadOnly Property UnionCaseTypes As ImmutableArray(Of TypeSymbol)
+            Get
+                Dim definitionCases = OriginalDefinition.UnionCaseTypes
+                If definitionCases.IsEmpty Then
+                    Return definitionCases
+                End If
+
+                Dim cases = ArrayBuilder(Of TypeSymbol).GetInstance()
+                For Each definitionCase In definitionCases
+                    Dim substituted = definitionCase.InternalSubstituteTypeParameters(_substitution).Type
+                    Dim alreadyPresent = False
+                    For Each existing In cases
+                        If TypeSymbol.Equals(existing, substituted, TypeCompareKind.AllIgnoreOptions) Then
+                            alreadyPresent = True
+                            Exit For
+                        End If
+                    Next
+
+                    If Not alreadyPresent Then
+                        cases.Add(substituted)
+                    End If
+                Next
+
+                Return cases.ToImmutableAndFree()
+            End Get
+        End Property
+
         Public NotOverridable Overrides ReadOnly Property IsImplicitlyDeclared As Boolean
             Get
                 Return OriginalDefinition.IsImplicitlyDeclared

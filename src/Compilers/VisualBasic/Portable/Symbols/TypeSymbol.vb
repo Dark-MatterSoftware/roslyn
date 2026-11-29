@@ -641,17 +641,34 @@ Done:
             End Get
         End Property
 
+        ''' <summary>
+        ''' An imported class or structure marked with <c>System.Runtime.CompilerServices.UnionAttribute</c>
+        ''' is a union. Visual Basic has no union declaration syntax; this reports metadata only.
+        ''' </summary>
+        Public Overridable ReadOnly Property IsUnion As Boolean
+            Get
+                Return False
+            End Get
+        End Property
+
+        ''' <summary>
+        ''' Case types of an imported union, in metadata order. Empty when <see cref="IsUnion"/> is false.
+        ''' </summary>
+        Public Overridable ReadOnly Property UnionCaseTypes As ImmutableArray(Of TypeSymbol)
+            Get
+                Return ImmutableArray(Of TypeSymbol).Empty
+            End Get
+        End Property
+
         Private ReadOnly Property ITypeSymbol_IsUnion As Boolean Implements ITypeSymbol.IsUnion
             Get
-                ' VB does not have Unions
-                Return False
+                Return IsUnion
             End Get
         End Property
 
         Private ReadOnly Property ITypeSymbol_UnionCaseTypes As ImmutableArray(Of ITypeSymbol) Implements ITypeSymbol.UnionCaseTypes
             Get
-                ' VB does not have Unions
-                Return ImmutableArray(Of ITypeSymbol).Empty
+                Return StaticCast(Of ITypeSymbol).From(UnionCaseTypes)
             End Get
         End Property
 

@@ -72,6 +72,18 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Retargeting
             End Get
         End Property
 
+        Public Overrides ReadOnly Property IsUnion As Boolean
+            Get
+                Return _underlyingType.IsUnion
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property UnionCaseTypes As ImmutableArray(Of TypeSymbol)
+            Get
+                Return RetargetingTranslator.Retarget(_underlyingType.UnionCaseTypes)
+            End Get
+        End Property
+
         Public Overrides ReadOnly Property IsImplicitlyDeclared As Boolean
             Get
                 Return _underlyingType.IsImplicitlyDeclared
