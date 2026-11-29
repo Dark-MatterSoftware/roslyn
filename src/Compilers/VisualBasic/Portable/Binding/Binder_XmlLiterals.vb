@@ -1865,6 +1865,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Return _originalDefinition.GetAttributes()
             End Function
 
+            Public Overrides Function GetReturnTypeAttributes() As ImmutableArray(Of VisualBasicAttributeData)
+                Return _originalDefinition.GetReturnTypeAttributes()
+            End Function
+
             Friend Overrides Function GetReturnNullableAnnotation() As NullableAnnotation
                 Return _originalDefinition.GetReturnNullableAnnotation()
             End Function
