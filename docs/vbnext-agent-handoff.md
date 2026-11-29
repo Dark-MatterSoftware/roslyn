@@ -35,7 +35,15 @@ Alternative B is formally accepted. An existing `ExtensionMarkerAttribute` that 
 
 The CompilationReference language-version correction is formally accepted. Alternative A is permanent. `LookupForExtensionProperties` skips every extension-property candidate when the consumer language version is below `vbnext`. Explicit 17.13, default, and latest reject that binding through a compilation reference, an implementation reference, and a metadata-only reference. Explicit `vbnext` still binds. Default and latest stay on 17.13. The historical friend BC30389 stays out of the defect inventory. Implementation `ed1bf941010ae22278ad0c0e01f69e4fe7abaed1`. Verification `1ffbc4306e889463ba5b71c67ef96ce6e1675e34`. Accepted evidence is 5 failing-before tests and 4 passes, then 9 passes, and separate suites of 34, 37, and 8 passes. Those suites are 79 passes, zero failures, and zero skips. The nine focused tests are inside the 34. Accepted limitations are no 4.7 CLR run, a net472 build without test execution, no execution of metadata-only images, no Visual Studio session, a representative metadata comparison, and the unresolved reduced nullable annotation `None`. Default PE `box(index)`, a second parameterized property in one grouping, and remaining regression coverage stay open. The detail is `docs/vbnext-extension-compilationreference-assessment.md`.
 
+## Current status for property-family grouping formal acceptance — November 29, 2026
+
+**The owner formally accepted the permanent Variant B implementation on 2026-11-29 04:42:48 UTC. The accepted compiler is production candidate `C91773DDC7A87242B132CFA229D57FD99C85185F38C800F05F445C635B3CCB68`. VB-039 remains open. Wave 37 was not started.**
+
+The production commit is `2fff8d0ffce454a2783618e100ca66e744b2c796`. The previous accepted compiler `B7C97C8A63993CC5312084B8FC1C9317399EC4ABD6B674382C662B23CA61F9B2` remains historical. Consolidated unique Release results are 437 passed, 0 failed, and 11 skipped. The Debug `ObsoleteState` assertion and the mixed-case `box.Item("abc")` candidate remain unresolved. The detail is `docs/vbnext-extension-property-family-grouping-acceptance.md`.
+
 ## Current status for property-family grouping acceptance closeout — November 28, 2026
+
+This section is superseded as the current status by the formal acceptance section above. The closeout evidence is unchanged.
 
 **The targeted acceptance closeout is published. All 95 implementation obligations are reconciled. Formal acceptance is pending. VB-039 remains open. Wave 37 was not started.**
 

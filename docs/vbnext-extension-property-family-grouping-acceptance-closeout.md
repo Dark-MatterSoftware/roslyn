@@ -45,3 +45,5 @@ The Debug assertion `ObsoleteState should be true or false now` remains separate
 ## Acceptance
 
 Formal acceptance remains pending. The candidate is recommended for owner review. The accepted compiler designation is unchanged. Wave 37 was not started.
+
+The owner subsequently accepted this implementation on 2026-11-29 04:42:48 UTC. That acceptance is [`vbnext-extension-property-family-grouping-acceptance.md`](vbnext-extension-property-family-grouping-acceptance.md). The sentences above remain the closeout record.
