@@ -32,6 +32,8 @@ Accepted verification boundaries are: no original CLR 4.7 execution, no net472 t
 
 The Debug `ObsoleteState should be true or false now` assertion remains an unresolved candidate. Three named compilation-reference tests failed in Debug. The corresponding Release selection passed 136 tests. Pre-existence and a Variant B regression are not conclusively established. The root cause is unknown. It is not an accepted limitation, and the whole Debug suite is not described as passing.
 
-The mixed-case `box.Item("abc")` Integer selection remains a separate unresolved candidate. It is not corrected by this grouping change and is not an accepted limitation.
+The mixed-case `box.Item("abc")` Integer selection was a separate unresolved candidate at acceptance. It is not corrected by the grouping change and is not an accepted limitation. A later correctness assessment reproduced it on the accepted compiler and classified the named-lookup merge. That assessment does not implement a correction.
 
-Remaining VB-039 work is the mixed-case assessment, the Debug assertion assessment, reduced nullable extension-property projection, generic extension-block consumption, `CallerArgumentExpression` receiver-name substitution, remaining mixed-module regression coverage, and consolidated VB-039 acceptance. None of that work was started.
+The final acceptance verification matrix keeps the historical obligation 95 wording that the candidate is not designated accepted. That wording recorded the earlier deferral. The deferral was satisfied by the implementation and closeout. Decision P was resolved by the formal acceptance on 2026-11-29 04:42:48 UTC. The permanent production compiler is formally accepted. VB-039 as a whole remains open. The hashed matrix was not rewritten.
+
+Remaining VB-039 work is a separately authorized mixed-case binding correction, the Debug assertion assessment, reduced nullable extension-property projection, generic extension-block consumption, `CallerArgumentExpression` receiver-name substitution, remaining mixed-module regression coverage, and consolidated VB-039 acceptance. The mixed-case assessment is recorded. The correction was not started.
