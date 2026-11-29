@@ -2,6 +2,10 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — static abstract interface runtime compatibility
+
+The confirmed defect is corrected and awaits owner review of the candidate compiler. `Shared MustOverride` and `Shared Overridable` interface members require `RuntimeCapability.VirtualStaticsInInterfaces`. An unsupported target reports BC37423 and does not emit. Plain Shared interface members and instance default interface members keep their existing contracts. The check uses the existing runtime-capability contract. It does not use a framework name or version. VB-030, VB-039, and VB-187 remain closed. The candidate is not accepted and is not deployed. The record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-STATIC-ABSTRACT-INTERFACE-RUNTIME-COMPATIBILITY-REPORT.md`.
+
 ## Current status — VB-039 closed
 
 VB-039 is formally complete and closed within its approved scope. The formally accepted compiler implementation is `523baf520c35c532eb515d02a0ca2df0d5a4cc35`. Net10.0 Visual Basic SHA-256 `C17A2553AC98433C959444F09B153807E64CDE8611B3A61F77237CDC25051A44`. Netstandard2.0 Visual Basic SHA-256 `2EFED1828D74959CAA6E76E46679DF3DC7F8340556AF6E48AF5236048A4CA00F`. The approved scope is slices 9c, 9d, and 9e together with the accepted extension-member metadata architecture and the corrections accepted under VB-039. VB-030 and VB-187 remain closed. VB-107 and the existing VB-117 classification remain open and were not expanded. Generic extension-block declaration syntax was not started. Wave 37 was not started. This closure is not release acceptance. The sections below are historical and remain as written.
