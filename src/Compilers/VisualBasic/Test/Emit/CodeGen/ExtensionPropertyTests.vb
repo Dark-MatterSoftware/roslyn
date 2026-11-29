@@ -2781,7 +2781,7 @@ End Module
                                 Assert.Equal(ParameterAttributes.Optional Or ParameterAttributes.HasDefault, parameter.Attributes)
                                 implementationOptional = True
                             ElseIf typeName.StartsWith("<G>$", StringComparison.Ordinal) Then
-                                Assert.Equal(ParameterAttributes.None, parameter.Attributes)
+                                Assert.Equal(ParameterAttributes.Optional Or ParameterAttributes.HasDefault, parameter.Attributes)
                                 groupingUnmarked = True
                             End If
                         Next
@@ -2792,6 +2792,299 @@ End Module
             Assert.True(implementationOptional)
             Assert.True(groupingUnmarked)
         End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_GroupingParameter_OptionalConstants()
+            AssertGroupingParametersMatch("
+Public Enum Shade
+    Red = 1
+End Enum
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public Property Item(Optional number As Integer = 1, Optional name As String = ""a"", Optional missing As String = Nothing, Optional flag As Boolean = True, Optional shade As Shade = Shade.Red) As Integer
+            Get
+                Return number
+            End Get
+            Set(value As Integer)
+            End Set
+        End Property
+    End Extension
+End Module
+", "get_Item", "set_Item", {"number", "name", "missing", "flag", "shade"}, "value")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_GroupingParameter_DecimalAndDate()
+            AssertGroupingParametersMatch("
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(Optional amount As Decimal = 1.5D, Optional started As Date = #2000-01-01#) As Integer
+            Get
+                Return 1
+            End Get
+        End Property
+    End Extension
+End Module
+", "get_Item", Nothing, {"amount", "started"}, Nothing)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_GroupingParameter_RequiredThenOptional()
+            AssertGroupingParametersMatch("
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer, Optional extra As Integer = 8, Optional tail As Integer = 9) As Integer
+            Get
+                Return index + extra + tail
+            End Get
+        End Property
+    End Extension
+End Module
+", "get_Item", Nothing, {"index", "extra", "tail"}, Nothing)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_GroupingParameter_ParamArray()
+            AssertGroupingParametersMatch("
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property ReadItem(ParamArray indexes() As Integer) As Integer
+            Get
+                Return indexes.Length
+            End Get
+        End Property
+        Public Property BothItem(ParamArray indexes() As Integer) As Integer
+            Get
+                Return indexes.Length
+            End Get
+            Set(value As Integer)
+            End Set
+        End Property
+        Public WriteOnly Property WriteItem(ParamArray indexes() As Integer) As Integer
+            Set(value As Integer)
+            End Set
+        End Property
+    End Extension
+End Module
+", "get_ReadItem", Nothing, {"indexes"}, Nothing)
+            Dim image = EmitGroupingImage(ParamArraySource())
+            AssertGroupingParametersMatch(image, "get_BothItem", "set_BothItem", {"indexes"}, "value")
+            AssertGroupingParametersMatch(image, Nothing, "set_WriteItem", {"indexes"}, "value")
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_GroupingParameter_CallerInformation()
+            AssertGroupingParametersMatch(True, "
+Imports System.Runtime.CompilerServices
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(first As Integer, second As Integer, <CallerLineNumber> Optional line As Integer = -1, <CallerMemberName> Optional member As String = ""?"", <CallerFilePath> Optional path As String = ""?"", <CallerArgumentExpression(""second"")> Optional text As String = ""?"") As String
+            Get
+                Return text
+            End Get
+        End Property
+    End Extension
+End Module
+", "get_Item", Nothing, {"line", "member", "path", "text"}, Nothing)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_GroupingParameter_ReceiverCallerArgumentStaysOnImplementation()
+            Dim image = EmitGroupingImage("
+Imports System.Runtime.CompilerServices
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property FromReceiver(<CallerArgumentExpression(""box"")> Optional text As String = ""?"") As String
+            Get
+                Return text
+            End Get
+        End Property
+    End Extension
+End Module
+", useCallerReferences:=True)
+            Dim implementation = FindObservedParameter(image, "get_FromReceiver", "text", grouping:=False)
+            Dim grouping = FindObservedParameter(image, "get_FromReceiver", "text", grouping:=True)
+            Assert.Contains("CallerArgumentExpressionAttribute", implementation.CustomAttributes, StringComparison.Ordinal)
+            Assert.DoesNotContain("CallerArgumentExpressionAttribute", grouping.CustomAttributes, StringComparison.Ordinal)
+        End Sub
+
+        Private Shared Function ParamArraySource() As String
+            Return "
+Public Class Box
+End Class
+Public Module Extensions
+    Extension(box As Box)
+        Public ReadOnly Property ReadItem(ParamArray indexes() As Integer) As Integer
+            Get
+                Return indexes.Length
+            End Get
+        End Property
+        Public Property BothItem(ParamArray indexes() As Integer) As Integer
+            Get
+                Return indexes.Length
+            End Get
+            Set(value As Integer)
+            End Set
+        End Property
+        Public WriteOnly Property WriteItem(ParamArray indexes() As Integer) As Integer
+            Set(value As Integer)
+            End Set
+        End Property
+    End Extension
+End Module
+"
+        End Function
+
+        Private Shared Sub AssertGroupingParametersMatch(source As String, getter As String, setter As String, indexNames As String(), valueName As String)
+            AssertGroupingParametersMatch(EmitGroupingImage(source), getter, setter, indexNames, valueName)
+        End Sub
+
+        Private Shared Sub AssertGroupingParametersMatch(useCallerReferences As Boolean, source As String, getter As String, setter As String, indexNames As String(), valueName As String)
+            AssertGroupingParametersMatch(EmitGroupingImage(source, useCallerReferences), getter, setter, indexNames, valueName)
+        End Sub
+
+        Private Shared Sub AssertGroupingParametersMatch(image As ImmutableArray(Of Byte), getter As String, setter As String, indexNames As String(), valueName As String)
+            If getter IsNot Nothing Then
+                For Each name In indexNames
+                    AssertParameterMetadataMatches(image, getter, name)
+                Next
+            End If
+
+            If setter IsNot Nothing Then
+                For Each name In indexNames
+                    AssertParameterMetadataMatches(image, setter, name)
+                Next
+
+                If valueName IsNot Nothing Then
+                    Dim value = FindObservedParameter(image, setter, valueName, grouping:=True)
+                    Assert.True(value.Found)
+                    Assert.Equal(ParameterAttributes.None, value.Attributes)
+                    Assert.Equal("", value.CustomAttributes)
+                End If
+            End If
+        End Sub
+
+        Private Shared Sub AssertParameterMetadataMatches(image As ImmutableArray(Of Byte), methodName As String, parameterName As String)
+            Dim implementation = FindObservedParameter(image, methodName, parameterName, grouping:=False)
+            Dim grouping = FindObservedParameter(image, methodName, parameterName, grouping:=True)
+            Assert.True(implementation.Found)
+            Assert.True(grouping.Found)
+            Assert.Equal(implementation.Attributes, grouping.Attributes)
+            Assert.Equal(implementation.Constant, grouping.Constant)
+            Assert.Equal(implementation.CustomAttributes, grouping.CustomAttributes)
+            Assert.Equal(implementation.Sequence - 1, grouping.Sequence)
+        End Sub
+
+        Private Shared Function EmitGroupingImage(source As String, Optional useCallerReferences As Boolean = False) As ImmutableArray(Of Byte)
+            Dim compilation = If(useCallerReferences,
+                CreateCompilation(source, options:=TestOptions.ReleaseDll, parseOptions:=VbNext, targetFramework:=TargetFramework.Net50),
+                CreateCompilation(source, options:=TestOptions.ReleaseDll, parseOptions:=VbNext))
+            compilation.VerifyDiagnostics()
+            Return compilation.EmitToArray()
+        End Function
+
+        Private Structure ObservedParameter
+            Public Found As Boolean
+            Public Attributes As ParameterAttributes
+            Public Sequence As Integer
+            Public Constant As String
+            Public CustomAttributes As String
+        End Structure
+
+        Private Shared Function FindObservedParameter(image As ImmutableArray(Of Byte), methodName As String, parameterName As String, grouping As Boolean) As ObservedParameter
+            Using stream = New IO.MemoryStream(image.ToArray())
+                Using pe = New PEReader(stream)
+                    Dim reader = pe.GetMetadataReader()
+                    For Each handle In reader.MethodDefinitions
+                        Dim method = reader.GetMethodDefinition(handle)
+                        If reader.GetString(method.Name) <> methodName Then
+                            Continue For
+                        End If
+
+                        Dim typeName = reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name)
+                        Dim isGrouping = typeName.StartsWith("<G>$", StringComparison.Ordinal)
+                        If isGrouping <> grouping Then
+                            Continue For
+                        End If
+
+                        For Each parameterHandle In method.GetParameters()
+                            Dim parameter = reader.GetParameter(parameterHandle)
+                            If reader.GetString(parameter.Name) <> parameterName Then
+                                Continue For
+                            End If
+
+                            Return New ObservedParameter With {
+                                .Found = True,
+                                .Attributes = parameter.Attributes,
+                                .Sequence = parameter.SequenceNumber,
+                                .Constant = ConstantText(reader, parameter),
+                                .CustomAttributes = AttributeText(reader, parameter)
+                            }
+                        Next
+                    Next
+                End Using
+            End Using
+
+            Return New ObservedParameter With {.Constant = "", .CustomAttributes = ""}
+        End Function
+
+        Private Shared Function ConstantText(reader As MetadataReader, parameter As Parameter) As String
+            Dim handle = parameter.GetDefaultValue()
+            If handle.IsNil Then
+                Return ""
+            End If
+
+            Dim constant = reader.GetConstant(handle)
+            Return constant.TypeCode.ToString() & ":" & BitConverter.ToString(reader.GetBlobBytes(constant.Value))
+        End Function
+
+        Private Shared Function AttributeText(reader As MetadataReader, parameter As Parameter) As String
+            Dim names As New List(Of String)
+            For Each handle In parameter.GetCustomAttributes()
+                names.Add(AttributeTypeName(reader, reader.GetCustomAttribute(handle)))
+            Next
+
+            names.Sort(StringComparer.Ordinal)
+            Return String.Join(",", names)
+        End Function
+
+        Private Shared Function AttributeTypeName(reader As MetadataReader, attribute As CustomAttribute) As String
+            Dim constructor = attribute.Constructor
+            If constructor.Kind = HandleKind.MemberReference Then
+                Return TypeHandleName(reader, reader.GetMemberReference(CType(constructor, MemberReferenceHandle)).Parent)
+            End If
+
+            If constructor.Kind = HandleKind.MethodDefinition Then
+                Dim method = reader.GetMethodDefinition(CType(constructor, MethodDefinitionHandle))
+                Return reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name)
+            End If
+
+            Return constructor.Kind.ToString()
+        End Function
+
+        Private Shared Function TypeHandleName(reader As MetadataReader, handle As EntityHandle) As String
+            If handle.Kind = HandleKind.TypeReference Then
+                Return reader.GetString(reader.GetTypeReference(CType(handle, TypeReferenceHandle)).Name)
+            End If
+
+            If handle.Kind = HandleKind.TypeDefinition Then
+                Return reader.GetString(reader.GetTypeDefinition(CType(handle, TypeDefinitionHandle)).Name)
+            End If
+
+            Return handle.Kind.ToString()
+        End Function
 
         Private Shared Function ExtensionConsumer(includeDefaultIndex As Boolean) As String
             Return "

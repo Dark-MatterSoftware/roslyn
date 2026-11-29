@@ -816,7 +816,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             Return builder.ToImmutableAndFree()
         End Function
 
-        Private Shared Function CopyParameter(method As MethodSymbol, source As ParameterSymbol, ordinal As Integer) As SynthesizedParameterSymbol
+        Private Shared Function CopyParameter(method As MethodSymbol, source As ParameterSymbol, ordinal As Integer) As ParameterSymbol
+            If NeedsForwardedMetadata(source) Then
+                Return New ExtensionGroupingForwardedParameterSymbol(method, source, ordinal)
+            End If
+
             Dim modifiers = source.CustomModifiers
             If modifiers.IsDefault Then
                 modifiers = ImmutableArray(Of CustomModifier).Empty
@@ -829,6 +833,168 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
             Return SynthesizedParameterSymbol.Create(method, source.Type, ordinal, source.IsByRef, source.Name, modifiers, refModifiers)
         End Function
+
+        Private Shared Function NeedsForwardedMetadata(source As ParameterSymbol) As Boolean
+            If source.IsOptional OrElse source.HasExplicitDefaultValue OrElse source.IsParamArray Then
+                Return True
+            End If
+
+            Dim attributes = source.GetAttributes()
+            Return Not attributes.IsDefault AndAlso attributes.Length > 0
+        End Function
+
+        ''' <summary>
+        ''' Grouping accessors drop the extension receiver. This wrapper keeps the source parameter
+        ''' contract on the remaining parameters. A CallerArgumentExpression that names the dropped
+        ''' receiver is not copied, because that name is not a parameter of the grouping accessor.
+        ''' </summary>
+        Private NotInheritable Class ExtensionGroupingForwardedParameterSymbol
+            Inherits WrappedParameterSymbol
+
+            Private ReadOnly _container As MethodSymbol
+            Private ReadOnly _ordinal As Integer
+
+            Public Sub New(container As MethodSymbol, underlying As ParameterSymbol, ordinal As Integer)
+                MyBase.New(underlying)
+                _container = container
+                _ordinal = ordinal
+            End Sub
+
+            Public Overrides ReadOnly Property ContainingSymbol As Symbol
+                Get
+                    Return _container
+                End Get
+            End Property
+
+            Public Overrides ReadOnly Property Ordinal As Integer
+                Get
+                    Return _ordinal
+                End Get
+            End Property
+
+            Friend Overrides ReadOnly Property IsCallerLineNumber As Boolean
+                Get
+                    Return _underlyingParameter.IsCallerLineNumber
+                End Get
+            End Property
+
+            Friend Overrides ReadOnly Property IsCallerFilePath As Boolean
+                Get
+                    Return _underlyingParameter.IsCallerFilePath
+                End Get
+            End Property
+
+            Friend Overrides ReadOnly Property IsCallerMemberName As Boolean
+                Get
+                    Return _underlyingParameter.IsCallerMemberName
+                End Get
+            End Property
+
+            Friend Overrides ReadOnly Property CallerArgumentExpressionParameterIndex As Integer
+                Get
+                    Dim index = _underlyingParameter.CallerArgumentExpressionParameterIndex
+                    If index <= 0 Then
+                        Return -1
+                    End If
+
+                    Return index - 1
+                End Get
+            End Property
+
+            Public Overrides Function GetAttributes() As ImmutableArray(Of VisualBasicAttributeData)
+                Dim attributes = _underlyingParameter.GetAttributes()
+                Dim receiverName = DroppedReceiverName()
+                If receiverName Is Nothing OrElse attributes.IsDefaultOrEmpty Then
+                    Return attributes
+                End If
+
+                Dim builder As ArrayBuilder(Of VisualBasicAttributeData) = Nothing
+                For i = 0 To attributes.Length - 1
+                    Dim attribute = attributes(i)
+                    If NamesDroppedReceiver(attribute, receiverName) Then
+                        If builder Is Nothing Then
+                            builder = ArrayBuilder(Of VisualBasicAttributeData).GetInstance()
+                            For copy = 0 To i - 1
+                                builder.Add(attributes(copy))
+                            Next
+                        End If
+                    ElseIf builder IsNot Nothing Then
+                        builder.Add(attribute)
+                    End If
+                Next
+
+                If builder Is Nothing Then
+                    Return attributes
+                End If
+
+                Return builder.ToImmutableAndFree()
+            End Function
+
+            Friend Overrides Sub AddSynthesizedAttributes(moduleBuilder As PEModuleBuilder, ByRef attributes As ArrayBuilder(Of VisualBasicAttributeData))
+                NullableAnalysisAttributes.AddPropertySetterInputAttributes(Me, attributes)
+
+                Dim compilation = DeclaringCompilation
+                If compilation Is Nothing Then
+                    Return
+                End If
+
+                If IsParamArray AndAlso Not HasAttribute(AttributeDescription.ParamArrayAttribute) AndAlso Not HasAttribute(AttributeDescription.ParamCollectionAttribute) Then
+                    Dim paramCollection = If(Type.Kind = SymbolKind.ArrayType, Nothing,
+                        compilation.TrySynthesizeAttribute(WellKnownMember.System_Runtime_CompilerServices_ParamCollectionAttribute__ctor, isOptionalUse:=True))
+                    AddSynthesizedAttribute(attributes, If(paramCollection, compilation.TrySynthesizeAttribute(WellKnownMember.System_ParamArrayAttribute__ctor)))
+                End If
+
+                If HasExplicitDefaultValue AndAlso
+                   Not HasAttribute(AttributeDescription.DecimalConstantAttribute) AndAlso
+                   Not HasAttribute(AttributeDescription.DateTimeConstantAttribute) AndAlso
+                   Not HasAttribute(AttributeDescription.DefaultParameterValueAttribute) Then
+                    Dim defaultValue = ExplicitDefaultConstantValue
+                    Select Case defaultValue.SpecialType
+                        Case SpecialType.System_DateTime
+                            AddSynthesizedAttribute(attributes, compilation.TrySynthesizeAttribute(
+                                WellKnownMember.System_Runtime_CompilerServices_DateTimeConstantAttribute__ctor,
+                                ImmutableArray.Create(New TypedConstant(compilation.GetSpecialType(SpecialType.System_Int64),
+                                    TypedConstantKind.Primitive,
+                                    defaultValue.DateTimeValue.Ticks))))
+                        Case SpecialType.System_Decimal
+                            AddSynthesizedAttribute(attributes, compilation.SynthesizeDecimalConstantAttribute(defaultValue.DecimalValue))
+                    End Select
+                End If
+
+                If Type.ContainsTupleNames() AndAlso compilation.HasTupleNamesAttributes Then
+                    AddSynthesizedAttribute(attributes, compilation.SynthesizeTupleNamesAttribute(Type))
+                End If
+
+                moduleBuilder.AddNullableMetadataAttribute(Me, attributes, Type, GetDeclaredNullableAnnotation())
+            End Sub
+
+            Private Function DroppedReceiverName() As String
+                If _underlyingParameter.Ordinal = 0 Then
+                    Return Nothing
+                End If
+
+                Dim parameters = _underlyingParameter.ContainingSymbol.GetParameters()
+                If parameters.IsDefaultOrEmpty Then
+                    Return Nothing
+                End If
+
+                Return parameters(0).Name
+            End Function
+
+            Private Function HasAttribute(description As AttributeDescription) As Boolean
+                Return GetAttributes().Any(Function(attribute) attribute.IsTargetAttribute(description))
+            End Function
+
+            Private Shared Function NamesDroppedReceiver(attribute As VisualBasicAttributeData, receiverName As String) As Boolean
+                If Not attribute.IsTargetAttribute(AttributeDescription.CallerArgumentExpressionAttribute) OrElse
+                   attribute.CommonConstructorArguments.Length <> 1 Then
+                    Return False
+                End If
+
+                Dim name = TryCast(attribute.CommonConstructorArguments(0).Value, String)
+                Return name IsNot Nothing AndAlso IdentifierComparison.Equals(name, receiverName)
+            End Function
+        End Class
 
     End Class
 
