@@ -1486,7 +1486,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
                         Dim reduced = ReduceExtensionProperty(candidate, container, useSiteInfo)
                         If reduced IsNot Nothing Then
-                            lookupResult.MergePrioritized(binder.CheckViability(reduced, arity, options, reduced.ContainingType, useSiteInfo))
+                            ' Extension properties are valid without the ordinary Overloads modifier.
+                            ' Keep every viable overload, as default extension-property lookup does.
+                            lookupResult.MergeOverloadedOrPrioritized(
+                                binder.CheckViability(reduced, arity, options, reduced.ContainingType, useSiteInfo),
+                                checkIfCurrentHasOverloads:=False)
                         End If
                     Next
 

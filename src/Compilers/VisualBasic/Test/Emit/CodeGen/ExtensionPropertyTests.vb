@@ -2589,8 +2589,11 @@ Module Program
 End Module
 ", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
             Dim ids = compilation.GetDiagnostics().Select(Function(diagnostic) diagnostic.Id).Distinct()
+            ' Both overloads remain candidates. The supplied argument is ambiguous.
+            ' The omitted call can use the optional overload, so BC30455 is not reported.
             Assert.Contains("BC30300", ids)
-            Assert.Contains("BC30455", ids)
+            Assert.Contains("BC30521", ids)
+            Assert.DoesNotContain("BC30455", ids)
         End Sub
 
         <Fact>
@@ -3940,6 +3943,821 @@ class Program
 
             Assert.Equal(expected, count)
         End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_HistoricalMixedCaseSelectsByArgument()
+            Dim compilation = NamedOverloadCompilation(NamedHistoricalProgram().Replace("Module Program", NamedHistoricalSource() & "Module Program"))
+            AssertNamedSelection(compilation, "box.Item(4)", SpecialType.System_Int32)
+            AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+            AssertNamedSelection(compilation, "box.Item(""4"")", SpecialType.System_String)
+            AssertNamedSelection(compilation, "box(4)", SpecialType.System_Int32)
+            AssertNamedSelection(compilation, "box(""abc"")", SpecialType.System_String)
+            AssertNamedSelection(compilation, "box(""4"")", SpecialType.System_String)
+            Dim verifier = CompileAndVerify(compilation, expectedOutput:="40|abc|4|40|abc|4")
+            Assert.DoesNotContain("ToInteger", verifier.VisualizeIL("Program.Main"), StringComparison.Ordinal)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_IdenticalCapitalizationSelectsByArgument()
+            Dim compilation = NamedOverloadCompilation(FamilyModule(NamedPair("Item", "Integer", "Item", "String")) & NamedCalls())
+            AssertNamedSelection(compilation, "box.Item(4)", SpecialType.System_Int32)
+            AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+            CompileAndVerify(compilation, expectedOutput:="40|abc|4").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_ReversedDeclarationSelectsByArgument()
+            Dim compilation = NamedOverloadCompilation(FamilyModule(NamedPair("ITEM", "String", "Item", "Integer")) & NamedCalls())
+            AssertNamedSelection(compilation, "box.Item(4)", SpecialType.System_Int32)
+            AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+            CompileAndVerify(compilation, expectedOutput:="40|abc|4").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_AccessCapitalizationDoesNotChangeSelection()
+            Dim producer = FamilyProducer(NamedPair("Item", "Integer", "ITEM", "String"))
+            For Each spelling In {"Item", "ITEM", "item", "ItEm"}
+                Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box." & spelling & "(4))
+        System.Console.Write(box." & spelling & "(""abc""))
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+                AssertNamedSelection(consumer, "box." & spelling & "(4)", SpecialType.System_Int32)
+                AssertNamedSelection(consumer, "box." & spelling & "(""abc"")", SpecialType.System_String)
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_StrictOnSelectsStringOverload()
+            Dim compilation = NamedOverloadCompilation(FamilyModule(NamedPair("Item", "Integer", "ITEM", "String")) & NamedCalls(), TestOptions.ReleaseExe.WithOptionStrict(OptionStrict.On))
+            compilation.VerifyDiagnostics()
+            AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+            AssertNamedSelection(compilation, "box.Item(""4"")", SpecialType.System_String)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_StrictOffAndCustomSelectString()
+            For Each strict In {OptionStrict.Off, OptionStrict.Custom}
+                Dim compilation = NamedOverloadCompilation(FamilyModule(NamedPair("Item", "Integer", "ITEM", "String")) & NamedCalls(), TestOptions.ReleaseExe.WithOptionStrict(strict))
+                compilation.VerifyDiagnostics()
+                AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_CompareTextDoesNotChangeSelection()
+            For Each compareText In {False, True}
+                Dim compilation = NamedOverloadCompilation(FamilyModule(NamedPair("Item", "Integer", "ITEM", "String")) & NamedCalls(), TestOptions.ReleaseExe.WithOptionCompareText(compareText))
+                AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+                AssertNamedSelection(compilation, "box.Item(4)", SpecialType.System_Int32)
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_StrictOnPreservesNarrowingDiagnostic()
+            Dim compilation = NamedOverloadCompilation(FamilyModule(NamedPair("Item", "Integer", "At", "String")) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(""abc""))
+    End Sub
+End Module
+", TestOptions.ReleaseDll.WithOptionStrict(OptionStrict.On))
+            Assert.Contains(compilation.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NarrowingConversionDisallowed2)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_ReferenceKindsSelectString()
+            Dim producer = CreateCompilation(NamedHistoricalSource(), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim implementation = producer.EmitToImageReference()
+            Dim metadataOnly = MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
+            Dim executable As VisualBasicCompilation = Nothing
+            For Each reference In {producer.ToMetadataReference(), implementation, metadataOnly}
+                Dim consumer = CreateCompilation(NamedHistoricalProgram(), references:={reference}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+                consumer.VerifyDiagnostics()
+                AssertNamedSelection(consumer, "box.Item(""abc"")", SpecialType.System_String)
+                AssertNamedSelection(consumer, "box.Item(""4"")", SpecialType.System_String)
+                AssertNamedSelection(consumer, "box(""abc"")", SpecialType.System_String)
+                If reference Is implementation Then
+                    executable = consumer.WithOptions(TestOptions.ReleaseExe)
+                End If
+            Next
+
+            CompileAndVerify(executable, expectedOutput:="40|abc|4|40|abc|4").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_SeparateBlocksSelectByArgument()
+            Dim source = FamilyBox() & "
+Public Module BoxExtensions
+    Extension(box As Box)
+" & NamedOne("Item", "Integer") & "
+    End Extension
+    Extension(box As Box)
+" & NamedOne("ITEM", "String") & "
+    End Extension
+End Module
+" & NamedCalls()
+            Dim compilation = NamedOverloadCompilation(source)
+            AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+            CompileAndVerify(compilation, expectedOutput:="40|abc|4").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_PartialModulesSelectByArgument()
+            Dim producer = PartialFamilyCompilation(NamedOne("Item", "Integer"), NamedOne("ITEM", "String"))
+            Dim consumer = CreateCompilation(NamedCalls(), references:={producer.ToMetadataReference()}, options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            AssertNamedSelection(consumer, "box.Item(""4"")", SpecialType.System_String)
+            CompileAndVerify(consumer, expectedOutput:="40|abc|4").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_SeparateModulesSelectByArgument()
+            Dim source = FamilyBox() & "
+Public Module FirstExtensions
+    Extension(box As Box)
+" & NamedOne("Item", "Integer") & "
+    End Extension
+End Module
+Public Module SecondExtensions
+    Extension(box As Box)
+" & NamedOne("ITEM", "String") & "
+    End Extension
+End Module
+" & NamedCalls()
+            Dim compilation = NamedOverloadCompilation(source)
+            AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+            Dim reversed = NamedOverloadCompilation(FamilyBox() & "
+Public Module SecondExtensions
+    Extension(box As Box)
+" & NamedOne("ITEM", "String") & "
+    End Extension
+End Module
+Public Module FirstExtensions
+    Extension(box As Box)
+" & NamedOne("Item", "Integer") & "
+    End Extension
+End Module
+" & NamedCalls())
+            AssertNamedSelection(reversed, "box.Item(4)", SpecialType.System_Int32)
+            AssertNamedSelection(reversed, "box.Item(""abc"")", SpecialType.System_String)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_ArgumentCountSelectsApplicableOverload()
+            Dim properties = "
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property
+        Public ReadOnly Property Item(index As Integer, column As Integer) As Integer
+            Get
+                Return index * 100 + column
+            End Get
+        End Property"
+            Dim compilation = NamedOverloadCompilation(FamilyModule(properties) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(""|"")
+        System.Console.Write(box.Item(4, 3))
+        System.Console.Write(""|"")
+        System.Console.Write(box(4, 3))
+    End Sub
+End Module
+")
+            Assert.Equal(1, BoundCall(compilation, "box.Item(4)").Parameters.Length)
+            Assert.Equal(2, BoundCall(compilation, "box.Item(4, 3)").Parameters.Length)
+            CompileAndVerify(compilation, expectedOutput:="40|403|403").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_OptionalBetterCandidateSelectsExact()
+            Dim properties = "
+        Public ReadOnly Property Item(index As Integer, Optional column As Integer = 2) As String
+            Get
+                Return ""I"" & index.ToString() & "":"" & column.ToString()
+            End Get
+        End Property
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""E"" & index.ToString()
+            End Get
+        End Property"
+            Dim compilation = NamedOverloadCompilation(FamilyModule(properties) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.Item(4, 9))
+        System.Console.Write(box.Item(column:=3, index:=4))
+    End Sub
+End Module
+")
+            Assert.Equal(1, BoundCall(compilation, "box.Item(4)").Parameters.Length)
+            CompileAndVerify(compilation, expectedOutput:="E4I4:9I4:3").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_SingleOptionalStillOmitsDefault()
+            Dim compilation = NamedOverloadCompilation(FamilyModule(OptionalItemProperty()) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.Item(4, 9))
+    End Sub
+End Module
+")
+            CompileAndVerify(compilation, expectedOutput:="I4:2I4:9").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_ParamArrayDefersToFixedArity()
+            Dim properties = "
+        Public ReadOnly Property Item(ParamArray values As Integer()) As String
+            Get
+                Return ""P"" & values.Length.ToString()
+            End Get
+        End Property
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""F"" & index.ToString()
+            End Get
+        End Property"
+            Dim compilation = NamedOverloadCompilation(FamilyModule(properties) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.Item(1, 2, 3))
+        System.Console.Write(box.Item(New Integer() {8, 9}))
+    End Sub
+End Module
+")
+            Assert.Equal(SpecialType.System_Int32, BoundCall(compilation, "box.Item(4)").Parameters.Single().Type.SpecialType)
+            CompileAndVerify(compilation, expectedOutput:="F4P3P2").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_ReadWriteSetterSelectsStringIndex()
+            Dim compilation = NamedOverloadCompilation(NamedMutableProperties(setterOnly:=False) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.Item(""abc"") = ""zz""
+        System.Console.Write(box.Last)
+        box.Item(4) = 3
+        System.Console.Write(box.Last)
+    End Sub
+End Module
+")
+            Dim stringSetter = AssignedProperty(compilation, "box.Item(""abc"")")
+            Assert.Equal(SpecialType.System_String, stringSetter.Parameters.Single().Type.SpecialType)
+            Assert.Equal("text", stringSetter.SetMethod.Parameters.Last().Name)
+            CompileAndVerify(compilation, expectedOutput:="SzzI3").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_WriteOnlySetterSelectsStringIndex()
+            Dim compilation = NamedOverloadCompilation(NamedMutableProperties(setterOnly:=True) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box.ITEM(""abc"") = ""zz""
+        System.Console.Write(box.Last)
+    End Sub
+End Module
+")
+            Dim setter = AssignedProperty(compilation, "box.ITEM(""abc"")")
+            Assert.Null(setter.GetMethod)
+            Assert.Equal(SpecialType.System_String, setter.Parameters.Single().Type.SpecialType)
+            Assert.Equal("text", setter.SetMethod.Parameters.Last().Name)
+            CompileAndVerify(compilation, expectedOutput:="Szz").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_DefaultSetterSelectsStringIndex()
+            Dim compilation = NamedOverloadCompilation(NamedMutableProperties(setterOnly:=False) & "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        box(""abc"") = ""yy""
+        System.Console.Write(box.Last)
+        box(4) = 8
+        System.Console.Write(box.Last)
+    End Sub
+End Module
+")
+            Dim stringSetter = AssignedProperty(compilation, "box(""abc"")")
+            Assert.Equal(SpecialType.System_String, stringSetter.Parameters.Single().Type.SpecialType)
+            CompileAndVerify(compilation, expectedOutput:="SyyI8").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_EquivalentSignaturesAreAmbiguous()
+            Dim source = FamilyBox() & "
+Public Module FirstExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""A""
+            End Get
+        End Property
+    End Extension
+End Module
+Public Module SecondExtensions
+    Extension(box As Box)
+        Public ReadOnly Property ITEM(index As Integer) As String
+            Get
+                Return ""B""
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim value = box.Item(1)
+    End Sub
+End Module
+"
+            Dim forward = NamedOverloadCompilation(source, TestOptions.ReleaseDll)
+            Dim reversed = NamedOverloadCompilation(FamilyBox() & "
+Public Module SecondExtensions
+    Extension(box As Box)
+        Public ReadOnly Property ITEM(index As Integer) As String
+            Get
+                Return ""B""
+            End Get
+        End Property
+    End Extension
+End Module
+Public Module FirstExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As String
+            Get
+                Return ""A""
+            End Get
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim value = box.Item(1)
+    End Sub
+End Module
+", TestOptions.ReleaseDll)
+            Assert.Contains(forward.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoMostSpecificOverload2)
+            Assert.Contains(reversed.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NoMostSpecificOverload2)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_OrdinaryMethodsSelectByArgument()
+            For Each parseOptions In {VbNext, Vb17_13}
+                Dim compilation = CreateCompilation("
+Public Class Box
+End Class
+Public Class Holder
+    Public Function Item(index As Integer) As Integer
+        Return index * 10
+    End Function
+    Public Function ITEM(key As String) As String
+        Return key
+    End Function
+End Class
+Module Program
+    Sub Main()
+        Dim box As New Holder()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.Item(""abc""))
+        System.Console.Write(box.Item(""4""))
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=parseOptions)
+                Assert.Equal(SpecialType.System_String, BoundMethod(compilation, "box.Item(""abc"")").Parameters.Single().Type.SpecialType)
+                CompileAndVerify(compilation, expectedOutput:="40abc4").VerifyDiagnostics()
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_OrdinaryPropertiesSelectByArgument()
+            Dim compilation = CreateCompilation(NamedOrdinaryProperties(isDefault:=False) & "
+Module Program
+    Sub Main()
+        Dim box As New Holder()
+        System.Console.Write(box.Item(""abc""))
+        System.Console.Write(box.ITEM(4))
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=Vb17_13)
+            Assert.Equal(SpecialType.System_String, BoundCall(compilation, "box.Item(""abc"")").Parameters.Single().Type.SpecialType)
+            CompileAndVerify(compilation, expectedOutput:="abc40").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_OrdinaryDefaultPropertiesSelectByArgument()
+            For Each parseOptions In {VbNext, Vb17_13}
+                Dim compilation = CreateCompilation(NamedOrdinaryProperties(isDefault:=True) & "
+Module Program
+    Sub Main()
+        Dim box As New Holder()
+        System.Console.Write(box.Item(""abc""))
+        System.Console.Write(box(""4""))
+        System.Console.Write(box(4))
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=parseOptions)
+                Assert.Equal(SpecialType.System_String, BoundCall(compilation, "box.Item(""abc"")").Parameters.Single().Type.SpecialType)
+                Assert.Equal(SpecialType.System_String, BoundCall(compilation, "box(""4"")").Parameters.Single().Type.SpecialType)
+                CompileAndVerify(compilation, expectedOutput:="abc440").VerifyDiagnostics()
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_OrdinaryExtensionMethodsSelectByArgument()
+            Dim compilation = CreateCompilation("
+Imports System.Runtime.CompilerServices
+Public Class Box
+End Class
+Public Module Extensions
+    <Extension>
+    Public Function Item(box As Box, index As Integer) As Integer
+        Return index * 10
+    End Function
+    <Extension>
+    Public Function ITEM(box As Box, key As String) As String
+        Return key
+    End Function
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(""abc""))
+        System.Console.Write(box.Item(4))
+    End Sub
+End Module
+", options:=TestOptions.ReleaseExe, parseOptions:=Vb17_13)
+            Assert.Equal(SpecialType.System_String, BoundMethod(compilation, "box.Item(""abc"")").Parameters.Single().Type.SpecialType)
+            CompileAndVerify(compilation, expectedOutput:="abc40").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_InstancePropertyHidesExtension()
+            Dim compilation = NamedOverloadCompilation("
+Public Class Box
+    Public ReadOnly Property Item(index As Integer) As Integer
+        Get
+            Return index
+        End Get
+    End Property
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+" & NamedOne("ITEM", "String") & "
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(""abc""))
+    End Sub
+End Module
+", TestOptions.ReleaseDll.WithOptionStrict(OptionStrict.Off))
+            Dim [property] = BoundCall(compilation, "box.Item(""abc"")")
+            Assert.Equal("Box", [property].ContainingType.Name)
+            Assert.Equal(SpecialType.System_Int32, [property].Parameters.Single().Type.SpecialType)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_MissingImportsIsRejected()
+            Dim producer = CreateCompilation(NamedHistoricalSource(), options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(""abc""))
+    End Sub
+End Module
+", references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(consumer.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NameNotMember2)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_UnauthorizedFriendIsRejected()
+            Dim producer = CreateCompilation("
+<Assembly: System.Runtime.CompilerServices.InternalsVisibleTo(""FriendConsumer"")>
+" & FamilyBox() & "
+Public Module BoxExtensions
+    Extension(box As Box)
+        Friend ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property
+        Friend ReadOnly Property ITEM(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            producer.VerifyDiagnostics()
+            Dim consumer = CreateCompilation(NamedCalls(), references:={producer.EmitToImageReference()}, assemblyName:="OtherConsumer", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Assert.Contains(consumer.GetDiagnostics(), Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_InternalsVisibleToSelectsStringIndex()
+            Dim producer = CreateCompilation("
+<Assembly: System.Runtime.CompilerServices.InternalsVisibleTo(""FriendConsumer"")>
+" & FamilyBox() & "
+Public Module BoxExtensions
+    Extension(box As Box)
+        Friend ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property
+        Friend ReadOnly Property ITEM(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+    End Extension
+End Module
+", options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+            Dim consumer = CreateCompilation(NamedCalls(), references:={producer.EmitToImageReference()}, assemblyName:="FriendConsumer", options:=TestOptions.ReleaseExe, parseOptions:=VbNext)
+            AssertNamedSelection(consumer, "box.Item(""abc"")", SpecialType.System_String)
+            CompileAndVerify(consumer, expectedOutput:="40|abc|4").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_NonparameterizedPropertyStillBinds()
+            Dim compilation = NamedOverloadCompilation("
+Public Module TextExtensions
+    Extension(source As String)
+        Public ReadOnly Property WordCount As Integer
+            Get
+                Return source.Length
+            End Get
+        End Property
+        Public Property Text As String
+            Get
+                Return source
+            End Get
+            Set(replacement As String)
+            End Set
+        End Property
+    End Extension
+End Module
+Module Program
+    Sub Main()
+        System.Console.Write(""hi"".WordCount)
+        System.Console.Write(""ab"".Text)
+    End Sub
+End Module
+")
+            CompileAndVerify(compilation, expectedOutput:="2ab").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_MixedModulePreservesEachMember()
+            Dim compilation = NamedOverloadCompilation(FamilyBox() & "
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Marker As String
+            Get
+                Return ""M""
+            End Get
+        End Property
+" & NamedPair("Item", "Integer", "ITEM", "String") & "
+    End Extension
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Word(box As Box) As String
+        Return ""W""
+    End Function
+End Module
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Marker)
+        System.Console.Write(box.Word())
+        System.Console.Write(box.Item(4))
+        System.Console.Write(box.Item(""abc""))
+    End Sub
+End Module
+")
+            AssertNamedSelection(compilation, "box.Item(""abc"")", SpecialType.System_String)
+            CompileAndVerify(compilation, expectedOutput:="MW40abc").VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_NamedOverload_LegacyVersionsRejectExtensionProperties()
+            Dim producer = FamilyProducer(NamedPair("Item", "Integer", "ITEM", "String"))
+            For Each parseOptions In {Vb17_13, TestOptions.Regular.WithLanguageVersion(LanguageVersion.Default), TestOptions.Regular.WithLanguageVersion(LanguageVersion.Latest)}
+                Dim consumer = CreateCompilation(NamedCalls(), references:={producer.EmitToImageReference()}, options:=TestOptions.ReleaseDll, parseOptions:=parseOptions)
+                Assert.Equal(LanguageVersion.VisualBasic17_13, consumer.LanguageVersion)
+                Assert.Contains(consumer.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.ERR_NameNotMember2)
+            Next
+        End Sub
+
+        Private Function NamedOverloadCompilation(source As String, Optional options As VisualBasicCompilationOptions = Nothing) As VisualBasicCompilation
+            Dim compilation = CreateCompilation(source, options:=If(options, TestOptions.ReleaseExe), parseOptions:=VbNext)
+            Return compilation
+        End Function
+
+        Private Shared Function NamedHistoricalSource() As String
+            Return "
+Public Class Box
+    Public N As Integer
+    Public Tag As Integer = 7
+End Class
+Namespace Demo
+Public Module CaseExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property
+        Public ReadOnly Property ITEM(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+    End Extension
+End Module
+End Namespace
+"
+        End Function
+
+        Private Shared Function NamedHistoricalProgram() As String
+            Return "
+Imports Demo
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(""|"")
+        System.Console.Write(box.Item(""abc""))
+        System.Console.Write(""|"")
+        System.Console.Write(box.Item(""4""))
+        System.Console.Write(""|"")
+        System.Console.Write(box(4))
+        System.Console.Write(""|"")
+        System.Console.Write(box(""abc""))
+        System.Console.Write(""|"")
+        System.Console.Write(box(""4""))
+    End Sub
+End Module
+"
+        End Function
+
+        Private Shared Function NamedCalls() As String
+            Return "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        System.Console.Write(box.Item(4))
+        System.Console.Write(""|"")
+        System.Console.Write(box.Item(""abc""))
+        System.Console.Write(""|"")
+        System.Console.Write(box.Item(""4""))
+    End Sub
+End Module
+"
+        End Function
+
+        Private Shared Function NamedPair(firstName As String, firstType As String, secondName As String, secondType As String) As String
+            Return NamedOne(firstName, firstType) & NamedOne(secondName, secondType)
+        End Function
+
+        Private Shared Function NamedOne(name As String, typeName As String) As String
+            If typeName = "Integer" Then
+                Return "
+        Public ReadOnly Property " & name & "(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+        End Property
+"
+            End If
+
+            Return "
+        Public ReadOnly Property " & name & "(key As String) As String
+            Get
+                Return key
+            End Get
+        End Property
+"
+        End Function
+
+        Private Shared Function NamedMutableProperties(setterOnly As Boolean) As String
+            If setterOnly Then
+                Return "
+Public Class Box
+    Public Last As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public WriteOnly Property Item(index As Integer) As Integer
+            Set(amount As Integer)
+                box.Last = ""I"" & amount.ToString()
+            End Set
+        End Property
+        Public WriteOnly Property ITEM(key As String) As String
+            Set(text As String)
+                box.Last = ""S"" & text
+            End Set
+        End Property
+    End Extension
+End Module
+"
+            End If
+
+            Return "
+Public Class Box
+    Public Last As String
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public Property Item(index As Integer) As Integer
+            Get
+                Return index * 10
+            End Get
+            Set(amount As Integer)
+                box.Last = ""I"" & amount.ToString()
+            End Set
+        End Property
+        Public Property ITEM(key As String) As String
+            Get
+                Return key
+            End Get
+            Set(text As String)
+                box.Last = ""S"" & text
+            End Set
+        End Property
+    End Extension
+End Module
+"
+        End Function
+
+        Private Shared Function NamedOrdinaryProperties(isDefault As Boolean) As String
+            Dim modifier = If(isDefault, "Default ", "")
+            Return "
+Public Class Holder
+    Public Overloads " & modifier & "ReadOnly Property Item(index As Integer) As Integer
+        Get
+            Return index * 10
+        End Get
+    End Property
+    Public Overloads " & modifier & "ReadOnly Property ITEM(key As String) As String
+        Get
+            Return key
+        End Get
+    End Property
+End Class
+"
+        End Function
+
+        Private Shared Sub AssertNamedSelection(compilation As VisualBasicCompilation, text As String, parameterType As SpecialType)
+            Dim [property] = BoundCall(compilation, text)
+            Assert.Equal(parameterType, [property].Parameters.Single().Type.SpecialType)
+        End Sub
+
+        Private Shared Function BoundMethod(compilation As VisualBasicCompilation, text As String) As IMethodSymbol
+            For Each tree In compilation.SyntaxTrees
+                Dim invocation = tree.GetRoot().DescendantNodes().OfType(Of Syntax.InvocationExpressionSyntax)().FirstOrDefault(Function(node) node.ToString() = text)
+                If invocation IsNot Nothing Then
+                    Return DirectCast(compilation.GetSemanticModel(tree).GetSymbolInfo(invocation).Symbol, IMethodSymbol)
+                End If
+            Next
+
+            Throw New InvalidOperationException(text)
+        End Function
+
+        Private Shared Function BoundCall(compilation As VisualBasicCompilation, text As String) As IPropertySymbol
+            For Each tree In compilation.SyntaxTrees
+                Dim invocation = tree.GetRoot().DescendantNodes().OfType(Of Syntax.InvocationExpressionSyntax)().FirstOrDefault(Function(node) node.ToString() = text)
+                If invocation IsNot Nothing Then
+                    Dim symbol = compilation.GetSemanticModel(tree).GetSymbolInfo(invocation).Symbol
+                    Assert.NotNull(symbol)
+                    Return DirectCast(symbol, IPropertySymbol)
+                End If
+            Next
+
+            Throw New InvalidOperationException(text)
+        End Function
 
         Private Shared Function ExtensionConsumer(includeDefaultIndex As Boolean) As String
             Return "
