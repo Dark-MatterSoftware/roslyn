@@ -172,6 +172,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             Return _declaration.GetAttributes()
         End Function
 
+        Friend Overrides Function GetNullableAnnotation() As NullableAnnotation
+            Return _declaration.GetNullableAnnotation()
+        End Function
+
         Friend Overrides ReadOnly Property ObsoleteAttributeData As ObsoleteAttributeData
             Get
                 Return _declaration.ObsoleteAttributeData

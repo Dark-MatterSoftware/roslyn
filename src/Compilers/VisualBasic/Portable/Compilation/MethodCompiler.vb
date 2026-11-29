@@ -840,6 +840,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             _moduleBeingBuiltOpt.EnsureExtensionMarkerAttribute()
+            _moduleBeingBuiltOpt.EnsureEmbeddedNullableAttribute()
             Dim types = ArrayBuilder(Of NamedTypeSymbol).GetInstance()
             For Each grouping In groupings
                 types.Add(grouping)

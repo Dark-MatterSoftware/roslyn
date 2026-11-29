@@ -1618,6 +1618,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Return _originalDefinition.GetAttributes()
         End Function
 
+        Friend Overrides Function GetNullableAnnotation() As NullableAnnotation
+            Return _originalDefinition.GetNullableAnnotation()
+        End Function
+
         Public Overrides ReadOnly Property IsDefault As Boolean
             Get
                 Return _originalDefinition.ParameterCount > 1
@@ -1861,6 +1865,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Return _originalDefinition.GetAttributes()
             End Function
 
+            Friend Overrides Function GetReturnNullableAnnotation() As NullableAnnotation
+                Return _originalDefinition.GetReturnNullableAnnotation()
+            End Function
+
             Public Overrides ReadOnly Property IsMustOverride As Boolean
                 Get
                     Return False
@@ -2067,6 +2075,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     Return m_CurriedFromParameter.Type
                 End Get
             End Property
+
+            Friend Overrides Function GetDeclaredNullableAnnotation() As NullableAnnotation
+                Return m_CurriedFromParameter.GetDeclaredNullableAnnotation()
+            End Function
         End Class
     End Class
 

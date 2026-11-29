@@ -956,6 +956,150 @@ End Module
         End Sub
 
         <Fact>
+        Public Sub ExtensionProperty_ReducedNullableAnnotation_FollowsDeclaration()
+            Dim options = TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable)
+            Dim producer = CreateCompilation("
+Public Class Box
+    Public ReadOnly Property Ordinary As String?
+        Get
+            Return Nothing
+        End Get
+    End Property
+    Public ReadOnly Property OrdinaryCount As Integer?
+        Get
+            Return Nothing
+        End Get
+    End Property
+End Class
+Public Module BoxExtensions
+    Extension(box As Box)
+        Public ReadOnly Property Title As String
+            Get
+                Return ""title""
+            End Get
+        End Property
+        Public ReadOnly Property TitleOrNull As String?
+            Get
+                Return Nothing
+            End Get
+        End Property
+        Public ReadOnly Property Total As Integer?
+            Get
+                Return Nothing
+            End Get
+        End Property
+        Public ReadOnly Property Names As String?()
+            Get
+                Return Nothing
+            End Get
+        End Property
+        Public Property Item(index As String?) As String?
+            Get
+                Return index
+            End Get
+            Set(value As String?)
+            End Set
+        End Property
+        Public WriteOnly Property Sink As String?
+            Set(value As String?)
+            End Set
+        End Property
+    End Extension
+    <System.Runtime.CompilerServices.Extension>
+    Public Function Word(value As String?) As String?
+        Return value
+    End Function
+End Module
+", options:=options, parseOptions:=VbNext)
+            Assert.Empty(producer.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error))
+            Dim producerTree = producer.SyntaxTrees.Single()
+            Dim producerModel = producer.GetSemanticModel(producerTree)
+            Dim declaredSyntax = producerTree.GetRoot().DescendantNodes().OfType(Of Syntax.PropertyBlockSyntax)().Single(Function(block) block.PropertyStatement.Identifier.ValueText = "TitleOrNull")
+            Dim declared = DirectCast(producerModel.GetDeclaredSymbol(declaredSyntax.PropertyStatement), IPropertySymbol)
+            Assert.Equal(NullableAnnotation.Annotated, declared.NullableAnnotation)
+
+            Dim consumerSource = "
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim ordinary = box.Ordinary
+        Dim ordinaryCount = box.OrdinaryCount
+        Dim title = box.Title
+        Dim titleOrNull = box.TitleOrNull
+        Dim total = box.Total
+        Dim names = box.Names
+        Dim named = box.Item(Nothing)
+        Dim defaultValue = box(Nothing)
+        box.Sink = Nothing
+        Dim length = titleOrNull.Length
+        Dim word = ""a"".Word()
+    End Sub
+End Module
+"
+            AssertNullableConsumption(CreateCompilation(consumerSource, references:={producer.ToMetadataReference()}, options:=options, parseOptions:=VbNext))
+            AssertNullableConsumption(CreateCompilation(consumerSource, references:={producer.EmitToImageReference()}, options:=options, parseOptions:=VbNext))
+            Dim metadataOnly = MetadataReference.CreateFromImage(producer.EmitToArray(options:=New EmitOptions(metadataOnly:=True)))
+            AssertNullableConsumption(CreateCompilation(consumerSource, references:={metadataOnly}, options:=options, parseOptions:=VbNext))
+        End Sub
+
+        Private Shared Sub AssertNullableConsumption(compilation As VisualBasicCompilation)
+            Dim ordinary = BoundProperty(compilation, "Ordinary")
+            Dim ordinaryCount = BoundProperty(compilation, "OrdinaryCount")
+            Dim title = BoundProperty(compilation, "Title")
+            Dim titleOrNull = BoundProperty(compilation, "TitleOrNull")
+            Dim total = BoundProperty(compilation, "Total")
+            Dim names = BoundProperty(compilation, "Names")
+            Dim item = BoundProperty(compilation, "Item")
+            Dim sink = BoundProperty(compilation, "Sink")
+            Assert.Equal(NullableAnnotation.Annotated, ordinary.NullableAnnotation)
+            Assert.Equal(NullableAnnotation.NotAnnotated, title.NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, titleOrNull.NullableAnnotation)
+            Assert.Equal(ordinaryCount.NullableAnnotation, total.NullableAnnotation)
+            Assert.Equal(ordinaryCount.Type.NullableAnnotation, total.Type.NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, DirectCast(names.Type, IArrayTypeSymbol).ElementType.NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, item.NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, item.Parameters.Single(Function(parameter) parameter.Name = "index").NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, item.SetMethod.Parameters.Single(Function(parameter) parameter.Name = "value").NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, titleOrNull.GetMethod.ReturnNullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, sink.SetMethod.Parameters.Single().NullableAnnotation)
+            Dim model = compilation.GetSemanticModel(compilation.SyntaxTrees.Single())
+            Dim word = model.GetSymbolInfo(MemberAccess(compilation, "Word")).Symbol
+            Assert.Equal(NullableAnnotation.Annotated, DirectCast(word, IMethodSymbol).ReturnNullableAnnotation)
+            Dim typeInfo = model.GetTypeInfo(MemberAccess(compilation, "TitleOrNull"))
+            Assert.Equal(NullableAnnotation.Annotated, typeInfo.Nullability.Annotation)
+            Assert.Contains(compilation.GetDiagnostics(), Function(diagnostic) diagnostic.Code = ERRID.WRN_PossibleNullReference)
+        End Sub
+
+        <Fact>
+        Public Sub ExtensionProperty_CSharpNullableAnnotation_IsProjected()
+            Dim csharp = CreateCSharpCompilation("
+#nullable enable
+public class Box {}
+public static class BoxExtensions
+{
+    extension(Box box)
+    {
+        public string Title => ""t"";
+        public string? TitleOrNull => null;
+    }
+}
+", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100),
+               compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContextOptions(NullableContextOptions.Enable))
+            Assert.Empty(csharp.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error))
+            Dim consumer = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim box As New Box()
+        Dim title = box.Title
+        Dim titleOrNull = box.TitleOrNull
+    End Sub
+End Module
+", references:={csharp.EmitToImageReference()}, options:=TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable), parseOptions:=VbNext, targetFramework:=TargetFramework.Net100)
+            Assert.Equal(NullableAnnotation.NotAnnotated, BoundProperty(consumer, "Title").NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, BoundProperty(consumer, "TitleOrNull").NullableAnnotation)
+        End Sub
+
+        <Fact>
         Public Sub ExtensionProperty_Friend_VbNextBindsAcrossReferenceKinds()
             Dim producer = FriendProducer()
             Dim implementation = producer.EmitToImageReference()

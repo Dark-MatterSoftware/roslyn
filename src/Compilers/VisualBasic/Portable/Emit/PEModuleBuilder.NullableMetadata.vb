@@ -13,6 +13,18 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Emit
 
         Private _lazyNullableAttribute As SynthesizedEmbeddedNullableAttributeSymbol
 
+        Friend Sub EnsureEmbeddedNullableAttribute()
+            If Compilation.LanguageVersion < LanguageVersion.VbNext OrElse Not Compilation.IsNullableMetadataRequired Then
+                Return
+            End If
+
+            If Not TypeOf Compilation.GetWellKnownType(WellKnownType.System_Runtime_CompilerServices_NullableAttribute) Is MissingMetadataTypeSymbol Then
+                Return
+            End If
+
+            GetOrCreateEmbeddedNullableAttribute()
+        End Sub
+
         Friend Function PrepareEmbeddedNullableAttributes() As ImmutableArray(Of NamedTypeSymbol)
             Dim attribute = GetOrCreateEmbeddedNullableAttribute()
             If attribute Is Nothing Then
@@ -23,6 +35,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Emit
         End Function
 
         Public Overrides Function GetEmbeddedTypes(diagnostics As DiagnosticBag) As ImmutableArray(Of NamedTypeSymbol)
+            If Compilation.IsNullableMetadataRequired Then
+                GetOrCreateEmbeddedNullableAttribute()
+            End If
+
             If _lazyNullableAttribute Is Nothing AndAlso _lazyExtensionMarkerAttribute Is Nothing Then
                 Return ImmutableArray(Of NamedTypeSymbol).Empty
             End If

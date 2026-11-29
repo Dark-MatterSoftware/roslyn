@@ -721,7 +721,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
         Friend Overrides Sub AddSynthesizedAttributes(moduleBuilder As PEModuleBuilder, ByRef attributes As ArrayBuilder(Of VisualBasicAttributeData))
             MyBase.AddSynthesizedAttributes(moduleBuilder, attributes)
             AddSynthesizedAttribute(attributes, moduleBuilder.TrySynthesizeExtensionMarkerAttribute(_markerName))
+            moduleBuilder.AddNullableMetadataAttribute(Me, attributes, Type, GetNullableAnnotation())
         End Sub
+
+        Friend Overrides Function GetNullableAnnotation() As NullableAnnotation
+            Return _source.GetNullableAnnotation()
+        End Function
 
         Public Overrides Function GetAttributes() As ImmutableArray(Of VisualBasicAttributeData)
             ' The grouping property is the metadata declaration. Its user attributes are the
@@ -853,6 +858,14 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             End If
         End Sub
 
+        Friend Overrides Function GetReturnNullableAnnotation() As NullableAnnotation
+            If _implementation Is Nothing Then
+                Return NullableAnnotation.None
+            End If
+
+            Return _implementation.GetReturnNullableAnnotation()
+        End Function
+
         Public Overrides Function GetAttributes() As ImmutableArray(Of VisualBasicAttributeData)
             If _implementation Is Nothing Then
                 Return ImmutableArray(Of VisualBasicAttributeData).Empty
@@ -902,7 +915,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 refModifiers = ImmutableArray(Of CustomModifier).Empty
             End If
 
-            Return SynthesizedParameterSymbol.Create(method, source.Type, ordinal, source.IsByRef, source.Name, modifiers, refModifiers)
+            Dim parameter = SynthesizedParameterSymbol.Create(method, source.Type, ordinal, source.IsByRef, source.Name, modifiers, refModifiers)
+            parameter.SetDeclaredNullableAnnotation(source.GetDeclaredNullableAnnotation())
+            Return parameter
         End Function
 
         Private Shared Function NeedsForwardedMetadata(source As ParameterSymbol) As Boolean
@@ -924,6 +939,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
             Private ReadOnly _container As MethodSymbol
             Private ReadOnly _ordinal As Integer
+
+            Friend Overrides Function GetDeclaredNullableAnnotation() As NullableAnnotation
+                Return _underlyingParameter.GetDeclaredNullableAnnotation()
+            End Function
 
             Public Sub New(container As MethodSymbol, underlying As ParameterSymbol, ordinal As Integer)
                 MyBase.New(underlying)
