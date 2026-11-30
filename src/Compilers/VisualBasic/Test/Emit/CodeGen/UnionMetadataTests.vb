@@ -299,6 +299,324 @@ End Class
             Assert.False(mismatched.IsUnion)
             Assert.Empty(mismatched.UnionCaseTypes)
         End Sub
+
+        <Fact>
+        Public Sub Constructor_ModreqInAttributeAlone_DoesNotContributeACase()
+            AssertCases("ModreqOnly", "")
+        End Sub
+
+        <Fact>
+        Public Sub Constructor_RequiresLocationAttribute_DoesNotContributeACase()
+            AssertCases("RequiresLocationOnly", "")
+        End Sub
+
+        <Fact>
+        Public Sub Constructor_IsReadOnlyAttribute_ContributesItsCase()
+            AssertCases("IsReadOnlyOnly", "System_Int32")
+        End Sub
+
+        <Fact>
+        Public Sub Constructor_ByValue_ContributesItsCase()
+            AssertCases("ByValue", "System_Int32")
+        End Sub
+
+        <Fact>
+        Public Sub Constructor_PlainByRefAndOut_DoNotContributeCases()
+            AssertCases("PlainByRef", "")
+            AssertCases("OutOnly", "")
+        End Sub
+
+        <Fact>
+        Public Sub Constructor_RequiresLocationWinsOverIsReadOnly()
+            AssertCases("BothAttributes", "")
+        End Sub
+
+        <Fact>
+        Public Sub Constructor_OutFlagWinsOverIsReadOnly()
+            AssertCases("OutAndIsReadOnly", "")
+        End Sub
+
+        <Fact>
+        Public Sub Constructor_ByValueIgnoresRequiresLocationMetadata()
+            AssertCases("ByValueRequiresLocation", "System_Int32")
+        End Sub
+
+        <Fact>
+        Public Sub Constructor_ModreqDoesNotRemoveIsReadOnlyEligibility()
+            AssertCases("ModreqAndIsReadOnly", "System_Int32")
+        End Sub
+
+        <Fact>
+        Public Sub Factory_ModreqInAttributeAlone_DoesNotContributeACase()
+            AssertCases("FactoryModreq", "")
+        End Sub
+
+        <Fact>
+        Public Sub Factory_RequiresLocationAttribute_DoesNotContributeACase()
+            AssertCases("FactoryRequiresLocation", "")
+        End Sub
+
+        <Fact>
+        Public Sub Factory_IsReadOnlyAttribute_ContributesItsCase()
+            AssertCases("FactoryIsReadOnly", "System_Int32")
+        End Sub
+
+        Private Sub AssertCases(typeName As String, expected As String)
+            Dim reference = CompileIL(ConstructorEncodings)
+            Dim visualBasic = CreateCompilation("", references:={reference}, targetFramework:=TargetFramework.Mscorlib40)
+            Dim csharp = CreateCSharpCompilation(
+                "",
+                referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Mscorlib40).Concat({reference}),
+                compilationOptions:=New CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+                assemblyName:="UnionOracle")
+
+            Dim vbType = DirectCast(visualBasic, Compilation).GetTypeByMetadataName(typeName)
+            Dim csType = csharp.GetTypeByMetadataName(typeName)
+            Assert.NotNull(vbType)
+            Assert.NotNull(csType)
+            Assert.Equal(csType.IsUnion, vbType.IsUnion)
+            Assert.True(vbType.IsUnion)
+            Assert.Equal(CaseIdentity(csType), CaseIdentity(vbType))
+            Assert.Equal(expected, CaseIdentity(vbType))
+        End Sub
+
+        Private Shared Function CaseIdentity(type As INamedTypeSymbol) As String
+            Return String.Join(",", type.UnionCaseTypes.Select(Function(caseType) DirectCast(caseType, INamedTypeSymbol).SpecialType.ToString()))
+        End Function
+
+        Private Const ConstructorEncodings As String = "
+.namespace System.Runtime.CompilerServices
+{
+.class public auto ansi beforefieldinit UnionAttribute
+       extends [mscorlib]System.Attribute
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Attribute::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit IsReadOnlyAttribute
+       extends [mscorlib]System.Attribute
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Attribute::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit RequiresLocationAttribute
+       extends [mscorlib]System.Attribute
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Attribute::.ctor()
+    ret
+  }
+}
+}
+
+.class public auto ansi beforefieldinit ModreqOnly
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32& modreq([mscorlib]System.Runtime.InteropServices.InAttribute)) cil managed
+  {
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit RequiresLocationOnly
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32&) cil managed
+  {
+    .param [1]
+    .custom instance void System.Runtime.CompilerServices.RequiresLocationAttribute::.ctor() = ( 01 00 00 00 )
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit IsReadOnlyOnly
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32&) cil managed
+  {
+    .param [1]
+    .custom instance void System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor() = ( 01 00 00 00 )
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit ByValue
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32) cil managed
+  {
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit PlainByRef
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32&) cil managed
+  {
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit OutOnly
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor([out] int32&) cil managed
+  {
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit BothAttributes
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32&) cil managed
+  {
+    .param [1]
+    .custom instance void System.Runtime.CompilerServices.RequiresLocationAttribute::.ctor() = ( 01 00 00 00 )
+    .custom instance void System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor() = ( 01 00 00 00 )
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit OutAndIsReadOnly
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor([out] int32&) cil managed
+  {
+    .param [1]
+    .custom instance void System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor() = ( 01 00 00 00 )
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit ByValueRequiresLocation
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32) cil managed
+  {
+    .param [1]
+    .custom instance void System.Runtime.CompilerServices.RequiresLocationAttribute::.ctor() = ( 01 00 00 00 )
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit ModreqAndIsReadOnly
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .method public hidebysig specialname rtspecialname instance void .ctor(int32& modreq([mscorlib]System.Runtime.InteropServices.InAttribute)) cil managed
+  {
+    .param [1]
+    .custom instance void System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor() = ( 01 00 00 00 )
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+
+.class public auto ansi beforefieldinit FactoryModreq
+       extends [mscorlib]System.Object
+       implements FactoryModreq/IUnionMembers
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .class interface nested public abstract auto ansi IUnionMembers
+  {
+    .method public static hidebysig class FactoryModreq Create(int32& modreq([mscorlib]System.Runtime.InteropServices.InAttribute)) cil managed
+    {
+      .maxstack 1
+      ldnull
+      ret
+    }
+  }
+}
+
+.class public auto ansi beforefieldinit FactoryRequiresLocation
+       extends [mscorlib]System.Object
+       implements FactoryRequiresLocation/IUnionMembers
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .class interface nested public abstract auto ansi IUnionMembers
+  {
+    .method public static hidebysig class FactoryRequiresLocation Create(int32&) cil managed
+    {
+      .param [1]
+      .custom instance void System.Runtime.CompilerServices.RequiresLocationAttribute::.ctor() = ( 01 00 00 00 )
+      .maxstack 1
+      ldnull
+      ret
+    }
+  }
+}
+
+.class public auto ansi beforefieldinit FactoryIsReadOnly
+       extends [mscorlib]System.Object
+       implements FactoryIsReadOnly/IUnionMembers
+{
+  .custom instance void System.Runtime.CompilerServices.UnionAttribute::.ctor() = ( 01 00 00 00 )
+  .class interface nested public abstract auto ansi IUnionMembers
+  {
+    .method public static hidebysig class FactoryIsReadOnly Create(int32&) cil managed
+    {
+      .param [1]
+      .custom instance void System.Runtime.CompilerServices.IsReadOnlyAttribute::.ctor() = ( 01 00 00 00 )
+      .maxstack 1
+      ldnull
+      ret
+    }
+  }
+}
+"
     End Class
 
 End Namespace
