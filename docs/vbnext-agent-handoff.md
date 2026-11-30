@@ -2,6 +2,14 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 1 gate closure, P5 still blocked
+
+This section supersedes the development-machine ZIP identity. The owner accepted that verification. The compiler was not rebuilt.
+
+The current unsigned ZIP is `D:\Development\VBNext\Evidence\ReleaseEngineering\DesktopPreview1\distribution\VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,383 bytes, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. `VERSION.txt` no longer names the four unrelated dirty paths. The previous ZIP is preserved as `VbNext-1.0.0-preview.1-win-net472-before-provenance.zip`, SHA-256 `4EB119023F28D5ED8DE3FC9918E6CC47463F7B73211E29978C23135117611B9C`. Final-ZIP smoke tests passed, including all 67 HelloVbNext lines and a Windows Forms click dispatched through the message loop. P3 remains the published-download checksum check. P5 was not started: free physical memory was 2.17 GiB. Public release remains unauthorized.
+
+Report `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-GATE-CLOSURE-AND-CLEAN-MACHINE-REPORT.md`.
+
 ## Current status — Preview 1 package verified on the development machine
 
 This section supersedes the statement that the toolset is unaccepted and that no ZIP was built. P1 and the toolset are owner-accepted. The compiler was not rebuilt.

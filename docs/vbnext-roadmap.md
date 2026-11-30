@@ -4,7 +4,7 @@
 
 The project name is tentative. This document is a planning note only. It does not specify a finished language design, and it does not implement a language feature.
 
-VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete and frozen at implementation `d45ed475fb3`. The owner accepted P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and the path-clean Release toolset. The final unsigned ZIP is SHA-256 `4EB119023F28D5ED8DE3FC9918E6CC47463F7B73211E29978C23135117611B9C`. P5 was not run. Preview 1 is not publicly released, and 1.0 is not complete. The record is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-PACKAGING-AND-RELEASE-READINESS-REPORT.md`.
+VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete and frozen at implementation `d45ed475fb3`. The owner accepted P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and the path-clean Release toolset. The current unsigned ZIP is SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. P3 waits for a published download. P5 was not run. Preview 1 is not publicly released, and 1.0 is not complete. The record is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-GATE-CLOSURE-AND-CLEAN-MACHINE-REPORT.md`.
 
 ## Direction
 

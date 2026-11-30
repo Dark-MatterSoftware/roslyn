@@ -6,7 +6,7 @@ Nothing here is implemented yet. No language feature, syntax, or development wav
 
 The approved desktop language implementation reconciled on November 30, 2026, including VB-117, is complete. That language scope is frozen at implementation `d45ed475fb3`. Preview 1 and 1.0 are not declared.
 
-The owner accepted P1 and the path-clean Release `net472` toolset on November 30, 2026. P1 is `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`: 32,449 passed, 0 failed, and 290 skipped, 32,739 results. The accepted compiler was not rebuilt. The final unsigned ZIP is `VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,431 bytes, SHA-256 `4EB119023F28D5ED8DE3FC9918E6CC47463F7B73211E29978C23135117611B9C`. Development-machine integration passed. Clean-machine gate P5 was not run because free physical memory was 2.64 GiB. Public release, tagging, and publication remain unauthorized. The record is [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md) and `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-PACKAGING-AND-RELEASE-READINESS-REPORT.md`.
+The owner accepted P1 and the path-clean Release `net472` toolset on November 30, 2026. P1 is `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`: 32,449 passed, 0 failed, and 290 skipped, 32,739 results. The accepted compiler was not rebuilt. The owner then accepted the development-machine package verification. The current unsigned ZIP is `VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,383 bytes, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. Its `VERSION.txt` records a dirty tree without naming the unrelated paths. P3 remains the check that a published download matches that hash. P5 was not run: free physical memory was 2.17 GiB. Public release remains unauthorized. The record is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-GATE-CLOSURE-AND-CLEAN-MACHINE-REPORT.md`.
 
 ## 1. Release strategy
 
@@ -163,7 +163,7 @@ As of November 13, 2026:
   - without the import, `vbnext` is rejected by the SDK's compiler.
 - P6: The known limitations are listed: Windows only, the SDK versions tested, editor squiggles in a normal Visual Studio, Edit and Continue unvalidated, and the upstream defects in [vbnext-missing-features.md](vbnext-missing-features.md).
 
-Status on November 30, 2026, for the accepted toolset: P1 and the compiler are owner-accepted. P2, P4, and P6 pass for `VbNext-1.0.0-preview.1-win-net472.zip`. The current props require `VbNext.Toolset.targets`, so the package has 89 files rather than the older props-only sketch. P3 stays open until a public download exists. P5 is environmentally blocked and was not started. Public release remains unauthorized.
+Status on November 30, 2026, after gate closure: P1 and the compiler are owner-accepted. P2, P4, and P6 pass for the current ZIP, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, 89 files. P3 is the published-download checksum check in section 3 and checklist item 12. No release page exists, so that portion stays pending. P5 is environmentally blocked and was not started. Public release remains unauthorized.
 
 Status of the Preview 1 gates on November 4, 2026, for the candidate from `e5afdaecd0e`:
 
