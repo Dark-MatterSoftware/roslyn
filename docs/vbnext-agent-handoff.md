@@ -2,6 +2,14 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — imported union metadata acceptance blocked
+
+This section supersedes the pending-owner-review statement in the section below. That section remains the implementation record.
+
+Consolidated verification did not formally accept the preserved candidate. The C# union constructor contract accepts a by-value parameter or a byref parameter marked with `IsReadOnlyAttribute`. The Visual Basic implementation also accepts a byref parameter that has only `modreq(InAttribute)`, and a byref parameter marked with `RequiresLocationAttribute`. On those two images C# reports an empty case list and Visual Basic reports `System.Int32`. The candidate was not corrected and was not rebuilt.
+
+The candidate directory and the six recorded hashes are unchanged. The accepted compiler remains `D:\Development\VBNext\Evidence\LanguageCompletion\CSharp13CSharp14Closeout\candidate-compiler`. The verification record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-UNION-METADATA-CONSOLIDATED-FINAL-ACCEPTANCE-REPORT.md`. Closed hierarchy metadata was not started. Wave 37 was not started. VB-015, VB-030, VB-039, and VB-187 remain closed.
+
 ## Current status — imported union metadata recognized
 
 This section supersedes the statement below that C# 15 union metadata consumption was not started. The VB-015 closure and the accepted closeout compiler remain in force. That compiler was not rebuilt or overwritten.

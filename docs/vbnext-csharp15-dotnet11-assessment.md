@@ -177,6 +177,8 @@ Desktop: not a Windows Forms or WPF blocker. It becomes a mixed-language library
 
 The paragraphs above are the historical assessment. Imported union metadata recognition is now implemented and is recorded in `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-UNION-METADATA-CONSUMPTION-REPORT.md`. `INamedTypeSymbol.IsUnion` and `UnionCaseTypes` report the `UnionAttribute` contract for an imported class or structure. A marked interface stays false. Case types come from `IUnionMembers.Create` when that nested interface is the member provider, and otherwise from public single-argument constructors. The symbol fact is available on explicit `vbnext`, 17.13, `default`, and `latest`. Ordinary construction and `Value` access are ordinary CLR member use. Conversions, patterns, exhaustiveness, case extraction, and a Visual Basic union declaration remain unimplemented owner decisions. `UnionsTests.UnionType_01` now expects the Visual Basic symbol to report the union.
 
+Consolidated verification compared the preserved candidate with the C# compiler on the same images. The C# `in` constructor encoding, `IsReadOnlyAttribute` on a byref parameter, matches. A byref parameter whose only marker is `modreq(InAttribute)`, and a byref parameter marked with `RequiresLocationAttribute`, are union cases in Visual Basic and empty in C#. That difference blocks formal acceptance. The record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-UNION-METADATA-CONSOLIDATED-FINAL-ACCEPTANCE-REPORT.md`. The candidate remains pending.
+
 ## 6. Closed hierarchies
 
 ### Released shape
