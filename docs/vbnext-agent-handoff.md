@@ -2,6 +2,14 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 1 package verified on the development machine
+
+This section supersedes the statement that the toolset is unaccepted and that no ZIP was built. P1 and the toolset are owner-accepted. The compiler was not rebuilt.
+
+The final unsigned ZIP is `D:\Development\VBNext\Evidence\ReleaseEngineering\DesktopPreview1\distribution\VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,431 bytes, SHA-256 `4EB119023F28D5ED8DE3FC9918E6CC47463F7B73211E29978C23135117611B9C`. All 47 compiler files match the accepted manifest. The package commit is `1364f5136ab981821693c09e72c247a125f8c7eb`. The compiler construction commit remains `ca782c5ee5993e6e03348cfe5c847d846a9e1fd3`. Development-machine SDK and MSBuild checks passed, including removal. P5 was not started: free physical memory was 2.64 GiB. Public release remains unauthorized.
+
+Report `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-PACKAGING-AND-RELEASE-READINESS-REPORT.md`.
+
 ## Current status — P1 technically satisfied
 
 This section supersedes the statement that P1 remains failed. The failure classification remains the historical record. The failures are corrected.

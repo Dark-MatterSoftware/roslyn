@@ -6,7 +6,7 @@ Nothing here is implemented yet. No language feature, syntax, or development wav
 
 The approved desktop language implementation reconciled on November 30, 2026, including VB-117, is complete. That language scope is frozen at implementation `d45ed475fb3`. Preview 1 and 1.0 are not declared.
 
-A path-clean Release `net472` toolset exists and is not the accepted Preview 1 compiler. Gate P1 is technically satisfied at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and is awaiting owner acceptance. The Release `net472` recount is 32,449 passed, 0 failed, and 290 skipped, 32,739 results. The four corrections are the desktop verification of seventeen net10 consumer images, the duplicate `mscorlib` fixture, exact .NET 11 reference discovery, and the tuple simplifier annotation. The tuple correction is Visual Basic IDE tooling outside the compiler ZIP, so the toolset does not need a rebuild. No ZIP was built. The record is [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md) and `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-STABILIZATION-AND-REGRESSION-GATE-REPORT.md`, 22,466 bytes, SHA-256 `E6CBBA92A2367D07EC4662D53BAC50CA659A9F28056BF3D1D75866283D3EAB5B`.
+The owner accepted P1 and the path-clean Release `net472` toolset on November 30, 2026. P1 is `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`: 32,449 passed, 0 failed, and 290 skipped, 32,739 results. The accepted compiler was not rebuilt. The final unsigned ZIP is `VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,431 bytes, SHA-256 `4EB119023F28D5ED8DE3FC9918E6CC47463F7B73211E29978C23135117611B9C`. Development-machine integration passed. Clean-machine gate P5 was not run because free physical memory was 2.64 GiB. Public release, tagging, and publication remain unauthorized. The record is [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md) and `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-PACKAGING-AND-RELEASE-READINESS-REPORT.md`.
 
 ## 1. Release strategy
 
@@ -49,6 +49,7 @@ VbNext-1.0.0-preview.1-win-net472.zip
     VERSION.txt                release version, commit, SDK used to build
     MANIFEST.sha256            SHA-256 of every other file
     VbNext.Toolset.props
+    VbNext.Toolset.targets     sets VbcToolPath after the Visual Basic targets
     compiler/net472/           vbc.exe and the files in the inventory
     samples/HelloVbNext/       the sample, with its Directory.Build.props
 ```
@@ -161,6 +162,8 @@ As of November 13, 2026:
   - a C# project in the same solution builds with the SDK's compiler, shown in a build log;
   - without the import, `vbnext` is rejected by the SDK's compiler.
 - P6: The known limitations are listed: Windows only, the SDK versions tested, editor squiggles in a normal Visual Studio, Edit and Continue unvalidated, and the upstream defects in [vbnext-missing-features.md](vbnext-missing-features.md).
+
+Status on November 30, 2026, for the accepted toolset: P1 and the compiler are owner-accepted. P2, P4, and P6 pass for `VbNext-1.0.0-preview.1-win-net472.zip`. The current props require `VbNext.Toolset.targets`, so the package has 89 files rather than the older props-only sketch. P3 stays open until a public download exists. P5 is environmentally blocked and was not started. Public release remains unauthorized.
 
 Status of the Preview 1 gates on November 4, 2026, for the candidate from `e5afdaecd0e`:
 

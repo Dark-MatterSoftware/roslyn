@@ -1,6 +1,6 @@
 # Preview 1 package construction
 
-Status on November 30, 2026: a path-clean Release `net472` toolset was built and is not accepted. P1 is technically satisfied at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and is awaiting owner acceptance. The tuple correction is IDE tooling, and the toolset does not need a rebuild. No ZIP was built. This note is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
+Status on November 30, 2026: the owner accepted P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and the path-clean Release `net472` toolset. The compiler was not rebuilt. `vbnext/packaging/New-VbNextPreviewPackage.ps1 -CompilerDir` staged that toolset. The final ZIP is `VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,431 bytes, SHA-256 `4EB119023F28D5ED8DE3FC9918E6CC47463F7B73211E29978C23135117611B9C`. An earlier ZIP from the same toolset, before the README named the nullable switch, is preserved as `VbNext-1.0.0-preview.1-win-net472-initial.zip`, SHA-256 `685767B0D34C286292923D8F5EDBCF6673C1BDD2CF6ED31F9F415E54A0177D5C`. P5 was not run. The package was not published. This note is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
 
 ## Frozen compiler
 
@@ -26,11 +26,13 @@ The later assessment did not change that disposition. The seventeen failures are
 
 The four corrections are in `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`. The seven Release `net472` suites at that commit have 32,449 passed, 0 failed, and 290 skipped. P1 is technically satisfied and is awaiting owner acceptance. The preserved toolset bytes are unchanged. The report is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-STABILIZATION-AND-REGRESSION-GATE-REPORT.md`, 22,466 bytes, SHA-256 `E6CBBA92A2367D07EC4662D53BAC50CA659A9F28056BF3D1D75866283D3EAB5B`.
 
+## Accepted package
+
+The owner accepted P1 and the preserved toolset. `New-VbNextPreviewPackage.ps1` can stage an accepted compiler directory with `-CompilerDir` and does not rebuild it. Without `-CompilerDir`, the script still builds. The final package is the ZIP named in the status above. Its compiler bytes match the 47-file manifest. The engineering compiler stays out of the distribution ZIP.
+
 ## What a later package needs
 
-Packaging waits for owner acceptance of P1 and of the preserved toolset. Those corrections do not require a new compiler build. The existing manifest already has `vbc.exe` and the support libraries, and the toolset has no developer path.
-
-Until that acceptance, the engineering compiler stays the language authority and stays out of a distribution ZIP. Do not invent a second packaging system.
+The acceptance recorded above is complete for this toolset. A later package still needs a public release decision. P3 and P5 are not met. The engineering compiler stays the language authority for the frozen implementation and stays out of a distribution ZIP. Do not invent a second packaging system.
 
 ## What Preview 1 does not include
 

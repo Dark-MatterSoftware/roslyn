@@ -2,7 +2,7 @@
 
 Checks for 1.0.0-preview.1, under [vbnext-release-plan.md](vbnext-release-plan.md). It is a note for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
 
-Status: phase 1, the isolated-folder portability test, passed on November 3, 2026. The release candidate, built from commit `e5afdaecd0e`, passed its local checks, and phase 2, the clean-machine test in Windows Sandbox, passed on November 4, 2026. Preview 1 is not yet published. That candidate predates the frozen language. A later path-clean toolset was built and is not accepted. P1 is technically satisfied at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and is awaiting owner acceptance. See [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
+Status: phase 1, the isolated-folder portability test, passed on November 3, 2026. The release candidate, built from commit `e5afdaecd0e`, passed its local checks, and phase 2, the clean-machine test in Windows Sandbox, passed on November 4, 2026. That candidate predates the frozen language. On November 30, 2026 the owner accepted a later path-clean toolset and P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`. The final ZIP is SHA-256 `4EB119023F28D5ED8DE3FC9918E6CC47463F7B73211E29978C23135117611B9C`. Its clean-machine gate was not run. Preview 1 is not published. See [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
 
 ## Phase 1: isolated folder on the development machine
 
