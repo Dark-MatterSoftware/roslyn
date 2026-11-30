@@ -129,7 +129,7 @@ foreach ($file in $sampleImports.Keys) {
 $sdkVersion = (& $dotnet --version).Trim()
 $excluded = @($changed | Where-Object { $dirtyInputs -notcontains $_ })
 if ($usingAcceptedCompiler) {
-    $sourceState = if ($excluded.Count -eq 0) { 'package inputs clean' } else { "package inputs clean; $($excluded.Count) paths are outside the package: " + ($excluded -join ', ') }
+    $sourceState = if ($excluded.Count -eq 0) { 'package inputs clean' } else { "package inputs clean; $($excluded.Count) paths are outside the package and were not copied" }
 } else {
     $sourceState = if ($changed.Count -eq 0) { 'clean' } else { "dirty, $($changed.Count) changed paths: " + ($changed -join ', ') }
 }

@@ -191,12 +191,15 @@ Check 'Compiler version' ("$reported".StartsWith("$ExpectedVersion ")) "vbc /ver
 
 # 4. HelloVbNext, inside the package, against the baseline.
 $expected = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'expected-output.txt'))
-$b = Build 'HelloVbNext' (Join-Path $package 'samples\HelloVbNext\HelloVbNext.vbproj')
+$helloProject = Join-Path $package 'samples\HelloVbNext\HelloVbNext.vbproj'
+$b = Build 'HelloVbNext' $helloProject
 Check 'HelloVbNext builds with the package compiler' ($b.Exit -eq 0 -and $b.Compiler -eq $compiler) "exit $($b.Exit), compiler $($b.Compiler)"
-$r = Run 'HelloVbNext' (Join-Path $package "samples\HelloVbNext\bin\Debug\$TargetFramework\HelloVbNext.dll")
+$helloFramework = @(([xml](Get-Content -LiteralPath $helloProject -Raw)).Project.PropertyGroup.TargetFramework | Where-Object { $_ }) | Select-Object -First 1
+if (-not $helloFramework) { $helloFramework = $TargetFramework }
+$r = Run 'HelloVbNext' (Join-Path $package "samples\HelloVbNext\bin\Debug\$helloFramework\HelloVbNext.dll")
 $diff = 0
 for ($i = 0; $i -lt [Math]::Max($expected.Count, $r.Lines.Count); $i++) { if ($i -ge $expected.Count -or $i -ge $r.Lines.Count -or $expected[$i] -cne $r.Lines[$i]) { $diff++ } }
-Check 'HelloVbNext output' ($r.Exit -eq 0 -and $diff -eq 0) "exit $($r.Exit), $($r.Lines.Count) of $($expected.Count) lines, $diff differ"
+Check 'HelloVbNext output' ($r.Exit -eq 0 -and $diff -eq 0) "exit $($r.Exit), framework $helloFramework, $($r.Lines.Count) of $($expected.Count) lines, $diff differ"
 
 # 5. A Vb.Next app outside the package.
 $p = New-Project 'VbNextApp' 'vbproj' $vbnextSource $true 'vbnext'
