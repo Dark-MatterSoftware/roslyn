@@ -1,6 +1,6 @@
 # Preview 1 package construction
 
-Status on November 30, 2026: a path-clean Release `net472` toolset was built and was not accepted. No ZIP was built. This note is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
+Status on November 30, 2026: a path-clean Release `net472` toolset was built and was not accepted. P1 remains failed after classification. No compiler source change is proposed, and the toolset does not need a rebuild. No ZIP was built. This note is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
 
 ## Frozen compiler
 
@@ -19,6 +19,8 @@ The owner authorized a Release `net472` build with `-p:DeterministicSourcePaths=
 Release gate P1 requires the seven Visual Basic suites on `net472` with no failures. Release `net472` at this commit: Syntax 4,197 passed; Semantic 5,682 passed and 17 skipped; Symbol 3,398 passed and 11 skipped; Emit 5,520 passed, 187 skipped, and 19 failed; Features 4,234 passed, 54 skipped, and 3 failed; EditorFeatures 8,875 passed and 22 skipped; Workspaces 507 passed. The same sampled failures also fail in Debug.
 
 Seventeen emit failures are desktop PEVerify reporting "Type load failed" for extension-property tests. One looks for .NET 11 references under `C:\Windows\packs`. One reports a duplicate `mscorlib`. Three extract-method tests write `System.Int32` where the test expects `Integer` in a tuple. No production source was changed. The package script was not run.
+
+The later assessment did not change that disposition. The seventeen failures are the desktop CLR loading `System.Object` from `System.Runtime` 10.0.0.0. The duplicate `mscorlib` is the fixture. The pack path is the fixture, and the same helper skips `ExactNet11_UsesPredefinedAttributeAndRunsOnNet11`. The tuple spelling is a Visual Basic simplifier annotation dropped by `5fe4bcd873a`. The assessment report is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-FAILURE-ROOT-CAUSE-ASSESSMENT-REPORT.md`, 25,577 bytes, SHA-256 `4A8F4E0FFB4FD9F713654CBB01FF5F988B017D29514B67ACBBE3B911626CEE79`.
 
 ## What a later package needs
 

@@ -2,6 +2,14 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — P1 failures classified
+
+This section supersedes the request for owner review of the 22 failures. That review is the assessment below. The failures are not corrected.
+
+P1 remains failed: 32,413 passed, 22 failed, 291 skipped. Four independent causes. No production compiler defect. Seventeen desktop PEVerify failures cannot load `System.Object` from `System.Runtime` 10.0.0.0; the representative test passes on net10.0. One fixture passes a second `mscorlib` and is not a VB-030 regression. One fixture derives the .NET 11 reference pack from the process corlib; the installed pack is elsewhere, and the related skipped test uses the same helper. Three Extract Method tests write `System.Int32` at the call site because `5fe4bcd873a` removed the simplifier annotation from tuple elements. The return type still says `Integer`. The deterministic toolset stays preserved and unaccepted. The engineering compiler stays accepted. The desktop language freeze stays active. The next assignment is one stabilization of those four corrections, then a new P1 run. Do not rebuild the toolset for that stabilization. Preview 1 is not ready.
+
+Report `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-FAILURE-ROOT-CAUSE-ASSESSMENT-REPORT.md`, 25,577 bytes, SHA-256 `4A8F4E0FFB4FD9F713654CBB01FF5F988B017D29514B67ACBBE3B911626CEE79`. Matrix `D:\Development\VBNext\Evidence\ReleaseEngineering\DesktopPreview1P1FailureAssessment\root-cause-matrix.tsv`.
+
 ## Current status — Preview 1 gate P1 failed
 
 This section supersedes the statement that packaging stopped because the compiler embedded a checkout path. That path is gone from the new toolset. The toolset is not accepted.

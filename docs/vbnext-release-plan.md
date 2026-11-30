@@ -6,7 +6,7 @@ Nothing here is implemented yet. No language feature, syntax, or development wav
 
 The approved desktop language implementation reconciled on November 30, 2026, including VB-117, is complete. That language scope is frozen at implementation `d45ed475fb3`. Preview 1 and 1.0 are not declared.
 
-A path-clean Release `net472` toolset now exists and is not the accepted Preview 1 compiler. Gate P1 failed: 22 tests failed on `net472`, including three extract-method tuple displays and seventeen desktop PEVerify type-load failures. No ZIP was built. The record is [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
+A path-clean Release `net472` toolset now exists and is not the accepted Preview 1 compiler. Gate P1 failed and remains failed: 32,413 passed, 22 failed, and 291 skipped. The assessment found four independent causes and no compiler defect. Seventeen tests verify a net10 image with the desktop CLR. One fixture adds a second `mscorlib`. One fixture looks for the .NET 11 reference pack above the process corlib. Three Extract Method tests lost the simplifier annotation on tuple elements in `5fe4bcd873a`. The tooling fix is outside the compiler ZIP, so the toolset does not need a rebuild. No ZIP was built. The record is [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md) and `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-FAILURE-ROOT-CAUSE-ASSESSMENT-REPORT.md`.
 
 ## 1. Release strategy
 
