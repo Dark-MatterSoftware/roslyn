@@ -444,6 +444,98 @@ End Class
             Assert.False(info.IsComplete)
         End Sub
 
+        <Fact>
+        Public Sub SixteenStepRepeatedChain_IncludesLinkOfLastParameter()
+            AssertResolvedRepeatedChain(16)
+        End Sub
+
+        <Fact>
+        Public Sub SeventeenStepRepeatedChain_IncludesLinkOfLastParameter()
+            AssertResolvedRepeatedChain(17)
+        End Sub
+
+        <Fact>
+        Public Sub ThirtyTwoStepRepeatedChain_IncludesLinkOfLastParameter()
+            AssertResolvedRepeatedChain(32)
+        End Sub
+
+        <Fact>
+        Public Sub SixtyFourStepRepeatedChain_IncludesLinkOfLastParameter()
+            AssertResolvedRepeatedChain(64)
+        End Sub
+
+        <Fact>
+        Public Sub ThirtyTwoStepChain_ResolvesToTheTerminalArgument()
+            AssertResolvedRepeatedChain(32, terminalArgument:="int")
+        End Sub
+
+        <Fact>
+        Public Sub IndependentTypeParameters_DoNotFormALongChain()
+            Dim names = JoinParameters(64)
+            Dim source = ClosedAttribute & "
+public closed class Flat<" & names & ">;
+public class Identity<" & names & "> : Flat<" & names & ">;
+"
+            Dim csCompilation As CSharpCompilation = Nothing
+            Dim vbCompilation As VisualBasicCompilation = Nothing
+            CreateClosedConsumers(source, "IndependentChain", csCompilation, vbCompilation)
+            AssertDerivedEqual(csCompilation, vbCompilation, "Flat`64")
+        End Sub
+
+        <Fact>
+        Public Sub OccursCheck_LeavesTheHierarchyIncomplete()
+            Dim source = ClosedAttribute & "
+public closed class Box<T>;
+public class Holder<U> : Box<Holder<U>>;
+public class Plain : Box<int>;
+"
+            Dim csCompilation As CSharpCompilation = Nothing
+            Dim vbCompilation As VisualBasicCompilation = Nothing
+            CreateClosedConsumers(source, "OccursChain", csCompilation, vbCompilation)
+            AssertDerivedEqual(csCompilation, vbCompilation, "Box`1")
+            Dim visualBasic As Compilation = vbCompilation
+            Assert.False(visualBasic.GetTypeByMetadataName("Box`1").GetClosedDerivedTypeInfo(CancellationToken.None).IsComplete)
+        End Sub
+
+        Private Sub AssertResolvedRepeatedChain(parameterCount As Integer, Optional terminalArgument As String = Nothing)
+            Dim vbCompilation As VisualBasicCompilation = Nothing
+            Dim csCompilation As CSharpCompilation = Nothing
+            CreateClosedConsumers(ClosedAttribute & RepeatedChainLibrary(parameterCount, terminalArgument), "Chain" & parameterCount & If(terminalArgument, "Open"), csCompilation, vbCompilation)
+            Dim visualBasic As Compilation = vbCompilation
+            Dim info = visualBasic.GetTypeByMetadataName("Chain`" & parameterCount).GetClosedDerivedTypeInfo(CancellationToken.None)
+            Dim lastArgument = If(terminalArgument = "int", "System.Int32", "T" & (parameterCount - 1))
+            Dim expected = "Link`1(" & lastArgument & "),Direct`" & parameterCount & "(" & String.Join(",", Enumerable.Range(0, parameterCount).Select(Function(index) "T" & index)) & ")|complete=True"
+            Assert.Equal(expected, Describe(info))
+        End Sub
+
+        Private Shared Function RepeatedChainLibrary(parameterCount As Integer, Optional terminalArgument As String = Nothing) As String
+            Dim names = JoinParameters(parameterCount)
+            Dim repeated = Enumerable.Repeat("U", If(terminalArgument Is Nothing, parameterCount, parameterCount - 1))
+            Dim arguments = String.Join(", ", If(terminalArgument Is Nothing, repeated, repeated.Append(terminalArgument)))
+            Return "
+public closed class Chain<" & names & ">;
+public class Link<U> : Chain<" & arguments & ">;
+public class Direct<" & names & "> : Chain<" & names & ">;
+"
+        End Function
+
+        Private Shared Function JoinParameters(count As Integer) As String
+            Return String.Join(", ", Enumerable.Range(0, count).Select(Function(index) "T" & index))
+        End Function
+
+        Private Sub CreateClosedConsumers(source As String, assemblyName As String, ByRef csCompilation As CSharpCompilation, ByRef vbCompilation As VisualBasicCompilation)
+            Dim library = CreateCSharpCompilation(
+                source,
+                parseOptions:=CSharpParseOptions.Default.WithLanguageVersion(CSharp.LanguageVersion.CSharp15),
+                compilationOptions:=New CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+                referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net90),
+                assemblyName:=assemblyName)
+            library.VerifyDiagnostics()
+            Dim reference = library.EmitToImageReference()
+            csCompilation = CreateCSharpConsumer(reference)
+            vbCompilation = CreateVisualBasic(reference, "", VisualBasic.LanguageVersion.VbNext)
+        End Sub
+
         Private Sub CreatePairConsumers(ByRef csCompilation As CSharpCompilation, ByRef vbCompilation As VisualBasicCompilation, Optional includeNested As Boolean = False)
             Dim source = ClosedAttribute & PairLibrary
             If includeNested Then
