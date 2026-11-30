@@ -2,6 +2,12 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — VB-117 accepted
+
+This section supersedes the closeout's statement that the VB-117 remainder was not started. That section remains historical.
+
+Generic static members of generic C# extension blocks are consumed on `vbnext`. Instance generic methods were already extension methods. Operators of generic blocks were phase 92. A generic operator is not valid C#. The candidate is `D:\Development\VBNext\Evidence\LanguageCompletion\VB117GenericExtensionMemberCompletion\candidate-compiler`, net10.0 Visual Basic `02698D240AFA9C05F55EC70A32B02AB56FD547E2EC752AB7EC80A331732DA0A7`. It was not deployed. Generic `Extension(Of T)` declarations were not added. Preview 1 and 1.0 are not complete. Wave 37 was not started.
+
 ## Current status — C# 15 closeout
 
 This section supersedes earlier status sections that still treat union metadata, closed-hierarchy metadata, or collection-expression arguments as open. Those sections remain historical.

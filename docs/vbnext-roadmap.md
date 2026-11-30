@@ -4,7 +4,7 @@
 
 The project name is tentative. This document is a planning note only. It does not specify a finished language design, and it does not implement a language feature.
 
-The November 30, 2026 closeout does not mark desktop language completion, Preview 1, or 1.0 complete. The remaining approved language gap is the VB-117 remainder. The record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP15-DOTNET11-CONSOLIDATED-CLOSEOUT-AND-DESKTOP-COMPLETION-GAP-REPORT.md`.
+VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete. Preview 1 and 1.0 are not complete. The record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-VB117-GENERIC-EXTENSION-MEMBER-COMPLETION-AND-FINAL-ACCEPTANCE-REPORT.md`.
 
 ## Direction
 

@@ -4,7 +4,7 @@ A plan for distributing Vb.Next to other developers, from 1.0.0-preview.1 to a s
 
 Nothing here is implemented yet. No language feature, syntax, or development wave is added by this plan; the language surface is the one [vbnext-missing-features.md](vbnext-missing-features.md) records. Under [vbnext-mission.md](vbnext-mission.md#completion-status), no feature is yet "Documented and released"; Preview 1 is the first step toward that status.
 
-Later language work is recorded in the phases and in the November 30, 2026 closeout, `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP15-DOTNET11-CONSOLIDATED-CLOSEOUT-AND-DESKTOP-COMPLETION-GAP-REPORT.md`. This plan's packaging, clean-machine, and release gates are still unmet. Desktop language completion, Preview 1, and 1.0 are not declared.
+The approved desktop language implementation reconciled on November 30, 2026, including VB-117, is complete. This plan's packaging, clean-machine, and release gates are still unmet. Preview 1 and 1.0 are not declared.
 
 ## 1. Release strategy
 
