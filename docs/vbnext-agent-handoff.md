@@ -2,6 +2,12 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — C# 15 closeout
+
+This section supersedes earlier status sections that still treat union metadata, closed-hierarchy metadata, or collection-expression arguments as open. Those sections remain historical.
+
+The November 30, 2026 closeout is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP15-DOTNET11-CONSOLIDATED-CLOSEOUT-AND-DESKTOP-COMPLETION-GAP-REPORT.md`. The accepted compiler is `D:\Development\VBNext\Evidence\LanguageCompletion\ClosedHierarchySubstitutionBoundary\candidate-compiler`, net10.0 Visual Basic `18A0DFDFF2711FA6DAED4E8D281C77540E7A9CAD8767291D49F000D39F1AF139`. The owner accepted no new collection syntax. The next assignment is the VB-117 remainder and was not started. Desktop language completion, Preview 1, and 1.0 are not complete. Wave 37 was not started.
+
 ## Current status — corrected imported union metadata compiler accepted
 
 This section supersedes the acceptance-blocker statement below. That section remains the historical record of the withheld acceptance.

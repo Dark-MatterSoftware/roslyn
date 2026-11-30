@@ -532,3 +532,9 @@ Evidence for this section, outside the repository:
 - `D:\Development\VBNext\Evidence\LanguageCompletion\CSHARP15-DOTNET11-CONFIRMED-GAP-AND-CORRECTION-CANDIDATES.md`
 - `D:\Development\VBNext\Evidence\LanguageCompletion\CSHARP15-DOTNET11-POST-VERIFICATION-OWNER-DECISION-MATRIX.md`
 - `D:\Development\VBNext\Evidence\LanguageCompletion\CSHARP15-DOTNET11-EXECUTABLE-COMPATIBILITY-VERIFICATION-REPORT.md`
+
+## 22. Consolidated closeout
+
+November 30, 2026. This section supersedes the residue sentence in section 16 that union-aware and closed-hierarchy-aware behavior were unmet. Metadata recognition for both is accepted. Section 16 remains the historical assessment. The owner accepted the collection-expression recommendation: no new Visual Basic syntax. `New T(arguments) From {elements}` remains the construction form.
+
+The closeout is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP15-DOTNET11-CONSOLIDATED-CLOSEOUT-AND-DESKTOP-COMPLETION-GAP-REPORT.md`. The accepted compiler is unchanged: net10.0 Visual Basic `18A0DFDFF2711FA6DAED4E8D281C77540E7A9CAD8767291D49F000D39F1AF139`. Desktop language completion, Preview 1, and VB.Next 1.0 are not complete. The remaining approved language gap is the VB-117 remainder: operators and generic members of generic C# extension blocks. Native unions, native closed hierarchies, exhaustiveness, named `Exit` and `Continue`, memory safety, and generic `Extension(Of T)` declarations stay deferred. The next assignment was not started.

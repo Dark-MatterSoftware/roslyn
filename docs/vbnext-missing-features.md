@@ -4,6 +4,8 @@
 
 The baseline is `main` commit `8bd473fe`, where `LanguageVersion.Latest` is `VisualBasic17_13`. Compiler layout and compatibility risks are in [vbnext-roadmap.md](vbnext-roadmap.md). Phases and per-feature slices are in [vbnext-phases.md](vbnext-phases.md). The mission and design principles that every item is judged by, including how a proposal is classified, are in [vbnext-mission.md](vbnext-mission.md).
 
+The November 30, 2026 closeout supersedes stale catalog sentences that still say extension indexers or union and closed-hierarchy metadata are open. Those consumption paths are accepted. The remaining approved gap is VB-117: operators and generic members of generic C# extension blocks. Generic `Extension(Of T)` declarations are not approved syntax. The closeout is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CSHARP15-DOTNET11-CONSOLIDATED-CLOSEOUT-AND-DESKTOP-COMPLETION-GAP-REPORT.md`.
+
 Demand notes cite open issues on [dotnet/vblang](https://github.com/dotnet/vblang) by comment count as of 2026-09-30. Comment count measures discussion, not votes. "C# N" means the C# version that shipped the analogous feature, used only as a landmark.
 
 ## Already in this tree
