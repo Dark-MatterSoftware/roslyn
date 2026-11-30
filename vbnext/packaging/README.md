@@ -87,7 +87,7 @@ Delete the two `Import` lines. Delete `LangVersion` `vbnext` if the ordinary com
 
 ## What this preview compiles
 
-The packaged compiler accepts ordinary Visual Basic and, with `LangVersion` `vbnext`, the VB.Next syntax that the frozen desktop language implementation contains. Representative checks include a console app, a class library, Windows Forms, WPF, a mixed Visual Basic and C# solution, and a traditional .NET Framework project. Compilation against the .NET Framework 4.7 reference assemblies, .NET Framework 4.8, .NET Standard 2.0, .NET 10, and .NET 11 is part of those checks where the installed targeting packs allow it.
+The packaged compiler accepts ordinary Visual Basic and, with `LangVersion` `vbnext`, the VB.Next syntax that the frozen desktop language implementation contains. The checked project types are a console app, a class library, Windows Forms, WPF, a mixed Visual Basic and C# solution, and a traditional .NET Framework project. The checked targets are the .NET Framework 4.7 reference assemblies, .NET Framework 4.7.2, .NET Framework 4.8, .NET Standard 2.0, .NET 10, and .NET 11. Those checks used SDK 10.0.400, SDK 11.0.100, SDK 11.0.100-rc.2.26504.105, and Visual Studio 2026 MSBuild 18.12.3.55912. Windows Forms and WPF were compiled and started as short processes. That is not Visual Studio designer verification.
 
 Compiling against the .NET Framework 4.7 reference assemblies does not show that the application ran on an original CLR 4.7 installation. A successful build is a successful build. Execution is claimed only where a program was actually run.
 
@@ -97,6 +97,7 @@ Compiling against the .NET Framework 4.7 reference assemblies does not show that
 - No Visual Studio IDE integration is included. In an ordinary Visual Studio editor, `vbnext` syntax can show squiggles even when this compiler builds the project.
 - Edit and Continue, Hot Reload, designers, publishing, and a general claim of compatibility with every existing application are outside this package's verified scope.
 - A WPF project that targets `net48` can need an explicit `mscorlib` reference under `dotnet build`, with this compiler and with the SDK compiler.
+- `String?` is a nullable reference annotation only when `LangVersion` is `vbnext` and the compiler is given `/nullable:enable`. The stock SDK does not pass `<Nullable>enable</Nullable>` to `vbc`. Put `/nullable:enable` in a response file and name that file with `CompilerResponseFile`. Without the switch, `String?` is rejected with BC33101 because `?` is the value-type nullable form. `Integer?` remains `Nullable(Of Integer)` on `17.13` and on `vbnext`.
 - The compiler assemblies keep the names `Microsoft.CodeAnalysis` and `Microsoft.CodeAnalysis.VisualBasic`, assembly version `42.42.42.42`, and the Roslyn public key token. They are loaded by this folder's `vbc.exe`. Those names do not mean Microsoft produced this build.
 - The files are unsigned.
 
