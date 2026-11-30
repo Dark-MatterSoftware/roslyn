@@ -151,15 +151,36 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Extensions
             Dim elements = symbol.TupleElements
 
             Return SyntaxFactory.TupleType(SyntaxFactory.SeparatedList(
-                elements.Select(Function(element) If(Not element.IsImplicitlyDeclared,
-                                                        SyntaxFactory.NamedTupleElement(
-                                                                        SyntaxFactory.Identifier(element.Name),
-                                                                        SyntaxFactory.SimpleAsClause(
-                                                                                    SyntaxFactory.Token(SyntaxKind.AsKeyword),
-                                                                                    Nothing,
-                                                                                    element.Type.Accept(Me))),
-                                                        DirectCast(SyntaxFactory.TypedTupleElement(
-                                                                        element.Type.Accept(Me)), TupleElementSyntax)))))
+                elements.Select(Function(element) As TupleElementSyntax
+                                    Dim elementType = AnnotateGeneratedType(element.Type.Accept(Me))
+                                    If Not element.IsImplicitlyDeclared Then
+                                        Return SyntaxFactory.NamedTupleElement(
+                                            SyntaxFactory.Identifier(element.Name),
+                                            SyntaxFactory.SimpleAsClause(
+                                                SyntaxFactory.Token(SyntaxKind.AsKeyword),
+                                                Nothing,
+                                                elementType))
+                                    End If
+
+                                    Return SyntaxFactory.TypedTupleElement(elementType)
+                                End Function)))
+        End Function
+
+        Private Shared Function AnnotateGeneratedType(syntax As TypeSyntax) As TypeSyntax
+            ' The name reducer replaces an annotated reference nullable wrapper with its
+            ' underlying predefined type, so String? would become String. Annotate the
+            ' generated name and leave the marker in place.
+            Dim nullable = TryCast(syntax, NullableTypeSyntax)
+            If nullable IsNot Nothing Then
+                Return nullable.WithElementType(AnnotateGeneratedType(nullable.ElementType))
+            End If
+
+            Dim arrayType = TryCast(syntax, ArrayTypeSyntax)
+            If arrayType IsNot Nothing Then
+                Return arrayType.WithElementType(AnnotateGeneratedType(arrayType.ElementType))
+            End If
+
+            Return syntax.WithAdditionalAnnotations(Simplifier.Annotation)
         End Function
 
         Public Overrides Function VisitNamedType(symbol As INamedTypeSymbol) As TypeSyntax

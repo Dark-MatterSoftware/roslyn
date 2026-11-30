@@ -8,6 +8,8 @@ Imports Microsoft.CodeAnalysis.CSharp
 Imports Microsoft.CodeAnalysis.Editing
 Imports Microsoft.CodeAnalysis.Shared.Extensions
 Imports Microsoft.CodeAnalysis.Test.Utilities
+Imports Microsoft.CodeAnalysis.Simplification
+Imports Microsoft.CodeAnalysis.VisualBasic.Extensions
 Imports Microsoft.CodeAnalysis.VisualBasic.Syntax
 Imports Roslyn.Test.Utilities
 Imports Xunit
@@ -3975,6 +3977,53 @@ Imports X
 
         End Sub
 #End Region
+
+        <Fact>
+        Public Sub GeneratedTupleElements_KeepNullableMarkers()
+            Dim parseOptions = VisualBasicParseOptions.Default.WithLanguageVersion(LanguageVersion.VbNext)
+            Dim compilationOptions = New VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContext(NullableContextOptions.Enable).WithParseOptions(parseOptions)
+            Dim source = "
+Class Holder
+    Public Named As (Id As Integer, Name As String?)
+    Public Mixed As (Integer?, String?, Boolean)
+    Public Nested As (Outer As (Integer, String?), Count As Integer)
+End Class
+Namespace System.Runtime.CompilerServices
+    Class TupleElementNamesAttribute
+        Inherits Attribute
+        Public Sub New(transformNames As String())
+        End Sub
+    End Class
+End Namespace
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+        Public Item1 As T1
+        Public Item2 As T2
+    End Structure
+    Structure ValueTuple(Of T1, T2, T3)
+        Public Item1 As T1
+        Public Item2 As T2
+        Public Item3 As T3
+    End Structure
+End Namespace"
+            Dim compilation = VisualBasicCompilation.Create(
+                "tuple-generation",
+                {VisualBasicSyntaxTree.ParseText(source, parseOptions)},
+                {NetFramework.mscorlib},
+                compilationOptions)
+            Assert.Empty(compilation.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error))
+
+            AssertGeneratedTuple(compilation, "Named", "(Id As System.Int32, Name As System.String?)")
+            AssertGeneratedTuple(compilation, "Mixed", "(System.Int32?, System.String?, System.Boolean)")
+            AssertGeneratedTuple(compilation, "Nested", "(Outer As(System.Int32, System.String?), Count As System.Int32)")
+        End Sub
+
+        Private Shared Sub AssertGeneratedTuple(compilation As Compilation, fieldName As String, expected As String)
+            Dim field = compilation.GetTypeByMetadataName("Holder").GetMembers(fieldName).OfType(Of IFieldSymbol)().Single()
+            Dim syntax = field.Type.GenerateTypeSyntax(compilation:=compilation)
+            Assert.Equal(expected, syntax.NormalizeWhitespace().ToFullString())
+            Assert.Contains(syntax.DescendantNodesAndSelf(), Function(node) node.HasAnnotation(Simplifier.Annotation))
+        End Sub
 
     End Class
 End Namespace

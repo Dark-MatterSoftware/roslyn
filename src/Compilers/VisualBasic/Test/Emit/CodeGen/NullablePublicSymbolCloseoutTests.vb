@@ -328,9 +328,10 @@ Public Class Box(Of T)
 End Class")
             Dim image = compilation.EmitToArray()
             Dim reference = MetadataReference.CreateFromImage(image)
-            Dim corlib = MetadataReference.CreateFromFile(GetType(Integer).Assembly.Location)
-            Dim visualBasic = CreateCompilation("", references:={reference, corlib}, options:=TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable), parseOptions:=VbNext)
-            Dim csharp = CSharpCompilation.Create("consumer", references:={reference, corlib})
+            Dim visualBasic = CreateCompilation("", references:={reference}, options:=TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable), parseOptions:=VbNext)
+            Dim identities = visualBasic.References.Select(AddressOf ReferenceIdentity).ToArray()
+            Assert.Equal(identities.Length, identities.Select(Function(identity) identity.Split(","c)(0)).Distinct(StringComparer.OrdinalIgnoreCase).Count())
+            Dim csharp = CSharpCompilation.Create("consumer", references:=visualBasic.References)
             Dim vbBox = DirectCast(visualBasic.GetTypeByMetadataName("Box`1"), INamedTypeSymbol)
             Dim csBox = DirectCast(csharp.GetTypeByMetadataName("Box`1"), INamedTypeSymbol)
             Dim vbIdentity = vbBox.Construct(ImmutableArray.Create(Of ITypeSymbol)(vbBox.TypeParameters.Single()), ImmutableArray.Create(NullableAnnotation.Annotated))
@@ -340,6 +341,52 @@ End Class")
             Assert.Equal(NullableAnnotation.None, DirectCast(vbIdentity.GetMembers("Changed").Single(), IEventSymbol).NullableAnnotation)
             Assert.Equal(NullableAnnotation.Annotated, DirectCast(DirectCast(vbIdentity.GetMembers("Changed").Single(), IEventSymbol).Type, INamedTypeSymbol).TypeArgumentNullableAnnotations.Single())
         End Sub
+
+        <Fact>
+        Public Sub RepresentativeTupleForms_CompileWithIntrinsicIdentityAndNullableAnnotations()
+            Dim legacy = CreateCompilation("
+Class Holder
+    Public Unnamed As (Integer, String)
+    Public Named As (Id As Integer, Name As String)
+    Public SomeNames As (Id As Integer, String)
+    Public Nested As (Outer As (Integer, String), Count As Integer)
+    Public ValueNullable As (Integer?, String)
+End Class", options:=TestOptions.ReleaseDll, parseOptions:=TestOptions.Regular)
+            Assert.Empty(legacy.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error))
+            Dim unnamed = TupleField(legacy, "Unnamed")
+            Assert.Equal(SpecialType.System_Int32, unnamed.TupleElements(0).Type.SpecialType)
+            Assert.Equal(SpecialType.System_String, unnamed.TupleElements(1).Type.SpecialType)
+            Assert.Equal("Id", TupleField(legacy, "Named").TupleElements(0).Name)
+            Assert.True(TupleField(legacy, "SomeNames").TupleElements(1).IsImplicitlyDeclared)
+            Assert.Equal(SpecialType.System_Int32, DirectCast(TupleField(legacy, "Nested").TupleElements(0).Type, INamedTypeSymbol).TupleElements(0).Type.SpecialType)
+            Assert.Equal(SpecialType.System_Nullable_T, TupleField(legacy, "ValueNullable").TupleElements(0).Type.OriginalDefinition.SpecialType)
+            Assert.Equal(SpecialType.System_Int32, DirectCast(TupleField(legacy, "ValueNullable").TupleElements(0).Type, INamedTypeSymbol).TypeArguments(0).SpecialType)
+
+            Dim modern = CreateCompilation("
+Class Holder
+    Public Named As (Id As Integer, Name As String?)
+    Public Mixed As (Integer?, String?, Boolean)
+    Public Nested As (Outer As (Integer, String?), Count As Integer)
+End Class", options:=TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable), parseOptions:=VbNext)
+            Assert.Empty(modern.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error))
+            Dim named = TupleField(modern, "Named")
+            Assert.Equal(SpecialType.System_Int32, named.TupleElements(0).Type.SpecialType)
+            Assert.Equal("Name", named.TupleElements(1).Name)
+            Assert.Equal(NullableAnnotation.Annotated, named.TupleElements(1).Type.NullableAnnotation)
+            Assert.Equal(SpecialType.System_String, named.TupleElements(1).Type.SpecialType)
+            Dim mixed = TupleField(modern, "Mixed")
+            Assert.Equal(SpecialType.System_Nullable_T, mixed.TupleElements(0).Type.OriginalDefinition.SpecialType)
+            Assert.Equal(NullableAnnotation.Annotated, mixed.TupleElements(1).Type.NullableAnnotation)
+            Assert.Equal(SpecialType.System_Boolean, mixed.TupleElements(2).Type.SpecialType)
+            Dim nested = TupleField(modern, "Nested")
+            Assert.Equal("Outer", nested.TupleElements(0).Name)
+            Assert.Equal(NullableAnnotation.Annotated, DirectCast(nested.TupleElements(0).Type, INamedTypeSymbol).TupleElements(1).Type.NullableAnnotation)
+            Assert.Equal(SpecialType.System_Int32, nested.TupleElements(1).Type.SpecialType)
+        End Sub
+
+        Private Shared Function TupleField(compilation As VisualBasicCompilation, name As String) As INamedTypeSymbol
+            Return DirectCast(DirectCast(compilation.GetTypeByMetadataName("Holder").GetMembers(name).Single(), IFieldSymbol).Type, INamedTypeSymbol)
+        End Function
 
         <Fact>
         Public Sub EqualityHashAndIsolationStayStable()
@@ -463,6 +510,16 @@ End Module"
             Dim missing = compilation.CreateErrorTypeSymbol(box, "Missing", 0)
             Assert.Equal(TypeKind.Error, missing.TypeKind)
         End Sub
+
+        Private Shared Function ReferenceIdentity(reference As MetadataReference) As String
+            Dim executable = TryCast(reference, PortableExecutableReference)
+            Dim metadata = TryCast(If(executable Is Nothing, Nothing, executable.GetMetadata()), AssemblyMetadata)
+            If metadata Is Nothing Then
+                Return reference.Display
+            End If
+
+            Return metadata.GetAssembly().Identity.GetDisplayName()
+        End Function
 
         Private Function CompileVisualBasic(source As String) As VisualBasicCompilation
             Return CreateCompilation(source, options:=TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable), parseOptions:=VbNext)

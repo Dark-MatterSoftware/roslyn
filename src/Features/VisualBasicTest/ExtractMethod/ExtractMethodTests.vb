@@ -552,6 +552,95 @@ End Namespace")
         End Function
 
         <Fact, CompilerTrait(CompilerFeature.Tuples)>
+        Public Async Function TestNestedTupleDeclaration() As Task
+            Await TestInRegularAndScriptAsync(
+"Class Program
+    Sub Main()
+        [|Dim x As (Outer As (Integer, String), Count As Integer) = ((1, ""a""), 2)|]
+        System.Console.WriteLine(x.Count)
+    End Sub
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace",
+"Class Program
+    Sub Main()
+        Dim x As (Outer As (Integer, String), Count As Integer) = {|Rename:NewMethod|}()
+        System.Console.WriteLine(x.Count)
+    End Sub
+
+    Private Shared Function NewMethod() As (Outer As (Integer, String), Count As Integer)
+        Return ((1, ""a""), 2)
+    End Function
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace")
+        End Function
+
+        <Fact, CompilerTrait(CompilerFeature.Tuples)>
+        Public Async Function TestNullableValueTupleDeclaration() As Task
+            Await TestInRegularAndScriptAsync(
+"Class Program
+    Sub Main()
+        [|Dim x As (Integer?, String) = (1, ""a"")|]
+        System.Console.WriteLine(x)
+    End Sub
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace",
+"Class Program
+    Sub Main()
+        Dim x As (Integer?, String) = {|Rename:NewMethod|}()
+        System.Console.WriteLine(x)
+    End Sub
+
+    Private Shared Function NewMethod() As (Integer?, String)
+        Return (1, ""a"")
+    End Function
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace")
+        End Function
+
+        <Fact, CompilerTrait(CompilerFeature.Tuples)>
+        Public Async Function TestTupleIntrinsicSpellingOnLegacyLanguageVersions() As Task
+            Dim source = "Class Program
+    Sub Main()
+        [|Dim x = (1, ""a"")|]
+        System.Console.WriteLine(x)
+    End Sub
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace"
+            Dim expected = "Class Program
+    Sub Main()
+        Dim x As (Integer, String) = {|Rename:NewMethod|}()
+        System.Console.WriteLine(x)
+    End Sub
+
+    Private Shared Function NewMethod() As (Integer, String)
+        Return (1, ""a"")
+    End Function
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace"
+            For Each version In {LanguageVersion.VisualBasic17_13, LanguageVersion.Default, LanguageVersion.Latest}
+                Await TestInRegularAndScriptAsync(source, expected, New TestParameters(parseOptions:=TestOptions.Regular.WithLanguageVersion(version)))
+            Next
+        End Function
+
+        <Fact, CompilerTrait(CompilerFeature.Tuples)>
         <WorkItem("https://github.com/dotnet/roslyn/issues/18311")>
         Public Async Function TestTupleWith1Arity() As Task
 

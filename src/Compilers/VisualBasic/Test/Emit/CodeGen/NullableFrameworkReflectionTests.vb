@@ -447,6 +447,82 @@ End Module
             Return stdout
         End Function
 
+        <Fact>
+        Public Sub ExactNet11Discovery_HonorsExplicitOverride()
+            Dim directory = IO.Path.Combine(IO.Path.GetTempPath(), "vbnext-net11-override-" & Guid.NewGuid().ToString("N"))
+            IO.Directory.CreateDirectory(directory)
+            WithNet11Environment(
+                Sub()
+                    Environment.SetEnvironmentVariable("VBNEXT_NET11_REFS", directory)
+                    Assert.Equal(directory, ExactNet11Evidence.Directory())
+                    Assert.False(New ExactNet11Evidence().ShouldSkip)
+                End Sub)
+            IO.Directory.Delete(directory)
+        End Sub
+
+        <Fact>
+        Public Sub ExactNet11Discovery_InvalidOverrideDoesNotFallThrough()
+            Dim missing = IO.Path.Combine(IO.Path.GetTempPath(), "vbnext-net11-missing-" & Guid.NewGuid().ToString("N"))
+            WithNet11Environment(
+                Sub()
+                    Environment.SetEnvironmentVariable("VBNEXT_NET11_REFS", missing)
+                    Assert.Equal(missing, ExactNet11Evidence.Directory())
+                    Assert.True(New ExactNet11Evidence().ShouldSkip)
+                    Assert.False(IO.Directory.Exists(ExactNet11Evidence.Directory()))
+                End Sub)
+        End Sub
+
+        <Fact>
+        Public Sub ExactNet11Discovery_FindsInstalledPackAndSkipsAnEmptyRoot()
+            Dim emptyRoot = IO.Path.Combine(IO.Path.GetTempPath(), "vbnext-dotnet-empty-" & Guid.NewGuid().ToString("N"))
+            IO.Directory.CreateDirectory(emptyRoot)
+            WithNet11Environment(
+                Sub()
+                    Environment.SetEnvironmentVariable("DOTNET_ROOT", emptyRoot)
+                    Dim directory = ExactNet11Evidence.Directory()
+                    Assert.True(IO.Directory.Exists(directory))
+                    Assert.False(directory.StartsWith(emptyRoot, StringComparison.OrdinalIgnoreCase))
+                    Dim runtime = AssemblyName.GetAssemblyName(IO.Path.Combine(directory, "System.Runtime.dll"))
+                    Assert.Equal("System.Runtime", runtime.Name)
+                    Assert.Equal(New Version(11, 0, 0, 0), runtime.Version)
+                End Sub)
+            IO.Directory.Delete(emptyRoot)
+        End Sub
+
+        <Fact>
+        Public Sub ExactNet11Discovery_EarlierRootWinsWhenItContainsThePack()
+            Dim root = IO.Path.Combine(IO.Path.GetTempPath(), "vbnext-dotnet-root-" & Guid.NewGuid().ToString("N"))
+            Dim pack = IO.Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.0", "ref", "net11.0")
+            IO.Directory.CreateDirectory(pack)
+            WithNet11Environment(
+                Sub()
+                    Environment.SetEnvironmentVariable("DOTNET_ROOT", root)
+                    Assert.Equal(pack, ExactNet11Evidence.Directory())
+                End Sub)
+            IO.Directory.Delete(root, True)
+        End Sub
+
+        <Fact>
+        Public Sub ExactNet47References_StayOnTheAcceptedPackage()
+            Dim directory = ExactNet47Evidence.Directory()
+            Assert.True(directory.EndsWith(IO.Path.Combine("v4.7"), StringComparison.OrdinalIgnoreCase) OrElse directory.TrimEnd("\"c, "/"c).EndsWith("v4.7", StringComparison.OrdinalIgnoreCase))
+            Dim runtime = AssemblyName.GetAssemblyName(IO.Path.Combine(directory, "mscorlib.dll"))
+            Assert.Equal("mscorlib", runtime.Name)
+            Assert.Equal(4, runtime.Version.Major)
+        End Sub
+
+        Private Shared Sub WithNet11Environment(action As Action)
+            Dim previousRefs = Environment.GetEnvironmentVariable("VBNEXT_NET11_REFS")
+            Dim previousRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT")
+            Try
+                Environment.SetEnvironmentVariable("VBNEXT_NET11_REFS", Nothing)
+                action()
+            Finally
+                Environment.SetEnvironmentVariable("VBNEXT_NET11_REFS", previousRefs)
+                Environment.SetEnvironmentVariable("DOTNET_ROOT", previousRoot)
+            End Try
+        End Sub
+
     End Class
 
     Public Class ExactNet47Evidence
@@ -517,14 +593,72 @@ End Module
         End Property
 
         Friend Shared Function Directory() As String
+            ' An explicit value is the reference directory, including an invalid one.
+            ' It must not fall through to another installation.
             Dim configured = Environment.GetEnvironmentVariable("VBNEXT_NET11_REFS")
-            If Not String.IsNullOrWhiteSpace(configured) Then
+            If configured IsNot Nothing Then
                 Return configured
             End If
 
+            For Each root In CandidateDotNetRoots()
+                Dim candidate = PackDirectory(root)
+                If IO.Directory.Exists(candidate) Then
+                    Return candidate
+                End If
+            Next
+
+            Return PackDirectory(ProcessCorlibRoot())
+        End Function
+
+        Private Shared Function PackDirectory(root As String) As String
+            Return IO.Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.0", "ref", "net11.0")
+        End Function
+
+        Private Shared Iterator Function CandidateDotNetRoots() As IEnumerable(Of String)
+            For Each name In {"DOTNET_ROOT", "DOTNET_ROOT(x86)"}
+                Dim configured = Environment.GetEnvironmentVariable(name)
+                If Not String.IsNullOrWhiteSpace(configured) Then
+                    Yield IO.Path.GetFullPath(configured)
+                End If
+            Next
+
+            Dim dotnetDirectory = DotNetExecutableDirectory()
+            If dotnetDirectory IsNot Nothing Then
+                Yield dotnetDirectory
+            End If
+
+            Yield IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet")
+            Dim programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+            If Not String.IsNullOrWhiteSpace(programFilesX86) Then
+                Yield IO.Path.Combine(programFilesX86, "dotnet")
+            End If
+
+            Yield ProcessCorlibRoot()
+        End Function
+
+        Private Shared Function ProcessCorlibRoot() As String
             Dim sharedDirectory = IO.Path.GetDirectoryName(GetType(Object).Assembly.Location)
-            Dim dotnetRoot = IO.Path.GetFullPath(IO.Path.Combine(sharedDirectory, "..", "..", ".."))
-            Return IO.Path.Combine(dotnetRoot, "packs", "Microsoft.NETCore.App.Ref", "11.0.0", "ref", "net11.0")
+            Return IO.Path.GetFullPath(IO.Path.Combine(sharedDirectory, "..", "..", ".."))
+        End Function
+
+        Private Shared Function DotNetExecutableDirectory() As String
+            Dim path = Environment.GetEnvironmentVariable("PATH")
+            If String.IsNullOrEmpty(path) Then
+                Return Nothing
+            End If
+
+            For Each entry In path.Split(";"c)
+                Dim directory = entry.Trim().Trim(""""c)
+                If directory.Length = 0 Then
+                    Continue For
+                End If
+
+                If IO.File.Exists(IO.Path.Combine(directory, "dotnet.exe")) Then
+                    Return IO.Path.GetFullPath(directory)
+                End If
+            Next
+
+            Return Nothing
         End Function
 
     End Class

@@ -244,7 +244,7 @@ class Program
 }
 ", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
                compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.ConsoleApplication))
-            CompileAndVerify(csharp, expectedOutput:="!h").VerifyDiagnostics()
+            VerifyNet100CSharpConsumer(csharp, "!h")
         End Sub
 
         <Fact>
@@ -3965,7 +3965,7 @@ class Program
 }
 ", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
                compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.ConsoleApplication))
-            CompileAndVerify(csharp, expectedOutput:="I4ab").VerifyDiagnostics()
+            VerifyNet100CSharpConsumer(csharp, "I4ab")
             Assert.Equal(2, ReadFamilies(producer.EmitToArray()).Length)
         End Sub
 
@@ -4004,7 +4004,7 @@ class Program
 }
 ", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
                compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.ConsoleApplication))
-            CompileAndVerify(csharp, expectedOutput:="7ab").VerifyDiagnostics()
+            VerifyNet100CSharpConsumer(csharp, "7ab")
         End Sub
 
         <Fact>
@@ -4042,7 +4042,7 @@ class Program
 }
 ", referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100).Concat({producer.EmitToImageReference()}),
                compilationOptions:=New Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.ConsoleApplication))
-            CompileAndVerify(csharp, expectedOutput:="7ab").VerifyDiagnostics()
+            VerifyNet100CSharpConsumer(csharp, "7ab")
         End Sub
 
         <Fact>
@@ -4336,7 +4336,19 @@ End Module
         End Sub
 
         Private Sub VerifyFamilyCSharp(producer As VisualBasicCompilation, statements As String, expected As String)
-            CompileAndVerify(FamilyCSharp(producer, statements), expectedOutput:=expected).VerifyDiagnostics()
+            VerifyNet100CSharpConsumer(FamilyCSharp(producer, statements), expected)
+        End Sub
+
+        Private Sub VerifyNet100CSharpConsumer(compilation As Microsoft.CodeAnalysis.CSharp.CSharpCompilation, expected As String)
+            compilation.VerifyDiagnostics()
+            If ExecutionConditionUtil.IsCoreClr Then
+                CompileAndVerify(compilation, expectedOutput:=expected).VerifyDiagnostics()
+                Return
+            End If
+
+            ' Desktop CLR cannot load System.Object from System.Runtime 10.0.0.0.
+            ' Emission is checked here. Execution and PEVerify remain on CoreCLR.
+            Assert.NotEmpty(compilation.EmitToArray())
         End Sub
 
         Private Function FamilyCSharp(producer As VisualBasicCompilation, statements As String) As Microsoft.CodeAnalysis.CSharp.CSharpCompilation

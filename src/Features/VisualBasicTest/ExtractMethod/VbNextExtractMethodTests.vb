@@ -272,5 +272,102 @@ Class C
     End Function
 End Class"))
         End Function
+
+        <Fact>
+        Public Async Function TestNullableReferenceTupleDeclaration() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        [|Dim x As (Id As Integer, Name As String?) = (1, name)|]
+        System.Console.WriteLine(x.Name)
+    End Sub
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace"),
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        Dim x As (Id As Integer, Name As String) = {|Rename:NewMethod|}(name)
+        System.Console.WriteLine(x.Name)
+    End Sub
+
+    Private Shared Function NewMethod(name As String) As (Id As Integer, Name As String)
+        Return (1, name)
+    End Function
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace")
+        End Function
+
+        <Fact>
+        Public Async Function TestMixedNullableTupleDeclaration() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        [|Dim x As (Integer?, String?, Boolean) = (1, name, True)|]
+        System.Console.WriteLine(x)
+    End Sub
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2, T3)
+    End Structure
+End Namespace"),
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        Dim x As (Integer?, String, Boolean) = {|Rename:NewMethod|}(name)
+        System.Console.WriteLine(x)
+    End Sub
+
+    Private Shared Function NewMethod(name As String) As (Integer?, String, Boolean)
+        Return (1, name, True)
+    End Function
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2, T3)
+    End Structure
+End Namespace")
+        End Function
+
+        <Fact>
+        Public Async Function TestNestedNullableTupleDeclaration() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        [|Dim x As (Outer As (Integer, String?), Count As Integer) = ((1, name), 2)|]
+        System.Console.WriteLine(x.Count)
+    End Sub
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace"),
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        Dim x As (Outer As (Integer, String), Count As Integer) = {|Rename:NewMethod|}(name)
+        System.Console.WriteLine(x.Count)
+    End Sub
+
+    Private Shared Function NewMethod(name As String) As (Outer As (Integer, String), Count As Integer)
+        Return ((1, name), 2)
+    End Function
+End Class
+Namespace System
+    Structure ValueTuple(Of T1, T2)
+    End Structure
+End Namespace")
+        End Function
+
+        Private Shared Function InNullableVbNext(code As String) As String
+            Return "<Workspace><Project Language=""Visual Basic"" CommonReferencesNet9=""true"" LanguageVersion=""vbnext""><CompilationOptions Nullable=""Enable"" /><Document><![CDATA[" & code & "]]></Document></Project></Workspace>"
+        End Function
     End Class
 End Namespace
