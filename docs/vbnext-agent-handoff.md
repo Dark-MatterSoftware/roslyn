@@ -2,6 +2,14 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — corrected imported union metadata compiler accepted
+
+This section supersedes the acceptance-blocker statement below. That section remains the historical record of the withheld acceptance.
+
+The constructor-recognition defect is corrected. Union case eligibility follows the C# metadata contract: a by-value parameter, or a byref parameter whose decoded kind is `RefKind.In`. `RequiresLocationAttribute` and a byref parameter whose only marker is `modreq(InAttribute)` do not contribute a case. The same distinction applies to factory methods. `IsReadOnlyByRef` is unchanged.
+
+The corrected compiler is formally accepted. Implementation `e6b1d17f0cc302de255542b1eb7b37a0ae61cfcf`. It was not deployed. Directory `D:\Development\VBNext\Evidence\LanguageCompletion\UnionConstructorRecognitionCorrection\candidate-compiler`. Net10.0 Visual Basic SHA-256 `AF633D45978E20644D11B64E752FEF8B8B974E707C50EDD16E59B5DCAF8401E3`. The defective candidate remains preserved at `D:\Development\VBNext\Evidence\LanguageCompletion\UnionMetadataConsumption\candidate-compiler`, net10.0 Visual Basic SHA-256 `2323D8B46C242172FFAA34F1DEAF8C62857598AD1F6B04DC5ADC811489E0BB15`. The previous accepted closeout compiler remains preserved. Imported union metadata recognition is complete within its approved scope. Closed hierarchy metadata is the next proposed assignment. It was not started. Wave 37 was not started. VB-015, VB-030, VB-039, and VB-187 remain closed.
+
 ## Current status — imported union metadata acceptance blocked
 
 This section supersedes the pending-owner-review statement in the section below. That section remains the implementation record.
