@@ -6,17 +6,22 @@
               versions; 1.0.0-preview.2, 1.0.0-preview.2-rc.1 and 1.0.0 are not. A version that is not a dev version needs
               a clean source tree: git status reports no change, tracked or untracked, outside the files .gitignore excludes.
               A dev version can be built from a changed tree; VERSION.txt then says so and lists the changed paths.
-    -SdkDir   The SDK that builds the compiler. The repo's global.json pins the SDK in %LOCALAPPDATA%\dotnet-vbnext.
+    -SdkDir      The SDK that builds the compiler. The repo's global.json pins the SDK in %LOCALAPPDATA%\dotnet-vbnext.
+    -CompilerDir An existing net472 compiler folder. When it is set, the script does not build or replace that
+                 compiler. The folder's informational version must start with <version>+. Package inputs must be
+                 clean; other dirty paths are recorded and are not copied.
 
-    Builds the Release net472 compiler with the release informational version, <version>+<commit>, and deterministic
-    source paths, stages the portable layout with VbNext.Toolset.props, VbNext.Toolset.targets, and the samples that
-    git tracks, and writes VERSION.txt, MANIFEST.sha256, the ZIP, and its SHA-256 checksum file.
+    Without -CompilerDir, builds the Release net472 compiler with the release informational version, <version>+<commit>,
+    and deterministic source paths. Either way, stages the portable layout with VbNext.Toolset.props,
+    VbNext.Toolset.targets, and the samples that git tracks, and writes VERSION.txt, MANIFEST.sha256, the ZIP, and
+    its SHA-256 checksum file.
     It never replaces or deletes a stage, ZIP, or checksum file: if one exists for the version, it stops before building.
     It changes no source file, and works the same from a separate git worktree.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Version,
-    [string]$SdkDir = (Join-Path $env:LOCALAPPDATA 'dotnet-vbnext')
+    [string]$SdkDir = (Join-Path $env:LOCALAPPDATA 'dotnet-vbnext'),
+    [string]$CompilerDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,26 +51,47 @@ if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw "'$repo'
 $topLevel = "$(git -C $repo rev-parse --show-toplevel)".Trim().Replace('/', '\').TrimEnd('\')
 if ($topLevel -ne $repo.TrimEnd('\')) { throw "The script is not in the checkout at '$topLevel'." }
 # The build writes only under artifacts\, which .gitignore must exclude, or the outputs would change the source state.
-foreach ($output in $outDir, $compilerOut) {
+$usingAcceptedCompiler = $CompilerDir -ne ''
+if ($usingAcceptedCompiler) {
+    $compilerOut = (Resolve-Path -LiteralPath $CompilerDir).Path
+    if (-not (Test-Path -LiteralPath (Join-Path $compilerOut 'vbc.exe'))) { throw "The compiler folder '$compilerOut' has no vbc.exe." }
+}
+foreach ($output in @($outDir) + $(if ($usingAcceptedCompiler) { @() } else { @($compilerOut) })) {
     git -C $repo check-ignore -q --no-index -- ($output.Substring($repo.Length + 1).Replace('\', '/') + '/x')
     if ($LASTEXITCODE -ne 0) { throw "'$output' is not ignored by git." }
 }
 $statusLines = @(git -C $repo status --porcelain --untracked-files=all)
 if ($LASTEXITCODE -ne 0) { throw 'git status failed.' }
-$changed = @($statusLines | ForEach-Object { $_.Substring(3) })
-if ($changed.Count -ne 0 -and -not $isDevVersion) {
+$changed = @($statusLines | ForEach-Object { $_.Substring(3).Trim('"') })
+$packageInputs = @(
+    'License.txt',
+    'THIRD-PARTY-NOTICES.txt',
+    'vbnext/VbNext.Toolset.props',
+    'vbnext/VbNext.Toolset.targets',
+    'vbnext/packaging/README.md',
+    'vbnext/packaging/NOTICE.md'
+)
+$dirtyInputs = @($changed | Where-Object { $packageInputs -contains $_ -or $_.StartsWith('vbnext/samples/') })
+if ($usingAcceptedCompiler) {
+    if ($dirtyInputs.Count -ne 0) { throw "Package inputs are dirty, so nothing was built: $($dirtyInputs -join ', ')." }
+} elseif ($changed.Count -ne 0 -and -not $isDevVersion) {
     throw "'$Version' is not a dev version, so it needs a clean source tree; git status reports $($changed.Count) changed paths, the first '$($changed[0])'."
 }
 $informationalVersion = "$Version+$commit"
 
-# Build only the compiler.
-$env:DOTNET_INSTALL_DIR = $SdkDir
-& $dotnet build (Join-Path $repo 'src\Compilers\VisualBasic\vbc\AnyCpu\vbc.csproj') -c Release -f net472 `
-    "-p:InformationalVersion=$informationalVersion" -p:DeterministicSourcePaths=true
-if ($LASTEXITCODE -ne 0) { throw "The compiler build failed." }
+if ($usingAcceptedCompiler) {
+    $built = (Get-Item (Join-Path $compilerOut 'Microsoft.CodeAnalysis.VisualBasic.dll')).VersionInfo.ProductVersion
+    if (-not $built.StartsWith("$Version+")) { throw "The accepted compiler reports '$built', which does not start with '$Version+'." }
+} else {
+    # Build only the compiler.
+    $env:DOTNET_INSTALL_DIR = $SdkDir
+    & $dotnet build (Join-Path $repo 'src\Compilers\VisualBasic\vbc\AnyCpu\vbc.csproj') -c Release -f net472 `
+        "-p:InformationalVersion=$informationalVersion" -p:DeterministicSourcePaths=true
+    if ($LASTEXITCODE -ne 0) { throw "The compiler build failed." }
 
-$built = (Get-Item (Join-Path $compilerOut 'Microsoft.CodeAnalysis.VisualBasic.dll')).VersionInfo.ProductVersion
-if ($built -ne $informationalVersion) { throw "The compiler reports '$built', not '$informationalVersion'." }
+    $built = (Get-Item (Join-Path $compilerOut 'Microsoft.CodeAnalysis.VisualBasic.dll')).VersionInfo.ProductVersion
+    if ($built -ne $informationalVersion) { throw "The compiler reports '$built', not '$informationalVersion'." }
+}
 
 # The build must not change the source state it recorded.
 $statusAfter = @(git -C $repo status --porcelain --untracked-files=all)
@@ -101,16 +127,23 @@ foreach ($file in $sampleImports.Keys) {
     if ($imports -notcontains $sampleImports[$file]) { throw "'$file' does not import '$($sampleImports[$file])'." }
 }
 $sdkVersion = (& $dotnet --version).Trim()
-$sourceState = if ($changed.Count -eq 0) { 'clean' } else { "dirty, $($changed.Count) changed paths: " + ($changed -join ', ') }
+$excluded = @($changed | Where-Object { $dirtyInputs -notcontains $_ })
+if ($usingAcceptedCompiler) {
+    $sourceState = if ($excluded.Count -eq 0) { 'package inputs clean' } else { "package inputs clean; $($excluded.Count) paths are outside the package: " + ($excluded -join ', ') }
+} else {
+    $sourceState = if ($changed.Count -eq 0) { 'clean' } else { "dirty, $($changed.Count) changed paths: " + ($changed -join ', ') }
+}
+$constructionCommit = if ($built -match '\+([0-9a-f]{40})$') { $Matches[1] } else { 'not recorded in the informational version' }
 @(
     "Vb.Next $Version"
     "Source: https://github.com/Dark-MatterSoftware/roslyn"
-    "Commit: $commit"
+    "Package commit: $commit"
     "Source state: $sourceState"
     "Compiler informational version: $built"
+    "Compiler construction commit: $constructionCommit"
     "Compiler assembly version: " + [Reflection.AssemblyName]::GetAssemblyName((Join-Path $stage 'compiler\net472\Microsoft.CodeAnalysis.VisualBasic.dll')).Version
-    "Built with .NET SDK: $sdkVersion"
-    "Built (UTC): " + [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+    "$(if ($usingAcceptedCompiler) { 'Package script SDK' } else { 'Built with .NET SDK' }): $sdkVersion"
+    "Packaged (UTC): " + [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
 ) | Set-Content (Join-Path $stage 'VERSION.txt') -Encoding UTF8
 
 # No distributed file may name this machine's paths.
