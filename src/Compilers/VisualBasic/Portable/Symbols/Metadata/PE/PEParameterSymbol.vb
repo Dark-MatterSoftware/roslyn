@@ -560,6 +560,35 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             End Get
         End Property
 
+        ''' <summary>
+        ''' Union case eligibility follows the C# metadata decoder: a by-value parameter, or a byref
+        ''' parameter whose RefKind is In. RequiresLocationAttribute is RefKind.RefReadOnlyParameter
+        ''' and takes precedence over IsReadOnlyAttribute. An Out flag without an In flag is RefKind.Out.
+        ''' A required InAttribute modifier does not by itself make the parameter eligible.
+        ''' This is narrower than <see cref="IsReadOnlyByRef"/> and does not change that property.
+        ''' </summary>
+        Friend ReadOnly Property IsEligibleUnionCaseParameter As Boolean
+            Get
+                If Not IsByRef Then
+                    Return True
+                End If
+
+                If IsMetadataOut AndAlso Not IsMetadataIn Then
+                    Return False
+                End If
+
+                If _handle.IsNil Then
+                    Return False
+                End If
+
+                If PEModule.HasRequiresLocationAttribute(_handle) Then
+                    Return False
+                End If
+
+                Return PEModule.HasIsReadOnlyAttribute(_handle)
+            End Get
+        End Property
+
         Friend Overrides ReadOnly Property HasOptionCompare As Boolean
             Get
                 Return (_packed And s_hasOptionCompareMask) <> 0

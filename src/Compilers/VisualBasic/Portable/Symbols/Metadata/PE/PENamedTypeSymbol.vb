@@ -1002,7 +1002,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                 For Each constructor In InstanceConstructors
                     If constructor.DeclaredAccessibility = Accessibility.Public AndAlso constructor.ParameterCount = 1 Then
                         Dim parameter = constructor.Parameters(0)
-                        If Not parameter.IsByRef OrElse parameter.IsReadOnlyByRef Then
+                        If IsEligibleUnionCaseParameter(parameter) Then
                             AddUnionCase(cases, parameter.Type)
                         End If
                     End If
@@ -1049,6 +1049,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             Next
         End Sub
 
+        Private Shared Function IsEligibleUnionCaseParameter(parameter As ParameterSymbol) As Boolean
+            Dim imported = TryCast(parameter, PEParameterSymbol)
+            Return imported IsNot Nothing AndAlso imported.IsEligibleUnionCaseParameter
+        End Function
+
         Private Function IsSuitableUnionFactory(method As MethodSymbol) As Boolean
             If Not method.IsShared OrElse
                method.Arity <> 0 OrElse
@@ -1061,7 +1066,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             End If
 
             Dim parameter = method.Parameters(0)
-            Return (Not parameter.IsByRef OrElse parameter.IsReadOnlyByRef) AndAlso
+            Return IsEligibleUnionCaseParameter(parameter) AndAlso
                 TypeSymbol.Equals(method.ReturnType, Me, TypeCompareKind.AllIgnoreOptions)
         End Function
 
