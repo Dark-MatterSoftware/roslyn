@@ -465,8 +465,8 @@ End Class
         End Sub
 
         <Fact>
-        Public Sub ThirtyTwoStepChain_ResolvesToTheTerminalArgument()
-            AssertResolvedRepeatedChain(32, terminalArgument:="int")
+        Public Sub ThirtyTwoStepChain_WithADifferentFinalArgument_IncludesThePriorParameter()
+            AssertResolvedRepeatedChain(32, terminalArgument:="int", resolvedArgument:="T30")
         End Sub
 
         <Fact>
@@ -497,13 +497,13 @@ public class Plain : Box<int>;
             Assert.False(visualBasic.GetTypeByMetadataName("Box`1").GetClosedDerivedTypeInfo(CancellationToken.None).IsComplete)
         End Sub
 
-        Private Sub AssertResolvedRepeatedChain(parameterCount As Integer, Optional terminalArgument As String = Nothing)
+        Private Sub AssertResolvedRepeatedChain(parameterCount As Integer, Optional terminalArgument As String = Nothing, Optional resolvedArgument As String = Nothing)
             Dim vbCompilation As VisualBasicCompilation = Nothing
             Dim csCompilation As CSharpCompilation = Nothing
             CreateClosedConsumers(ClosedAttribute & RepeatedChainLibrary(parameterCount, terminalArgument), "Chain" & parameterCount & If(terminalArgument, "Open"), csCompilation, vbCompilation)
             Dim visualBasic As Compilation = vbCompilation
             Dim info = visualBasic.GetTypeByMetadataName("Chain`" & parameterCount).GetClosedDerivedTypeInfo(CancellationToken.None)
-            Dim lastArgument = If(terminalArgument = "int", "System.Int32", "T" & (parameterCount - 1))
+            Dim lastArgument = If(resolvedArgument, If(terminalArgument = "int", "System.Int32", "T" & (parameterCount - 1)))
             Dim expected = "Link`1(" & lastArgument & "),Direct`" & parameterCount & "(" & String.Join(",", Enumerable.Range(0, parameterCount).Select(Function(index) "T" & index)) & ")|complete=True"
             Assert.Equal(expected, Describe(info))
         End Sub

@@ -108,6 +108,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
         ''' The shared <see cref="TypeUnification"/> helper cannot be used: it discards the map,
         ''' rejects a non-generic container, and can only target one generic definition. Closed
         ''' bases bind type parameters from both the candidate and the closed type.
+        ''' Each rewrite stops when a parameter is unbound, and the seen set rejects a cycle.
+        ''' Chain length is the number of distinct parameters, not an arbitrary step cap.
         ''' </summary>
         Private NotInheritable Class ClosedUnifier
             Private ReadOnly _map As New Dictionary(Of TypeParameterSymbol, TypeWithModifiers)
@@ -268,7 +270,6 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
             Private Function TryRewrite(ByRef type As TypeWithModifiers) As Boolean
                 Dim seen As HashSet(Of TypeParameterSymbol) = Nothing
-                Dim depth = 0
                 Do
                     If type.Type Is Nothing OrElse type.Type.TypeKind <> TypeKind.TypeParameter Then
                         Return True
@@ -279,7 +280,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                         seen = New HashSet(Of TypeParameterSymbol)()
                     End If
 
-                    If Not seen.Add(parameter) OrElse depth > 16 Then
+                    ' A parameter can occur only once in an acyclic chain. This bounds the walk
+                    ' by the number of distinct parameters and rejects a cyclic map.
+                    If Not seen.Add(parameter) Then
                         _failed = True
                         Return False
                     End If
@@ -290,7 +293,6 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                     End If
 
                     type = New TypeWithModifiers(mapped.Type, type.CustomModifiers.Concat(mapped.CustomModifiers))
-                    depth += 1
                 Loop
             End Function
 
