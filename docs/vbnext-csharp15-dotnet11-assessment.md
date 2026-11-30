@@ -215,6 +215,10 @@ Mandatory interoperability correction, after an executable confirmation of BC373
 
 Exhaustiveness over a consumed closed hierarchy is a later language-semantics candidate on `vbnext`, not a requirement for calling the types. Native authoring of `closed` is not authorized and is not recommended ahead of the consumption rule.
 
+### Imported metadata recognition
+
+The paragraphs above are the historical assessment. Imported closed-hierarchy metadata recognition is now implemented and formally accepted. An imported type definition with parameterless `System.Runtime.CompilerServices.IsClosedTypeAttribute` reports `INamedTypeSymbol.IsClosed`. `GetClosedDerivedTypeInfo` returns the direct derived types found by the same-module base-type scan, with generic substitution and `IsComplete`, matching C# for the same image. Ordinary types still throw `InvalidOperationException`. The symbol fact is available on explicit `vbnext`, 17.13, `default`, and `latest`. `ClosedClasses` stays unsupported on Visual Basic constructors, so inheritance from an imported closed type still reports BC37319. A hand-applied attribute on a Visual Basic source type is not a closed declaration. Native `closed` syntax, exhaustiveness, and a distinct inheritance diagnostic remain deferred. The record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-CLOSED-HIERARCHY-METADATA-CONSUMPTION-REPORT.md`.
+
 Desktop: not a blocker for applications that use the public descendants. It matters for a library whose extension point is "derive from this closed base," which VB should refuse clearly.
 
 ## 7. Extension indexers
