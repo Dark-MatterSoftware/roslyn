@@ -2,7 +2,9 @@
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
+Imports Microsoft.CodeAnalysis.Operations
 Imports Microsoft.CodeAnalysis.Test.Utilities
+Imports Microsoft.CodeAnalysis.VisualBasic.Syntax
 Imports Roslyn.Test.Utilities
 Imports Xunit
 
@@ -82,6 +84,119 @@ BC30456: 'Self' is not a member of 'String'.
                ~~~~~~~~~~~
 </expected>)
         End Sub
+
+        <ConditionalFact(GetType(CoreClrOnly))>
+        Public Sub ConsumesGenericMembersOfGenericExtensionBlocks()
+            Dim compilation = CreateCompilation("
+Imports System
+Imports System.Collections.Generic
+Imports Gen
+
+Module Program
+    Sub Main()
+        Dim numbers As New List(Of Integer) From {1, 2}
+        Dim wrapped = numbers.Wrap(""a"")
+        Dim paired = numbers.Pair(""b"")
+        Dim picked = List(Of Integer).Pick(""c"")
+        Dim explicitPick = List(Of Integer).Pick(Of String)(""d"")
+        Dim combined = List(Of Integer).Combine(""e"")
+        Dim kind = List(Of Integer).Kind
+        Dim left As New Box(Of Integer) With {.Value = 1}
+        Dim right As New Box(Of Integer) With {.Value = 2}
+        Dim sum = left + right
+        Console.Write(wrapped & "","" & paired.Key & "","" & paired.Value & "","" & picked & "","" & explicitPick & "","" & combined.Value & "","" & kind & "","" & sum.Value)
+    End Sub
+End Module
+", targetFramework:=TargetFramework.Net90, references:={GenericMemberLibrary()}, options:=TestOptions.ReleaseExe.WithOptionStrict(OptionStrict.On).WithOptionInfer(True), parseOptions:=VbNext)
+
+            Dim verifier = CompileAndVerify(compilation, expectedOutput:="a,1,b,c,d,e,Int32,2", verify:=Verification.Skipped)
+            Dim tree = compilation.SyntaxTrees.Single()
+            Dim model = compilation.GetSemanticModel(tree)
+            Dim explicitCall = tree.GetRoot().DescendantNodes().OfType(Of InvocationExpressionSyntax)().Single(Function(node) node.ToString().Contains("Pick(Of String)"))
+            Dim symbol = DirectCast(model.GetSymbolInfo(explicitCall).Symbol, IMethodSymbol)
+            Assert.Equal("Pick", symbol.Name)
+            Assert.Equal(SpecialType.System_Int32, symbol.TypeArguments(0).SpecialType)
+            Assert.Equal("String", symbol.TypeArguments(1).Name)
+            Assert.Equal(SpecialType.System_String, symbol.ReturnType.SpecialType)
+            Assert.Equal(2, symbol.OriginalDefinition.TypeParameters.Length)
+            Assert.Null(symbol.ReducedFrom)
+            Dim operation = model.GetOperation(explicitCall)
+            Assert.Equal(OperationKind.Invocation, operation.Kind)
+            Assert.Same(symbol, DirectCast(operation, IInvocationOperation).TargetMethod)
+            verifier.VerifyDiagnostics()
+        End Sub
+
+        <Fact>
+        Public Sub GenericExtensionMemberConstraintIsEnforced()
+            Dim compilation = CreateCompilation("
+Imports System.Collections.Generic
+Imports Gen
+
+Module Program
+    Function Use(value As Integer) As Integer
+        Return List(Of Integer).ClassOnly(value)
+    End Function
+End Module
+", targetFramework:=TargetFramework.Net90, references:={GenericMemberLibrary()}, options:=TestOptions.ReleaseDll, parseOptions:=VbNext)
+
+            compilation.AssertTheseDiagnostics(
+<expected>
+BC32106: Type argument 'Integer' does not satisfy the 'Class' constraint for type parameter 'U'.
+        Return List(Of Integer).ClassOnly(value)
+                                ~~~~~~~~~
+</expected>)
+        End Sub
+
+        <Fact>
+        Public Sub GenericExtensionMembersNeedVbNext()
+            Dim compilation = CreateCompilation("
+Imports System.Collections.Generic
+Imports Gen
+
+Module Program
+    Function Use() As String
+        Return List(Of Integer).Pick(""c"")
+    End Function
+End Module
+", targetFramework:=TargetFramework.Net90, references:={GenericMemberLibrary()}, options:=TestOptions.ReleaseDll, parseOptions:=TestOptions.Regular17_13)
+
+            compilation.AssertTheseDiagnostics(
+<expected>
+BC30456: 'Pick' is not a member of 'List(Of Integer)'.
+        Return List(Of Integer).Pick("c")
+               ~~~~~~~~~~~~~~~~~~~~~
+</expected>)
+        End Sub
+
+        Private Function GenericMemberLibrary() As MetadataReference
+            Return CreateCSharpCompilation("
+using System.Collections.Generic;
+
+namespace Gen
+{
+    public struct Box<T> { public T Value; }
+
+    public static class ListMembers
+    {
+        extension<T>(List<T> list)
+        {
+            public U Wrap<U>(U value) => value;
+            public KeyValuePair<T, U> Pair<U>(U value) => new(list[0], value);
+            public static U Pick<U>(U value) => value;
+            public static KeyValuePair<T, U> Combine<U>(U value) => new(default, value);
+            public static U ClassOnly<U>(U value) where U : class => value;
+            public static string Kind => typeof(T).Name;
+        }
+
+        extension<T>(Box<T> box)
+        {
+            public static Box<T> operator +(Box<T> left, Box<T> right) => right;
+        }
+    }
+}
+", parseOptions:=CSharp.CSharpParseOptions.Default.WithLanguageVersion(CSharp.LanguageVersion.Preview),
+   referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net90)).EmitToImageReference()
+        End Function
 
         <Fact>
         Public Sub GenericExtensionBlocksNeedVbNext()
