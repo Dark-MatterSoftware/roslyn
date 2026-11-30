@@ -386,6 +386,98 @@ End Class
             AssertUnsupportedClosedClasses(compilation)
         End Sub
 
+        <Fact>
+        Public Sub OpenRepeatedParameter_IncludesSameOfSecondParameter()
+            Dim csCompilation As CSharpCompilation = Nothing
+            Dim vbCompilation As VisualBasicCompilation = Nothing
+            CreatePairConsumers(csCompilation, vbCompilation)
+            AssertDerivedEqual(csCompilation, vbCompilation, "Pair`2")
+        End Sub
+
+        <Fact>
+        Public Sub ConstructedRepeatedParameter_IncludesSameOfInteger()
+            Dim csCompilation As CSharpCompilation = Nothing
+            Dim vbCompilation As VisualBasicCompilation = Nothing
+            CreatePairConsumers(csCompilation, vbCompilation)
+            AssertConstructedEqual(csCompilation, vbCompilation, "Pair`2", SpecialType.System_Int32, SpecialType.System_Int32)
+        End Sub
+
+        <Fact>
+        Public Sub IncompatibleRepeatedParameter_ExcludesSame()
+            Dim csCompilation As CSharpCompilation = Nothing
+            Dim vbCompilation As VisualBasicCompilation = Nothing
+            CreatePairConsumers(csCompilation, vbCompilation)
+            AssertConstructedEqual(csCompilation, vbCompilation, "Pair`2", SpecialType.System_Int32, SpecialType.System_String)
+        End Sub
+
+        <Fact>
+        Public Sub RepeatedParameterInsideArray_RemainsUnspeakable()
+            Dim csCompilation As CSharpCompilation = Nothing
+            Dim vbCompilation As VisualBasicCompilation = Nothing
+            CreatePairConsumers(csCompilation, vbCompilation, includeNested:=True)
+            AssertDerivedEqual(csCompilation, vbCompilation, "Pair`2")
+        End Sub
+
+        <Fact>
+        Public Sub ConstructedClosedType_ExcludesModifiedArguments()
+            Dim csCompilation As Compilation = Nothing
+            Dim vbCompilation As Compilation = Nothing
+            CreateModifierConsumers(csCompilation, vbCompilation)
+            AssertConstructedEqual(csCompilation, vbCompilation, "C`1", SpecialType.System_Int32)
+        End Sub
+
+        <Fact>
+        Public Sub OpenClosedType_ModifiedArgumentsMatchCSharp()
+            Dim csCompilation As Compilation = Nothing
+            Dim vbCompilation As Compilation = Nothing
+            CreateModifierConsumers(csCompilation, vbCompilation)
+            AssertDerivedEqual(csCompilation, vbCompilation, "C`1")
+        End Sub
+
+        <Fact>
+        Public Sub UnspeakableArraySubstitution_RemainsIncomplete()
+            Dim reference = EmitClosedLibrary()
+            Dim csCompilation = CreateCSharpConsumer(reference)
+            Dim vbCompilation = CreateVisualBasic(reference, "", VisualBasic.LanguageVersion.VbNext)
+            AssertDerivedEqual(csCompilation, vbCompilation, "Box`1")
+            Dim info = csCompilation.GetTypeByMetadataName("Box`1").GetClosedDerivedTypeInfo(CancellationToken.None)
+            Assert.False(info.IsComplete)
+        End Sub
+
+        Private Sub CreatePairConsumers(ByRef csCompilation As CSharpCompilation, ByRef vbCompilation As VisualBasicCompilation, Optional includeNested As Boolean = False)
+            Dim source = ClosedAttribute & PairLibrary
+            If includeNested Then
+                source &= NestedRepeatedLibrary
+            End If
+
+            Dim library = CreateCSharpCompilation(
+                source,
+                parseOptions:=CSharpParseOptions.Default.WithLanguageVersion(CSharp.LanguageVersion.CSharp15),
+                compilationOptions:=New CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary),
+                referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net90),
+                assemblyName:="PairLibrary")
+            library.VerifyDiagnostics()
+            Dim reference = library.EmitToImageReference()
+            csCompilation = CreateCSharpConsumer(reference)
+            vbCompilation = CreateVisualBasic(reference, "", VisualBasic.LanguageVersion.VbNext)
+        End Sub
+
+        Private Sub CreateModifierConsumers(ByRef csCompilation As Compilation, ByRef vbCompilation As Compilation)
+            Dim reference = CompileIL(ModifierImage)
+            vbCompilation = CreateCompilation("", references:={reference}, targetFramework:=TargetFramework.Mscorlib40)
+            csCompilation = CreateCSharpCompilation(
+                "",
+                referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Mscorlib40).Concat({reference}),
+                parseOptions:=CSharpParseOptions.Default.WithLanguageVersion(CSharp.LanguageVersion.CSharp15),
+                compilationOptions:=New CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+        End Sub
+
+        Private Shared Sub AssertConstructedEqual(csCompilation As Compilation, vbCompilation As Compilation, metadataName As String, ParamArray specials() As SpecialType)
+            Dim csType = csCompilation.GetTypeByMetadataName(metadataName).Construct(specials.Select(Function(special) csCompilation.GetSpecialType(special)).ToArray())
+            Dim vbType = vbCompilation.GetTypeByMetadataName(metadataName).Construct(specials.Select(Function(special) vbCompilation.GetSpecialType(special)).ToArray())
+            AssertDerivedEqual(csType, vbType)
+        End Sub
+
         Private Shared Sub AssertClosed(compilation As Compilation, metadataName As String, expected As Boolean)
             Dim type = compilation.GetTypeByMetadataName(metadataName)
             Assert.NotNull(type)
@@ -444,6 +536,126 @@ End Class
             Dim diagnostics = compilation.GetDiagnostics()
             Assert.Contains(diagnostics, Function(diagnostic) diagnostic.Id = "BC37319" AndAlso diagnostic.GetMessage().Contains("ClosedClasses"))
         End Sub
+
+        Private Const PairLibrary As String = "
+public closed class Pair<A, B>;
+public class Same<T> : Pair<T, T>;
+public class Flip<X, Y> : Pair<Y, X>;
+public class Left<T> : Pair<T, string>;
+public class Fixed : Pair<int, string>;
+"
+
+        Private Const NestedRepeatedLibrary As String = "
+public class Holder<T> { }
+public class SameArray<T> : Pair<T[], T[]>;
+public class NestedSame<T> : Pair<Holder<T>, Holder<T>>;
+"
+
+        Private Const ModifierImage As String = "
+.namespace System.Runtime.CompilerServices
+{
+.class public auto ansi beforefieldinit IsClosedTypeAttribute
+       extends [mscorlib]System.Attribute
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 1
+    ldarg.0
+    call instance void [mscorlib]System.Attribute::.ctor()
+    ret
+  }
+}
+}
+.class public abstract auto ansi beforefieldinit C`1<T>
+       extends [mscorlib]System.Object
+{
+  .custom instance void System.Runtime.CompilerServices.IsClosedTypeAttribute::.ctor() = (01 00 00 00)
+  .method family hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 8
+    ldarg.0
+    call instance void [mscorlib]System.Object::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit Plain
+       extends class C`1<int32>
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 8
+    ldarg.0
+    call instance void class C`1<int32>::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit Modified
+       extends class C`1<int32 modopt([mscorlib]System.Runtime.CompilerServices.IsConst)>
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 8
+    ldarg.0
+    call instance void class C`1<int32 modopt([mscorlib]System.Runtime.CompilerServices.IsConst)>::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit ModifiedRequired
+       extends class C`1<int32 modreq([mscorlib]System.Runtime.CompilerServices.IsConst)>
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 8
+    ldarg.0
+    call instance void class C`1<int32 modreq([mscorlib]System.Runtime.CompilerServices.IsConst)>::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit ModifiedBoth
+       extends class C`1<int32 modopt([mscorlib]System.Runtime.CompilerServices.IsConst) modopt([mscorlib]System.Runtime.CompilerServices.IsLong)>
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 8
+    ldarg.0
+    call instance void class C`1<int32 modopt([mscorlib]System.Runtime.CompilerServices.IsConst) modopt([mscorlib]System.Runtime.CompilerServices.IsLong)>::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit ModifiedReversed
+       extends class C`1<int32 modopt([mscorlib]System.Runtime.CompilerServices.IsLong) modopt([mscorlib]System.Runtime.CompilerServices.IsConst)>
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 8
+    ldarg.0
+    call instance void class C`1<int32 modopt([mscorlib]System.Runtime.CompilerServices.IsLong) modopt([mscorlib]System.Runtime.CompilerServices.IsConst)>::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit ModGeneric`1<T>
+       extends class C`1<!0 modopt([mscorlib]System.Runtime.CompilerServices.IsLong)>
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 8
+    ldarg.0
+    call instance void class C`1<!0 modopt([mscorlib]System.Runtime.CompilerServices.IsLong)>::.ctor()
+    ret
+  }
+}
+.class public auto ansi beforefieldinit ArrayMod`1<T>
+       extends class C`1<!0 modopt([mscorlib]System.Runtime.CompilerServices.IsConst)[]>
+{
+  .method public hidebysig specialname rtspecialname instance void .ctor() cil managed
+  {
+    .maxstack 8
+    ldarg.0
+    call instance void class C`1<!0 modopt([mscorlib]System.Runtime.CompilerServices.IsConst)[]>::.ctor()
+    ret
+  }
+}
+"
 
         Private Const MarkerOnlyImage As String = "
 .namespace System.Runtime.CompilerServices
