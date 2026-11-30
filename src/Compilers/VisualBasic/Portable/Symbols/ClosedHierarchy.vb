@@ -95,187 +95,248 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 Return Nothing
             End If
 
-            Dim candidateMap As New Dictionary(Of TypeParameterSymbol, TypeSymbol)()
-            Dim closedMap As New Dictionary(Of TypeParameterSymbol, TypeSymbol)()
-            If Not MatchTypes(baseType, closedType, candidate, candidateMap, closedMap) Then
+            Dim unifier As New ClosedUnifier()
+            If Not unifier.Unify(New TypeWithModifiers(baseType), New TypeWithModifiers(closedType)) Then
                 Return Nothing
             End If
 
-            Return SubstituteCandidate(candidate, candidateMap)
+            Return unifier.SubstituteCandidate(candidate)
         End Function
 
-        Private Shared Function MatchTypes(
-            basePart As TypeSymbol,
-            closedPart As TypeSymbol,
-            candidate As NamedTypeSymbol,
-            candidateMap As Dictionary(Of TypeParameterSymbol, TypeSymbol),
-            closedMap As Dictionary(Of TypeParameterSymbol, TypeSymbol)) As Boolean
+        ''' <summary>
+        ''' One substitution map applied to both sides, following the C# closed-subtype unifier.
+        ''' The shared <see cref="TypeUnification"/> helper cannot be used: it discards the map,
+        ''' rejects a non-generic container, and can only target one generic definition. Closed
+        ''' bases bind type parameters from both the candidate and the closed type.
+        ''' </summary>
+        Private NotInheritable Class ClosedUnifier
+            Private ReadOnly _map As New Dictionary(Of TypeParameterSymbol, TypeWithModifiers)
+            Private _failed As Boolean
 
-            If basePart Is Nothing OrElse closedPart Is Nothing Then
-                Return False
-            End If
-
-            If TypeSymbol.Equals(basePart, closedPart, TypeCompareKind.CLRSignatureCompareOptions) Then
-                Return True
-            End If
-
-            If basePart.TypeKind = TypeKind.TypeParameter Then
-                Dim parameter = DirectCast(basePart, TypeParameterSymbol)
-                If IsOwnedByCandidate(parameter, candidate) Then
-                    If closedPart.TypeKind = TypeKind.Pointer Then
-                        Return False
-                    End If
-
-                    If ContainsTypeParameter(closedPart, parameter) Then
-                        Return False
-                    End If
-
-                    Return Bind(candidateMap, parameter.OriginalDefinition, closedPart)
-                End If
-            End If
-
-            If closedPart.TypeKind = TypeKind.TypeParameter Then
-                Dim parameter = DirectCast(closedPart, TypeParameterSymbol)
-                If Not IsOwnedByCandidate(parameter, candidate) Then
-                    Return Bind(closedMap, parameter.OriginalDefinition, basePart)
-                End If
-            End If
-
-            If basePart.TypeKind = TypeKind.Array OrElse closedPart.TypeKind = TypeKind.Array Then
-                Dim baseArray = TryCast(basePart, ArrayTypeSymbol)
-                Dim closedArray = TryCast(closedPart, ArrayTypeSymbol)
-                If baseArray Is Nothing OrElse closedArray Is Nothing OrElse baseArray.Rank <> closedArray.Rank OrElse baseArray.IsSZArray <> closedArray.IsSZArray Then
+            Friend Function Unify(left As TypeWithModifiers, right As TypeWithModifiers) As Boolean
+                If _failed OrElse Not TryRewrite(left) OrElse Not TryRewrite(right) Then
                     Return False
                 End If
 
-                Return MatchTypes(baseArray.ElementType, closedArray.ElementType, candidate, candidateMap, closedMap)
-            End If
-
-            If basePart.TypeKind = TypeKind.Pointer OrElse closedPart.TypeKind = TypeKind.Pointer Then
-                If basePart.TypeKind <> closedPart.TypeKind Then
-                    Return False
-                End If
-
-                Return MatchTypes(DirectCast(basePart, PointerTypeSymbol).PointedAtType, DirectCast(closedPart, PointerTypeSymbol).PointedAtType, candidate, candidateMap, closedMap)
-            End If
-
-            Dim baseNamed = TryCast(basePart, NamedTypeSymbol)
-            Dim closedNamed = TryCast(closedPart, NamedTypeSymbol)
-            If baseNamed Is Nothing OrElse closedNamed Is Nothing OrElse baseNamed.Arity <> closedNamed.Arity Then
-                Return False
-            End If
-
-            If Not TypeSymbol.Equals(baseNamed.OriginalDefinition, closedNamed.OriginalDefinition, TypeCompareKind.ConsiderEverything) Then
-                Return False
-            End If
-
-            Dim baseArguments = baseNamed.TypeArgumentsNoUseSiteDiagnostics
-            Dim closedArguments = closedNamed.TypeArgumentsNoUseSiteDiagnostics
-            For index = 0 To baseArguments.Length - 1
-                If Not MatchTypes(baseArguments(index), closedArguments(index), candidate, candidateMap, closedMap) Then
-                    Return False
-                End If
-            Next
-
-            If baseNamed.ContainingType Is Nothing AndAlso closedNamed.ContainingType Is Nothing Then
-                Return True
-            End If
-
-            If baseNamed.ContainingType Is Nothing OrElse closedNamed.ContainingType Is Nothing Then
-                Return False
-            End If
-
-            Return MatchTypes(baseNamed.ContainingType, closedNamed.ContainingType, candidate, candidateMap, closedMap)
-        End Function
-
-        Private Shared Function IsOwnedByCandidate(parameter As TypeParameterSymbol, candidate As NamedTypeSymbol) As Boolean
-            Dim owner = parameter.OriginalDefinition.ContainingSymbol
-            Dim current As NamedTypeSymbol = candidate
-            While current IsNot Nothing
-                If owner Is current Then
+                If left.IsSameType(right, TypeCompareKind.CLRSignatureCompareOptions) Then
                     Return True
                 End If
 
-                current = current.ContainingType
-            End While
+                If left.Type.TypeKind <> TypeKind.TypeParameter AndAlso right.Type.TypeKind = TypeKind.TypeParameter Then
+                    Dim swap = left
+                    left = right
+                    right = swap
+                End If
 
-            Return False
-        End Function
+                If left.Type.TypeKind = TypeKind.TypeParameter Then
+                    If right.Type.SpecialType = SpecialType.System_Void OrElse TryCast(right.Type, PointerTypeSymbol) IsNot Nothing Then
+                        Return False
+                    End If
 
-        Private Shared Function Bind(map As Dictionary(Of TypeParameterSymbol, TypeSymbol), parameter As TypeParameterSymbol, target As TypeSymbol) As Boolean
-            Dim existing As TypeSymbol = Nothing
-            If map.TryGetValue(parameter, existing) Then
-                Return TypeSymbol.Equals(existing, target, TypeCompareKind.CLRSignatureCompareOptions)
-            End If
+                    Dim parameter = DirectCast(left.Type, TypeParameterSymbol).OriginalDefinition
+                    If Contains(right.Type, parameter) Then
+                        Return False
+                    End If
 
-            map.Add(parameter, target)
-            Return True
-        End Function
+                    If left.CustomModifiers.IsDefaultOrEmpty Then
+                        Return Bind(parameter, right)
+                    End If
 
-        Private Shared Function ContainsTypeParameter(type As TypeSymbol, parameter As TypeParameterSymbol) As Boolean
-            If type Is Nothing Then
-                Return False
-            End If
+                    If left.CustomModifiers.SequenceEqual(right.CustomModifiers) Then
+                        Return Bind(parameter, New TypeWithModifiers(right.Type))
+                    End If
 
-            If type.TypeKind = TypeKind.TypeParameter Then
-                Return DirectCast(type, TypeParameterSymbol).OriginalDefinition Is parameter.OriginalDefinition
-            End If
+                    If left.CustomModifiers.Length < right.CustomModifiers.Length AndAlso
+                       left.CustomModifiers.SequenceEqual(right.CustomModifiers.Take(left.CustomModifiers.Length)) Then
+                        Return Bind(parameter, New TypeWithModifiers(right.Type, ImmutableArray.Create(right.CustomModifiers, left.CustomModifiers.Length, right.CustomModifiers.Length - left.CustomModifiers.Length)))
+                    End If
 
-            Dim named = TryCast(type, NamedTypeSymbol)
-            If named IsNot Nothing Then
-                For Each argument In named.TypeArgumentsNoUseSiteDiagnostics
-                    If ContainsTypeParameter(argument, parameter) Then
+                    If right.Type.TypeKind = TypeKind.TypeParameter Then
+                        Dim other = DirectCast(right.Type, TypeParameterSymbol).OriginalDefinition
+                        If right.CustomModifiers.IsDefaultOrEmpty Then
+                            Return Bind(other, left)
+                        End If
+
+                        If right.CustomModifiers.Length < left.CustomModifiers.Length AndAlso
+                           right.CustomModifiers.SequenceEqual(left.CustomModifiers.Take(right.CustomModifiers.Length)) Then
+                            Return Bind(other, New TypeWithModifiers(left.Type, ImmutableArray.Create(left.CustomModifiers, right.CustomModifiers.Length, left.CustomModifiers.Length - right.CustomModifiers.Length)))
+                        End If
+                    End If
+
+                    Return False
+                End If
+
+                Dim leftPointer = TryCast(left.Type, PointerTypeSymbol)
+                Dim rightPointer = TryCast(right.Type, PointerTypeSymbol)
+                If leftPointer IsNot Nothing OrElse rightPointer IsNot Nothing Then
+                    If leftPointer Is Nothing OrElse rightPointer Is Nothing OrElse Not left.CustomModifiers.SequenceEqual(right.CustomModifiers) Then
+                        Return False
+                    End If
+
+                    Return Unify(New TypeWithModifiers(leftPointer.PointedAtType, leftPointer.CustomModifiers), New TypeWithModifiers(rightPointer.PointedAtType, rightPointer.CustomModifiers))
+                End If
+
+                If left.Type.Kind = SymbolKind.ArrayType OrElse right.Type.Kind = SymbolKind.ArrayType Then
+                    If left.Type.Kind <> right.Type.Kind OrElse Not left.CustomModifiers.SequenceEqual(right.CustomModifiers) Then
+                        Return False
+                    End If
+
+                    Dim leftArray = DirectCast(left.Type, ArrayTypeSymbol)
+                    Dim rightArray = DirectCast(right.Type, ArrayTypeSymbol)
+                    If Not leftArray.HasSameShapeAs(rightArray) Then
+                        Return False
+                    End If
+
+                    Return Unify(New TypeWithModifiers(leftArray.ElementType, leftArray.CustomModifiers), New TypeWithModifiers(rightArray.ElementType, rightArray.CustomModifiers))
+                End If
+
+                Dim leftNamed = TryCast(left.Type, NamedTypeSymbol)
+                Dim rightNamed = TryCast(right.Type, NamedTypeSymbol)
+                If leftNamed IsNot Nothing AndAlso rightNamed IsNot Nothing Then
+                    If Not left.CustomModifiers.SequenceEqual(right.CustomModifiers) Then
+                        Return False
+                    End If
+
+                    If leftNamed.IsTupleType OrElse rightNamed.IsTupleType Then
+                        Return Unify(New TypeWithModifiers(leftNamed.GetTupleUnderlyingTypeOrSelf()), New TypeWithModifiers(rightNamed.GetTupleUnderlyingTypeOrSelf()))
+                    End If
+
+                    If Not leftNamed.IsGenericType OrElse Not rightNamed.IsGenericType OrElse leftNamed.Arity <> rightNamed.Arity OrElse
+                       Not TypeSymbol.Equals(leftNamed.OriginalDefinition, rightNamed.OriginalDefinition, TypeCompareKind.ConsiderEverything) Then
+                        Return False
+                    End If
+
+                    Dim leftArguments = leftNamed.TypeArgumentsNoUseSiteDiagnostics
+                    Dim rightArguments = rightNamed.TypeArgumentsNoUseSiteDiagnostics
+                    Dim leftHasModifiers = leftNamed.HasTypeArgumentsCustomModifiers
+                    Dim rightHasModifiers = rightNamed.HasTypeArgumentsCustomModifiers
+                    For index = 0 To leftArguments.Length - 1
+                        If Not Unify(New TypeWithModifiers(leftArguments(index), If(leftHasModifiers, leftNamed.GetTypeArgumentCustomModifiers(index), Nothing)),
+                                     New TypeWithModifiers(rightArguments(index), If(rightHasModifiers, rightNamed.GetTypeArgumentCustomModifiers(index), Nothing))) Then
+                            Return False
+                        End If
+                    Next
+
+                    If leftNamed.ContainingType Is Nothing AndAlso rightNamed.ContainingType Is Nothing Then
                         Return True
                     End If
+
+                    If leftNamed.ContainingType Is Nothing OrElse rightNamed.ContainingType Is Nothing Then
+                        Return False
+                    End If
+
+                    Return Unify(New TypeWithModifiers(leftNamed.ContainingType), New TypeWithModifiers(rightNamed.ContainingType))
+                End If
+
+                Return False
+            End Function
+
+            Friend Function SubstituteCandidate(candidate As NamedTypeSymbol) As NamedTypeSymbol
+                If _map.Count = 0 OrElse _failed Then
+                    Return If(_failed, Nothing, candidate)
+                End If
+
+                Dim parameters = ArrayBuilder(Of TypeParameterSymbol).GetInstance()
+                CollectParameters(candidate, parameters)
+                Dim arguments = ArrayBuilder(Of TypeWithModifiers).GetInstance(parameters.Count)
+                Dim changed = False
+                For Each parameter In parameters
+                    Dim image As New TypeWithModifiers(parameter)
+                    If Not TryRewrite(image) Then
+                        parameters.Free()
+                        arguments.Free()
+                        Return Nothing
+                    End If
+
+                    arguments.Add(image)
+                    changed = changed OrElse Not image.Is(parameter)
                 Next
 
-                Return ContainsTypeParameter(named.ContainingType, parameter)
-            End If
-
-            Dim arrayType = TryCast(type, ArrayTypeSymbol)
-            If arrayType IsNot Nothing Then
-                Return ContainsTypeParameter(arrayType.ElementType, parameter)
-            End If
-
-            If type.TypeKind = TypeKind.Pointer Then
-                Return ContainsTypeParameter(DirectCast(type, PointerTypeSymbol).PointedAtType, parameter)
-            End If
-
-            Return False
-        End Function
-
-        Private Shared Function SubstituteCandidate(candidate As NamedTypeSymbol, map As Dictionary(Of TypeParameterSymbol, TypeSymbol)) As NamedTypeSymbol
-            If map.Count = 0 Then
-                Return candidate
-            End If
-
-            Dim parameters = ArrayBuilder(Of TypeParameterSymbol).GetInstance()
-            CollectParameters(candidate, parameters)
-            Dim arguments = ArrayBuilder(Of TypeSymbol).GetInstance(parameters.Count)
-            Dim changed = False
-            For Each parameter In parameters
-                Dim mapped As TypeSymbol = Nothing
-                If map.TryGetValue(parameter, mapped) Then
-                    arguments.Add(mapped)
-                    changed = changed OrElse Not TypeSymbol.Equals(mapped, parameter, TypeCompareKind.CLRSignatureCompareOptions)
-                Else
-                    arguments.Add(parameter)
+                If Not changed Then
+                    parameters.Free()
+                    arguments.Free()
+                    Return candidate
                 End If
-            Next
 
-            If Not changed Then
-                parameters.Free()
-                arguments.Free()
-                Return candidate
-            End If
+                Dim substitution = TypeSubstitution.Create(candidate, parameters.ToImmutableAndFree(), arguments.ToImmutableAndFree(), allowAlphaRenamedTypeParametersAsArguments:=True)
+                If substitution Is Nothing Then
+                    Return candidate
+                End If
 
-            Dim substitution = TypeSubstitution.Create(candidate, parameters.ToImmutableAndFree(), arguments.ToImmutableAndFree(), allowAlphaRenamedTypeParametersAsArguments:=True)
-            If substitution Is Nothing Then
-                Return candidate
-            End If
+                Return DirectCast(candidate.InternalSubstituteTypeParameters(substitution).AsTypeSymbolOnly(), NamedTypeSymbol)
+            End Function
 
-            Return DirectCast(candidate.InternalSubstituteTypeParameters(substitution).AsTypeSymbolOnly(), NamedTypeSymbol)
-        End Function
+            Private Function TryRewrite(ByRef type As TypeWithModifiers) As Boolean
+                Dim seen As HashSet(Of TypeParameterSymbol) = Nothing
+                Dim depth = 0
+                Do
+                    If type.Type Is Nothing OrElse type.Type.TypeKind <> TypeKind.TypeParameter Then
+                        Return True
+                    End If
+
+                    Dim parameter = DirectCast(type.Type, TypeParameterSymbol).OriginalDefinition
+                    If seen Is Nothing Then
+                        seen = New HashSet(Of TypeParameterSymbol)()
+                    End If
+
+                    If Not seen.Add(parameter) OrElse depth > 16 Then
+                        _failed = True
+                        Return False
+                    End If
+
+                    Dim mapped As TypeWithModifiers = Nothing
+                    If Not _map.TryGetValue(parameter, mapped) Then
+                        Return True
+                    End If
+
+                    type = New TypeWithModifiers(mapped.Type, type.CustomModifiers.Concat(mapped.CustomModifiers))
+                    depth += 1
+                Loop
+            End Function
+
+            Private Function Bind(parameter As TypeParameterSymbol, target As TypeWithModifiers) As Boolean
+                Dim existing As TypeWithModifiers = Nothing
+                If _map.TryGetValue(parameter, existing) Then
+                    Return existing.IsSameType(target, TypeCompareKind.CLRSignatureCompareOptions)
+                End If
+
+                _map.Add(parameter, target)
+                Return True
+            End Function
+
+            Private Shared Function Contains(type As TypeSymbol, parameter As TypeParameterSymbol) As Boolean
+                If type Is Nothing Then
+                    Return False
+                End If
+
+                If type.TypeKind = TypeKind.TypeParameter Then
+                    Return DirectCast(type, TypeParameterSymbol).OriginalDefinition Is parameter
+                End If
+
+                Dim named = TryCast(type, NamedTypeSymbol)
+                If named IsNot Nothing Then
+                    For Each argument In named.TypeArgumentsNoUseSiteDiagnostics
+                        If Contains(argument, parameter) Then
+                            Return True
+                        End If
+                    Next
+
+                    Return Contains(named.ContainingType, parameter)
+                End If
+
+                Dim arrayType = TryCast(type, ArrayTypeSymbol)
+                If arrayType IsNot Nothing Then
+                    Return Contains(arrayType.ElementType, parameter)
+                End If
+
+                Dim pointer = TryCast(type, PointerTypeSymbol)
+                If pointer IsNot Nothing Then
+                    Return Contains(pointer.PointedAtType, parameter)
+                End If
+
+                Return False
+            End Function
+        End Class
 
         Private Shared Sub CollectParameters(type As NamedTypeSymbol, parameters As ArrayBuilder(Of TypeParameterSymbol))
             If type.ContainingType IsNot Nothing Then

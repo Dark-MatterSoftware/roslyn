@@ -42,6 +42,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             End Get
         End Property
 
+        Friend ReadOnly Property CustomModifiers As ImmutableArray(Of CustomModifier)
+            Get
+                Return _customModifiers
+            End Get
+        End Property
+
         Public Overrides Function GetHashCode() As Integer
             ' We don't want to blow the stack if we have a type like T***************...***,
             ' so we do not recurse until we have a non-pointer. 
