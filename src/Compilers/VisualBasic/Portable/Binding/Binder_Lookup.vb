@@ -1389,20 +1389,37 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                             extendedType = method.StaticExtensionType
 
                             ' A static method of a generic block takes the block's type arguments from the type.
+                            ' A generic member keeps its own type parameters for the call.
                             If extendedType IsNot Nothing AndAlso method.IsGenericMethod AndAlso
                                method.TypeParameters.Any(Function(p) TypeReferencesTypeParameter(extendedType, p)) Then
-                                Dim typeArguments = InferExtensionTypeArguments(method.TypeParameters, extendedType, container, useSiteInfo)
+                                Dim referenced = ImmutableArray.CreateRange(method.TypeParameters.Where(Function(parameter) TypeReferencesTypeParameter(extendedType, parameter)))
+                                Dim typeArguments = InferExtensionTypeArguments(referenced, extendedType, container, useSiteInfo)
                                 If typeArguments.IsDefault Then
                                     Continue For
                                 End If
 
-                                Dim constructed = method.Construct(typeArguments)
-                                If Not SatisfiesConstraints(constructed, binder, useSiteInfo) Then
-                                    Continue For
-                                End If
+                                If referenced.Length = method.Arity Then
+                                    Dim constructed = method.Construct(typeArguments)
+                                    If Not SatisfiesConstraints(constructed, binder, useSiteInfo) Then
+                                        Continue For
+                                    End If
 
-                                extendedType = extendedType.InternalSubstituteTypeParameters(TypeSubstitution.Create(method, method.TypeParameters, typeArguments)).Type
-                                candidate = constructed
+                                    extendedType = extendedType.InternalSubstituteTypeParameters(TypeSubstitution.Create(method, method.TypeParameters, typeArguments)).Type
+                                    candidate = constructed
+                                Else
+                                    Dim fixedParameters = ArrayBuilder(Of KeyValuePair(Of TypeParameterSymbol, TypeSymbol)).GetInstance(referenced.Length)
+                                    For index = 0 To referenced.Length - 1
+                                        fixedParameters.Add(New KeyValuePair(Of TypeParameterSymbol, TypeSymbol)(referenced(index), typeArguments(index)))
+                                    Next
+
+                                    Dim reduced = ReducedExtensionMethodSymbol.CreateStaticExtensionMember(method, fixedParameters.ToImmutableAndFree(), binder.Compilation.LanguageVersion, useSiteInfo)
+                                    If reduced Is Nothing Then
+                                        Continue For
+                                    End If
+
+                                    extendedType = extendedType.InternalSubstituteTypeParameters(TypeSubstitution.Create(method, referenced, typeArguments, allowAlphaRenamedTypeParametersAsArguments:=True)).Type
+                                    candidate = reduced
+                                End If
                             End If
                         ElseIf candidate.Kind = SymbolKind.Property Then
                             If arity <> 0 Then

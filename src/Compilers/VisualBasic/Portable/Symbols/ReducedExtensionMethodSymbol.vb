@@ -23,6 +23,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
         Private ReadOnly _curriedFromMethod As MethodSymbol
         Private ReadOnly _fixedTypeParameters As ImmutableArray(Of KeyValuePair(Of TypeParameterSymbol, TypeSymbol))
         Private ReadOnly _proximity As Integer
+        Private ReadOnly _staticExtension As Boolean
         Private ReadOnly _curryTypeSubstitution As TypeSubstitution
         Private ReadOnly _curriedTypeParameters As ImmutableArray(Of ReducedTypeParameterSymbol)
         Private _originalTypeArgumentAnnotations As ImmutableArray(Of NullableAnnotation)
@@ -201,19 +202,66 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
             useSiteInfo.AddDependencies(reducedUseSiteInfo)
 
-            Return New ReducedExtensionMethodSymbol(receiverType, possiblyExtensionMethod, fixedTypeParameters, proximity)
+            Return New ReducedExtensionMethodSymbol(receiverType, possiblyExtensionMethod, fixedTypeParameters, proximity, staticExtension:=False)
+        End Function
+
+        ''' <summary>
+        ''' A static member of a generic extension block with the block's type parameters fixed and the member's
+        ''' own type parameters left open. The parameters are not curried.
+        ''' </summary>
+        Friend Shared Function CreateStaticExtensionMember(
+            method As MethodSymbol,
+            fixedTypeParameters As ImmutableArray(Of KeyValuePair(Of TypeParameterSymbol, TypeSymbol)),
+            languageVersion As LanguageVersion,
+            ByRef useSiteInfo As CompoundUseSiteInfo(Of AssemblySymbol)
+        ) As MethodSymbol
+            If fixedTypeParameters.IsDefaultOrEmpty OrElse method Is Nothing OrElse Not method.IsDefinition Then
+                Return Nothing
+            End If
+
+            Dim typeParameters = ArrayBuilder(Of TypeParameterSymbol).GetInstance(fixedTypeParameters.Length)
+            Dim typeArguments = ArrayBuilder(Of TypeSymbol).GetInstance(fixedTypeParameters.Length)
+            For Each pair In fixedTypeParameters
+                typeParameters.Add(pair.Key)
+                typeArguments.Add(pair.Value)
+            Next
+
+            Dim parameters = typeParameters.ToImmutableAndFree()
+            Dim arguments = typeArguments.ToImmutableAndFree()
+            Dim substitution = TypeSubstitution.Create(method, parameters, arguments, allowAlphaRenamedTypeParametersAsArguments:=True)
+            If substitution IsNot Nothing Then
+                Dim diagnosticsBuilder = ArrayBuilder(Of TypeParameterDiagnosticInfo).GetInstance()
+                Dim useSiteDiagnosticsBuilder As ArrayBuilder(Of TypeParameterDiagnosticInfo) = Nothing
+                Dim satisfied = method.CheckConstraints(languageVersion, substitution, parameters, arguments, diagnosticsBuilder, useSiteDiagnosticsBuilder, template:=useSiteInfo)
+                If useSiteDiagnosticsBuilder IsNot Nothing Then
+                    diagnosticsBuilder.AddRange(useSiteDiagnosticsBuilder)
+                End If
+
+                For Each diagnostic In diagnosticsBuilder
+                    useSiteInfo.AddDependencies(diagnostic.UseSiteInfo)
+                Next
+
+                diagnosticsBuilder.Free()
+                If Not satisfied Then
+                    Return Nothing
+                End If
+            End If
+
+            Return New ReducedExtensionMethodSymbol(method.ContainingType, method, fixedTypeParameters, proximity:=0, staticExtension:=True)
         End Function
 
         Private Sub New(
             receiverType As TypeSymbol,
             curriedFromMethod As MethodSymbol,
             fixedTypeParameters As ImmutableArray(Of KeyValuePair(Of TypeParameterSymbol, TypeSymbol)),
-            proximity As Integer
+            proximity As Integer,
+            staticExtension As Boolean
         )
             _curriedFromMethod = curriedFromMethod
             _receiverType = receiverType
             _fixedTypeParameters = fixedTypeParameters
             _proximity = proximity
+            _staticExtension = staticExtension
             If curriedFromMethod.Arity = 0 Then
                 _originalTypeArgumentAnnotations = ImmutableArray(Of NullableAnnotation).Empty
             Else
@@ -561,9 +609,29 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
         Public Overrides ReadOnly Property ReducedFrom As MethodSymbol
             Get
-                Return _curriedFromMethod
+                ' A static extension member is an ordinary method candidate. Reporting the implementation
+                ' here would make overload resolution treat it as a curried instance extension method.
+                Return If(_staticExtension, Nothing, _curriedFromMethod)
             End Get
         End Property
+
+        Public Overrides Function Construct(typeArguments As ImmutableArray(Of TypeSymbol)) As MethodSymbol
+            If Not _staticExtension Then
+                Return MyBase.Construct(typeArguments)
+            End If
+
+            CheckCanConstructAndTypeArguments(typeArguments)
+            Dim full(_curriedFromMethod.Arity - 1) As TypeSymbol
+            For Each pair In _fixedTypeParameters
+                full(pair.Key.Ordinal) = pair.Value
+            Next
+
+            For Each typeParameter In _curriedTypeParameters
+                full(typeParameter.ReducedFrom.Ordinal) = typeArguments(typeParameter.Ordinal)
+            Next
+
+            Return _curriedFromMethod.Construct(full.AsImmutableOrNull())
+        End Function
 
         Friend Overrides ReadOnly Property CallsiteReducedFromMethod As MethodSymbol
             Get
@@ -681,14 +749,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             Get
                 If _lazyParameters.IsDefault Then
                     Dim fromParams As ImmutableArray(Of ParameterSymbol) = _curriedFromMethod.Parameters
+                    Dim start = If(_staticExtension, 0, 1)
 
-                    If fromParams.Length = 1 Then
+                    If fromParams.Length <= start Then
                         _lazyParameters = ImmutableArray(Of ReducedParameterSymbol).Empty
                     Else
-                        Dim newParams(fromParams.Length - 2) As ReducedParameterSymbol
+                        Dim newParams(fromParams.Length - start - 1) As ReducedParameterSymbol
 
-                        For i As Integer = 1 To fromParams.Length - 1
-                            newParams(i - 1) = New ReducedParameterSymbol(Me, fromParams(i))
+                        For i As Integer = start To fromParams.Length - 1
+                            newParams(i - start) = New ReducedParameterSymbol(Me, fromParams(i))
                         Next
 
                         ImmutableInterlocked.InterlockedCompareExchange(_lazyParameters,
@@ -703,13 +772,13 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
         Friend Overrides ReadOnly Property ParameterCount As Integer
             Get
-                Return _curriedFromMethod.ParameterCount - 1
+                Return _curriedFromMethod.ParameterCount - If(_staticExtension, 0, 1)
             End Get
         End Property
 
         Public Overrides ReadOnly Property IsExtensionMethod As Boolean
             Get
-                Return True
+                Return Not _staticExtension
             End Get
         End Property
 
@@ -725,7 +794,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
         Public Overrides ReadOnly Property IsShared As Boolean
             Get
-                Return False
+                Return _staticExtension
             End Get
         End Property
 

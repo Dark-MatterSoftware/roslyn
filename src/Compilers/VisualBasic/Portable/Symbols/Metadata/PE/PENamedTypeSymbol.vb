@@ -1948,11 +1948,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
         ''' <summary>
         ''' Finds the static method of this type that implements a declaration: the same name, and the declaration's
         ''' parameters after the receiver unless the declaration is static. The implementation of a member of a generic
-        ''' block takes the block's type parameters as its own first type parameters; generic members of generic blocks
-        ''' are not read.
+        ''' block takes the block's type parameters as its own first type parameters, followed by the member's own
+        ''' type parameters.
         ''' </summary>
         Private Function FindExtensionImplementation(declaration As MethodSymbol, receiver As ParameterSymbol, grouping As NamedTypeSymbol) As MethodSymbol
-            If declaration Is Nothing OrElse (grouping.Arity <> 0 AndAlso declaration.Arity <> 0) Then
+            If declaration Is Nothing Then
                 Return Nothing
             End If
 
@@ -1960,17 +1960,17 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             For Each candidate In GetMembers(declaration.Name).OfType(Of MethodSymbol)()
                 If Not candidate.IsShared OrElse candidate.ParameterCount <> declaration.ParameterCount + offset OrElse
                    candidate.Arity <> declaration.Arity + grouping.Arity OrElse
-                   Not candidate.ReturnType.IsSameType(SubstituteGroupingTypeParameters(declaration.ReturnType, grouping, candidate), TypeCompareKind.AllIgnoreOptionsForVB) Then
+                   Not candidate.ReturnType.IsSameType(SubstituteExtensionDeclarationType(declaration.ReturnType, declaration, grouping, candidate), TypeCompareKind.AllIgnoreOptionsForVB) Then
                     Continue For
                 End If
 
-                If offset = 1 AndAlso Not candidate.Parameters(0).Type.IsSameType(SubstituteGroupingTypeParameters(receiver.Type, grouping, candidate), TypeCompareKind.AllIgnoreOptionsForVB) Then
+                If offset = 1 AndAlso Not candidate.Parameters(0).Type.IsSameType(SubstituteExtensionDeclarationType(receiver.Type, declaration, grouping, candidate), TypeCompareKind.AllIgnoreOptionsForVB) Then
                     Continue For
                 End If
 
                 Dim matches = True
                 For i = 0 To declaration.ParameterCount - 1
-                    If Not candidate.Parameters(i + offset).Type.IsSameType(SubstituteGroupingTypeParameters(declaration.Parameters(i).Type, grouping, candidate), TypeCompareKind.AllIgnoreOptionsForVB) Then
+                    If Not candidate.Parameters(i + offset).Type.IsSameType(SubstituteExtensionDeclarationType(declaration.Parameters(i).Type, declaration, grouping, candidate), TypeCompareKind.AllIgnoreOptionsForVB) Then
                         matches = False
                         Exit For
                     End If
@@ -1987,6 +1987,27 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
         ''' <summary>
         ''' A type of a generic extension block's declaration, in terms of the implementation method's type parameters.
         ''' </summary>
+        Private Shared Function SubstituteExtensionDeclarationType(type As TypeSymbol, declaration As MethodSymbol, grouping As NamedTypeSymbol, implementation As MethodSymbol) As TypeSymbol
+            If grouping.Arity = 0 OrElse declaration.Arity = 0 Then
+                Return SubstituteGroupingTypeParameters(type, grouping, implementation)
+            End If
+
+            Dim parameters = grouping.TypeParameters.Concat(declaration.TypeParameters)
+            If implementation.Arity < parameters.Length Then
+                Return type
+            End If
+
+            Dim substitution = TypeSubstitution.Create(declaration,
+                                                       parameters,
+                                                       implementation.TypeParameters.Take(parameters.Length).Cast(Of TypeSymbol)().ToImmutableArray(),
+                                                       allowAlphaRenamedTypeParametersAsArguments:=True)
+            If substitution Is Nothing Then
+                Return type
+            End If
+
+            Return type.InternalSubstituteTypeParameters(substitution).Type
+        End Function
+
         Private Shared Function SubstituteGroupingTypeParameters(type As TypeSymbol, grouping As NamedTypeSymbol, implementation As MethodSymbol) As TypeSymbol
             If grouping.Arity = 0 OrElse implementation.Arity < grouping.Arity Then
                 Return type
