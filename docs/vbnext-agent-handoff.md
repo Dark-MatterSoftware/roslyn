@@ -2,6 +2,12 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 1 package blocked
+
+This section supersedes the statement that the next assignment is the preview package and that it was not started. The package work started and stopped before a ZIP was built.
+
+The approved desktop language scope is frozen at implementation `d45ed475fb3`. The accepted compiler is unchanged. Its assemblies embed `D:\Development\VBNext\Repo` in caller paths, so they cannot go into the Preview 1 ZIP. A deterministic rebuild was not authorized and was not run. No package, tag, or public release exists. Preview 1 is not technically ready. The next step is an owner decision on a path-clean compiler build. The record is [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
+
 ## Current status — VB-117 accepted
 
 This section supersedes the closeout's statement that the VB-117 remainder was not started. That section remains historical.

@@ -4,7 +4,7 @@
 
 The project name is tentative. This document is a planning note only. It does not specify a finished language design, and it does not implement a language feature.
 
-VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete. Preview 1 and 1.0 are not complete. The record is `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-VB117-GENERIC-EXTENSION-MEMBER-COMPLETION-AND-FINAL-ACCEPTANCE-REPORT.md`.
+VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete and frozen at implementation `d45ed475fb3`. Preview 1 was not packaged: the accepted compiler embeds the checkout path, and a path-clean rebuild is not authorized. 1.0 is not complete. The records are `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-VB117-GENERIC-EXTENSION-MEMBER-COMPLETION-AND-FINAL-ACCEPTANCE-REPORT.md` and [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
 
 ## Direction
 
