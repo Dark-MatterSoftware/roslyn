@@ -2,6 +2,16 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — P1 technically satisfied
+
+This section supersedes the statement that P1 remains failed. The failure classification remains the historical record. The failures are corrected.
+
+P1 is technically satisfied at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and is awaiting owner acceptance. Release `net472` recount: 32,449 passed, 0 failed, 290 skipped, 32,739 results. Seventeen extension-property tests no longer send a net10 consumer through the desktop CLR. The duplicate `mscorlib` fixture is gone. Exact .NET 11 discovery finds pack 11.0.0, and the previously skipped execution test now runs on the modern host. Tuple elements again carry the simplifier annotation, so Extract Method writes `Integer`. The tuple change is Visual Basic IDE tooling and is outside the compiler ZIP.
+
+The deterministic toolset remains preserved and unaccepted. All 47 manifest files still match. The engineering compiler remains accepted. The desktop language freeze stays active. Do not rebuild the toolset. Do not construct the ZIP until the owner accepts P1 and the toolset. Preview 1 is not ready for public release.
+
+Report `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-STABILIZATION-AND-REGRESSION-GATE-REPORT.md`, 22,466 bytes, SHA-256 `E6CBBA92A2367D07EC4662D53BAC50CA659A9F28056BF3D1D75866283D3EAB5B`. Disposition `D:\Development\VBNext\Evidence\ReleaseEngineering\DesktopPreview1P1Stabilization\corrected-failure-disposition.tsv`.
+
 ## Current status — P1 failures classified
 
 This section supersedes the request for owner review of the 22 failures. That review is the assessment below. The failures are not corrected.

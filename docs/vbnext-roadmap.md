@@ -4,7 +4,7 @@
 
 The project name is tentative. This document is a planning note only. It does not specify a finished language design, and it does not implement a language feature.
 
-VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete and frozen at implementation `d45ed475fb3`. A path-clean Release toolset was built and was not accepted. P1 remains failed after the failure assessment: four independent causes, no compiler defect, and one Visual Basic tooling defect in tuple signature generation. Preview 1 and 1.0 are not complete. The records are `D:\Development\VBNext\Evidence\LanguageCompletion\VBNEXT-VB117-GENERIC-EXTENSION-MEMBER-COMPLETION-AND-FINAL-ACCEPTANCE-REPORT.md`, [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md), and `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-FAILURE-ROOT-CAUSE-ASSESSMENT-REPORT.md`.
+VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete and frozen at implementation `d45ed475fb3`. A path-clean Release toolset was built and is not accepted. P1 is technically satisfied at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and is awaiting owner acceptance: 32,449 passed, 0 failed, and 290 skipped. Preview 1 and 1.0 are not complete. The record is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-STABILIZATION-AND-REGRESSION-GATE-REPORT.md`.
 
 ## Direction
 

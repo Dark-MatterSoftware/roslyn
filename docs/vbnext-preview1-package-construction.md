@@ -1,6 +1,6 @@
 # Preview 1 package construction
 
-Status on November 30, 2026: a path-clean Release `net472` toolset was built and was not accepted. P1 remains failed after classification. No compiler source change is proposed, and the toolset does not need a rebuild. No ZIP was built. This note is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
+Status on November 30, 2026: a path-clean Release `net472` toolset was built and is not accepted. P1 is technically satisfied at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and is awaiting owner acceptance. The tuple correction is IDE tooling, and the toolset does not need a rebuild. No ZIP was built. This note is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
 
 ## Frozen compiler
 
@@ -22,16 +22,15 @@ Seventeen emit failures are desktop PEVerify reporting "Type load failed" for ex
 
 The later assessment did not change that disposition. The seventeen failures are the desktop CLR loading `System.Object` from `System.Runtime` 10.0.0.0. The duplicate `mscorlib` is the fixture. The pack path is the fixture, and the same helper skips `ExactNet11_UsesPredefinedAttributeAndRunsOnNet11`. The tuple spelling is a Visual Basic simplifier annotation dropped by `5fe4bcd873a`. The assessment report is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-FAILURE-ROOT-CAUSE-ASSESSMENT-REPORT.md`, 25,577 bytes, SHA-256 `4A8F4E0FFB4FD9F713654CBB01FF5F988B017D29514B67ACBBE3B911626CEE79`.
 
+## Stabilization
+
+The four corrections are in `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`. The seven Release `net472` suites at that commit have 32,449 passed, 0 failed, and 290 skipped. P1 is technically satisfied and is awaiting owner acceptance. The preserved toolset bytes are unchanged. The report is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-P1-STABILIZATION-AND-REGRESSION-GATE-REPORT.md`, 22,466 bytes, SHA-256 `E6CBBA92A2367D07EC4662D53BAC50CA659A9F28056BF3D1D75866283D3EAB5B`.
+
 ## What a later package needs
 
-An owner decision has to accept a new compiler identity before packaging:
+Packaging waits for owner acceptance of P1 and of the preserved toolset. Those corrections do not require a new compiler build. The existing manifest already has `vbc.exe` and the support libraries, and the toolset has no developer path.
 
-1. Build `src\Compilers\VisualBasic\vbc\AnyCpu\vbc.csproj` in Release for `net472`, from the frozen commit, with deterministic source paths.
-2. Record the new six-or-more file manifest, including `vbc.exe` and the support libraries.
-3. Confirm no staged file contains a developer path.
-4. Then run the existing package script. Do not invent a second packaging system.
-
-Until that decision, the accepted compiler stays the language authority and stays out of a distribution ZIP.
+Until that acceptance, the engineering compiler stays the language authority and stays out of a distribution ZIP. Do not invent a second packaging system.
 
 ## What Preview 1 does not include
 
