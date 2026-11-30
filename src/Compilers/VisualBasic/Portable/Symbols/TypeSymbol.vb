@@ -660,6 +660,25 @@ Done:
             End Get
         End Property
 
+        ''' <summary>
+        ''' An imported type marked with <c>System.Runtime.CompilerServices.IsClosedTypeAttribute</c>
+        ''' is closed. Visual Basic has no closed-hierarchy declaration syntax; this reports metadata only.
+        ''' </summary>
+        Public Overridable ReadOnly Property IsClosed As Boolean
+            Get
+                Return False
+            End Get
+        End Property
+
+        ''' <summary>
+        ''' Direct derived types of an imported closed type. Ordinary types do not call this;
+        ''' the public API throws <see cref="InvalidOperationException"/> when <see cref="IsClosed"/> is false.
+        ''' </summary>
+        Friend Overridable Function GetClosedDerivedTypes(cancellationToken As CancellationToken) As ClosedDerivedTypeResult
+            cancellationToken.ThrowIfCancellationRequested()
+            Return ClosedDerivedTypeResult.Empty
+        End Function
+
         Private ReadOnly Property ITypeSymbol_IsUnion As Boolean Implements ITypeSymbol.IsUnion
             Get
                 Return IsUnion
@@ -674,12 +693,22 @@ Done:
 
         Private ReadOnly Property ITypeSymbol_IsClosed As Boolean Implements ITypeSymbol.IsClosed
             Get
-                Return False
+                Return IsClosed
             End Get
         End Property
 
         Private Function ITypeSymbol_GetClosedDerivedTypeInfo(cancellationToken As CancellationToken) As ClosedDerivedTypeInfo Implements ITypeSymbol.GetClosedDerivedTypeInfo
-            Throw New InvalidOperationException()
+            If Not IsClosed Then
+                Throw New InvalidOperationException()
+            End If
+
+            Dim derived = GetClosedDerivedTypes(cancellationToken)
+            Dim publicTypes = ArrayBuilder(Of INamedTypeSymbol).GetInstance(derived.Types.Length)
+            For Each derivedType In derived.Types
+                publicTypes.Add(derivedType)
+            Next
+
+            Return New ClosedDerivedTypeInfo(publicTypes.ToImmutableAndFree(), derived.IsComplete)
         End Function
 
         Private Function ITypeSymbol_ToDisplayString(topLevelNullability As NullableFlowState, Optional format As SymbolDisplayFormat = Nothing) As String Implements ITypeSymbol.ToDisplayString

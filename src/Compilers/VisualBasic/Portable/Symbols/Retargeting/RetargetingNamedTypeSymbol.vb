@@ -78,6 +78,21 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Retargeting
             End Get
         End Property
 
+        Public Overrides ReadOnly Property IsClosed As Boolean
+            Get
+                Return _underlyingType.IsClosed
+            End Get
+        End Property
+
+        Friend Overrides Function GetClosedDerivedTypes(cancellationToken As CancellationToken) As ClosedDerivedTypeResult
+            Dim underlying = _underlyingType.GetClosedDerivedTypes(cancellationToken)
+            If underlying.Types.IsEmpty Then
+                Return underlying
+            End If
+
+            Return New ClosedDerivedTypeResult(RetargetingTranslator.Retarget(underlying.Types), underlying.IsComplete)
+        End Function
+
         Public Overrides ReadOnly Property UnionCaseTypes As ImmutableArray(Of TypeSymbol)
             Get
                 Return RetargetingTranslator.Retarget(_underlyingType.UnionCaseTypes)

@@ -149,6 +149,25 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             End Get
         End Property
 
+        Public NotOverridable Overrides ReadOnly Property IsClosed As Boolean
+            Get
+                Return OriginalDefinition.IsClosed
+            End Get
+        End Property
+
+        Private _lazyClosedDerived As ClosedDerivedTypeResult
+
+        Friend NotOverridable Overrides Function GetClosedDerivedTypes(cancellationToken As CancellationToken) As ClosedDerivedTypeResult
+            Dim existing = _lazyClosedDerived
+            If existing IsNot Nothing Then
+                Return existing
+            End If
+
+            Dim computed = ClosedHierarchy.Compute(Me, cancellationToken)
+            Dim prior = Interlocked.CompareExchange(_lazyClosedDerived, computed, Nothing)
+            Return If(prior Is Nothing, computed, prior)
+        End Function
+
         Public NotOverridable Overrides ReadOnly Property UnionCaseTypes As ImmutableArray(Of TypeSymbol)
             Get
                 Dim definitionCases = OriginalDefinition.UnionCaseTypes

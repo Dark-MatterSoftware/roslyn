@@ -976,6 +976,51 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             End Get
         End Property
 
+        Private _lazyIsClosed As ThreeState = ThreeState.Unknown
+        Private _lazyCandidateClosedSubtypes As ImmutableArray(Of NamedTypeSymbol)
+        Private _lazyClosedDerived As ClosedDerivedTypeResult
+
+        ''' <summary>
+        ''' A type definition with <c>System.Runtime.CompilerServices.IsClosedTypeAttribute</c> is closed.
+        ''' The attribute is a compiler metadata marker. Its presence does not depend on the Visual Basic language version
+        ''' and does not add <c>ClosedClasses</c> to the supported compiler-feature set.
+        ''' </summary>
+        Public Overrides ReadOnly Property IsClosed As Boolean
+            Get
+                If Not _lazyIsClosed.HasValue() Then
+                    Dim hasAttribute = DirectCast(ContainingModule, PEModuleSymbol).Module.FindTargetAttribute(_handle, AttributeDescription.IsClosedTypeAttribute).HasValue
+                    _lazyIsClosed = hasAttribute.ToThreeState()
+                End If
+
+                Return _lazyIsClosed.Value()
+            End Get
+        End Property
+
+        Friend ReadOnly Property CandidateClosedSubtypeDefinitions As ImmutableArray(Of NamedTypeSymbol)
+            Get
+                If Not IsClosed Then
+                    Return ImmutableArray(Of NamedTypeSymbol).Empty
+                End If
+
+                If _lazyCandidateClosedSubtypes.IsDefault Then
+                    ImmutableInterlocked.InterlockedInitialize(_lazyCandidateClosedSubtypes, FindCandidateClosedSubtypes())
+                End If
+
+                Return _lazyCandidateClosedSubtypes
+            End Get
+        End Property
+
+        Friend Overrides Function GetClosedDerivedTypes(cancellationToken As CancellationToken) As ClosedDerivedTypeResult
+            Dim existing = _lazyClosedDerived
+            If existing IsNot Nothing Then
+                Return existing
+            End If
+
+            Dim computed = ClosedHierarchy.Compute(Me, cancellationToken)
+            Dim prior = Interlocked.CompareExchange(_lazyClosedDerived, computed, Nothing)
+            Return If(prior Is Nothing, computed, prior)
+        End Function
+
         Public Overrides ReadOnly Property UnionCaseTypes As ImmutableArray(Of TypeSymbol)
             Get
                 If _lazyUnionCaseTypes.IsDefault Then
@@ -2015,6 +2060,111 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                     members.Add([operator])
                 End If
             Next
+        End Sub
+
+        Private Function FindCandidateClosedSubtypes() As ImmutableArray(Of NamedTypeSymbol)
+            Dim subtypeDefinitions = ArrayBuilder(Of NamedTypeSymbol).GetInstance()
+            Dim peModule = DirectCast(ContainingModule, PEModuleSymbol)
+            Dim metadataReader = peModule.Module.MetadataReader
+            Dim decoder As New MetadataDecoder(peModule)
+            Dim thisTypeIsGeneric = IsGenericType
+
+            Try
+                For Each candidateTypeDefHandle In metadataReader.TypeDefinitions
+                    Dim typeDef = metadataReader.GetTypeDefinition(candidateTypeDefHandle)
+                    Dim baseTypeHandle = typeDef.BaseType
+                    If TryHandleClosedBase(baseTypeHandle, candidateTypeDefHandle, metadataReader, decoder, subtypeDefinitions) Then
+                        Continue For
+                    End If
+
+                    If baseTypeHandle.Kind = HandleKind.TypeSpecification Then
+                        If Not thisTypeIsGeneric Then
+                            Continue For
+                        End If
+
+                        Dim sigReader = decoder.Module.GetTypeSpecificationSignatureReaderOrThrow(CType(baseTypeHandle, TypeSpecificationHandle))
+                        Dim typeCode = sigReader.ReadSignatureTypeCode()
+                        If typeCode <> SignatureTypeCode.GenericTypeInstance Then
+                            Continue For
+                        End If
+
+                        Dim elementType = sigReader.ReadSignatureTypeCode()
+                        If elementType <> SignatureTypeCode.TypeHandle Then
+                            Throw New Microsoft.CodeAnalysis.UnsupportedSignatureContent()
+                        End If
+
+                        Dim baseTypeDefinitionHandle = sigReader.ReadTypeHandle()
+                        If TryHandleClosedBase(baseTypeDefinitionHandle, candidateTypeDefHandle, metadataReader, decoder, subtypeDefinitions) Then
+                            Continue For
+                        End If
+                    End If
+
+                    AddClosedCandidate(decoder.GetTypeOfToken(candidateTypeDefHandle), subtypeDefinitions)
+                Next
+            Catch ex As Exception When TypeOf ex Is BadImageFormatException OrElse TypeOf ex Is Microsoft.CodeAnalysis.UnsupportedSignatureContent
+                ' A malformed image stops the scan. The types already found stay available, as C# does.
+            End Try
+
+            Return subtypeDefinitions.ToImmutableAndFree()
+        End Function
+
+        Private Function TryHandleClosedBase(
+            baseTypeHandle As EntityHandle,
+            candidateTypeDefHandle As TypeDefinitionHandle,
+            metadataReader As MetadataReader,
+            decoder As MetadataDecoder,
+            subtypeDefinitions As ArrayBuilder(Of NamedTypeSymbol)) As Boolean
+
+            If baseTypeHandle.IsNil Then
+                Return True
+            End If
+
+            If baseTypeHandle.Kind = HandleKind.TypeDefinition Then
+                If CType(baseTypeHandle, TypeDefinitionHandle) = Me.Handle Then
+                    AddClosedCandidate(decoder.GetTypeOfToken(candidateTypeDefHandle), subtypeDefinitions)
+                End If
+
+                Return True
+            End If
+
+            If baseTypeHandle.Kind = HandleKind.TypeReference Then
+                Dim originalTypeRef = metadataReader.GetTypeReference(CType(baseTypeHandle, TypeReferenceHandle))
+                Dim typeRef = originalTypeRef
+                Dim container As NamedTypeSymbol = Me
+                While typeRef.ResolutionScope.Kind = HandleKind.TypeReference
+                    If container.ContainingType Is Nothing Then
+                        Return True
+                    End If
+
+                    typeRef = metadataReader.GetTypeReference(CType(typeRef.ResolutionScope, TypeReferenceHandle))
+                    container = container.ContainingType
+                End While
+
+                If container.ContainingType IsNot Nothing Then
+                    Return True
+                End If
+
+                If typeRef.ResolutionScope.Kind = HandleKind.ModuleReference Then
+                    Dim referencedModuleName = decoder.Module.GetModuleRefNameOrThrow(CType(typeRef.ResolutionScope, ModuleReferenceHandle))
+                    If Not decoder.Module.Name.Equals(referencedModuleName, StringComparison.OrdinalIgnoreCase) Then
+                        Return True
+                    End If
+                ElseIf typeRef.ResolutionScope <> EntityHandle.ModuleDefinition Then
+                    Return True
+                End If
+
+                Return Not String.Equals(Me.MetadataName, metadataReader.GetString(originalTypeRef.Name), StringComparison.Ordinal)
+            End If
+
+            Return False
+        End Function
+
+        Private Sub AddClosedCandidate(candidateType As TypeSymbol, subtypeDefinitions As ArrayBuilder(Of NamedTypeSymbol))
+            Dim candidate = TryCast(candidateType, NamedTypeSymbol)
+            Dim baseType = candidate?.BaseTypeNoUseSiteDiagnostics
+            If baseType IsNot Nothing AndAlso TypeSymbol.Equals(baseType.OriginalDefinition, Me, TypeCompareKind.CLRSignatureCompareOptions) Then
+                subtypeDefinitions.Add(candidate)
+            End If
         End Sub
 #End Region
     End Class
