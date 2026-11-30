@@ -2,6 +2,16 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 3 approved, construction not authorized
+
+This section supersedes the statements that NuGet and Visual Studio work have not started, and that Preview 1 was never published. The older sections remain the historical record of those assignments.
+
+Three public releases exist. GitHub `1.0.0-preview.1` was published on 2026-11-04 from `e5afdaecd0eadab48d93eeb23c9ce3d0bf7f4dd2`, downloaded ZIP SHA-256 `9D1E7297AF844111F91D9C61E345ADC38E2683A31510DFBAA54CD10BDDF9CA84`. NuGet `VbNext.Compilers.Toolset` `1.0.0-preview.2-rc.2` was published 2026-11-13 from `101f42ec0399bd5a94e563afad33528c558c4180`. NuGet `1.0.0-preview.2` was published 2026-11-19 from `ee01c107231b49b791a40678bc67fb9d0d7fbc05`. None of those compilers is the accepted engineering compiler.
+
+The November 30 ZIP, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, stays an internal engineering artifact. Its version string collides with the public Preview 1. Do not rename it or upload it. The next public version is `1.0.0-preview.3` for the product, the NuGet package, the ZIP, the tag `vbnext-v1.0.0-preview.3`, and the compiler informational version. It is not built. The rebuild is not authorized. Assembly version `42.42.42.42` and token `31BF3856AD364E35` stay.
+
+The NuGet scripts and the RoslynDev experimental track already exist. A public VSIX does not. Historical IDE evidence used the older compiler. A custom SDK is not required. P5 is mandatory before Preview 3 publication, on the exact Preview 3 bytes. P3 is mandatory after publication. The construction procedure is [vbnext-preview3-construction.md](vbnext-preview3-construction.md). Do not start it from this status.
+
 ## Current status — Preview 1 gate closure, P5 still blocked
 
 This section supersedes the development-machine ZIP identity. The owner accepted that verification. The compiler was not rebuilt.

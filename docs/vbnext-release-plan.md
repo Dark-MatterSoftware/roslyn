@@ -1,22 +1,41 @@
 # Vb.Next release plan
 
-A plan for distributing Vb.Next to other developers, from 1.0.0-preview.1 to a stable 1.0. It is a plan for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft. Written on November 3, 2026, at `vbnext/main` commit `c4ffca9d60c`, when the project moved from feature work to release preparation.
+A plan for distributing Vb.Next to other developers. It is a plan for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft. Written on November 3, 2026, at `vbnext/main` commit `c4ffca9d60c`, when the project moved from feature work to release preparation. The November 3 draft said that nothing was implemented and that the first NuGet package would be `1.0.0-beta.1`. That draft remains below. This status supersedes it where they disagree.
 
-Nothing here is implemented yet. No language feature, syntax, or development wave is added by this plan; the language surface is the one [vbnext-missing-features.md](vbnext-missing-features.md) records. Under [vbnext-mission.md](vbnext-mission.md#completion-status), no feature is yet "Documented and released"; Preview 1 is the first step toward that status.
+No language feature, syntax, or development wave is added by this plan. The language surface is the one [vbnext-missing-features.md](vbnext-missing-features.md) records. Under [vbnext-mission.md](vbnext-mission.md#completion-status), no feature is yet "Documented and released." A compiler preview is not that status, and it is not a complete Visual Studio product.
 
-The approved desktop language implementation reconciled on November 30, 2026, including VB-117, is complete. That language scope is frozen at implementation `d45ed475fb3`. Preview 1 and 1.0 are not declared.
+## Current status — November 30, 2026
 
-The owner accepted P1 and the path-clean Release `net472` toolset on November 30, 2026. P1 is `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`: 32,449 passed, 0 failed, and 290 skipped, 32,739 results. The accepted compiler was not rebuilt. The owner then accepted the development-machine package verification. The current unsigned ZIP is `VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,383 bytes, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. Its `VERSION.txt` records a dirty tree without naming the unrelated paths. P3 remains the check that a published download matches that hash. P5 was not run: free physical memory was 2.17 GiB. Public release remains unauthorized. The record is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-GATE-CLOSURE-AND-CLEAN-MACHINE-REPORT.md`.
+The owner accepted the historical assessment at `c7d1c76b782a4dce62e1f4596d02ef2bd3cb6307`. The record is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-HISTORICAL-RELEASE-RECOVERY-VSIX-ASSESSMENT-AND-ROADMAP-RECONCILIATION-REPORT.md`, 14,377 bytes, SHA-256 `75585FE366DF1A817BAFC61FFBCA3285C738972F0CF9BE695676C962991E6B0F`. Version rules are in [vbnext-versioning-policy.md](vbnext-versioning-policy.md). Preview 3 preparation is in [vbnext-preview3-construction.md](vbnext-preview3-construction.md).
+
+The approved desktop language implementation, including VB-117, is complete and frozen at implementation `d45ed475fb3`. That is a language milestone. It is not product readiness and it is not 1.0.
+
+Public releases already exist. None of them contains the accepted compiler.
+
+| Release | When (UTC) | Commit | Identity |
+| --- | --- | --- | --- |
+| GitHub pre-release `1.0.0-preview.1`, tag `vbnext-v1.0.0-preview.1` | 2026-11-04 | `e5afdaecd0eadab48d93eeb23c9ce3d0bf7f4dd2` | Downloaded ZIP SHA-256 `9D1E7297AF844111F91D9C61E345ADC38E2683A31510DFBAA54CD10BDDF9CA84` |
+| NuGet `VbNext.Compilers.Toolset` `1.0.0-preview.2-rc.2` | 2026-11-13 21:10:32 | `101f42ec0399bd5a94e563afad33528c558c4180` | Visual Basic SHA-256 `83F1B3C3FC368B40A7F0D745151DF4BB96A480D5DD4EFC9DB0F8A0296D896054` |
+| NuGet `VbNext.Compilers.Toolset` `1.0.0-preview.2` | 2026-11-19 14:31:28 | `ee01c107231b49b791a40678bc67fb9d0d7fbc05` | Visual Basic SHA-256 `D8F6640B1B5CFC11703DAED9FA9B7E9B7B341379139115C1A2C8A9EBD5E7EFFE` |
+
+The November 30 engineering ZIP is an internal artifact, not another public Preview 1. It is `VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,383 bytes, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. Its compiler informational version is `1.0.0-preview.1+ca782c5ee5993e6e03348cfe5c847d846a9e1fd3`. Its Visual Basic assembly is SHA-256 `25D7D233B51DC8159C7AF03246F646BF76D84D7E6C8ACF988884E2DF4CB508AA`. Do not upload it over the November 4 release, and do not rename it. The version string collides with the public Preview 1.
+
+The next public version is `1.0.0-preview.3`. It is approved and not built, packaged, clean-machine accepted, tagged, or published. Its ZIP, NuGet package, and compiler informational version use that same product version. The informational version ends with the construction commit. Assembly version `42.42.42.42` and public key token `31BF3856AD364E35` stay as they are.
+
+P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` remains the accepted suite result for the implementation it covered: 32,449 passed, 0 failed, 290 skipped, 32,739 results. A new compiler binary needs its own acceptance. P5 remains mandatory before publication of Preview 3 and applies to those exact bytes. The November 4 clean-machine pass does not satisfy it. P3 remains mandatory after publication: the SHA-256 on the release page must match the ZIP downloaded from that page. Neither gate is waived.
+
+NuGet distribution is the existing `VbNext.Compilers.Toolset` package, not unstarted Beta 1 work. A custom SDK is not required. Visual Studio integration is the existing experimental RoslynDev track. Its historical designer and debugging evidence used the older compiler. The accepted compiler has no IDE verification. A public VSIX is not complete.
 
 ## 1. Release strategy
 
-| Release | What ships | Purpose |
-| --- | --- | --- |
-| 1.0.0-preview.1 | A Windows ZIP: the `net472` compiler, `VbNext.Toolset.props`, docs, and the sample | Let developers try `vbnext` with `dotnet build` and an existing .NET SDK |
-| 1.0.0-beta.1 | A per-project NuGet compiler toolset, with its own package id | Install and remove through `PackageReference`, without a path to a folder |
-| 1.0.0-rc.1 | The same package, after installation, compatibility, and regression validation | Prove the supported matrix and the behavior of ordinary VB code |
-| 1.0.0 | The documented, supported compiler distribution | A support policy, signed artifacts, and an automated release |
-| Visual Studio track | A separate VSIX line, versioned on its own | Editor, debugger, and Edit and Continue; not a gate for any compiler release |
+| Release | What ships | Purpose | Status |
+| --- | --- | --- | --- |
+| 1.0.0-preview.1 | A Windows ZIP of an older compiler | First public compiler preview | Published on GitHub, 2026-11-04. Decision D15. |
+| 1.0.0-preview.2-rc.2 and 1.0.0-preview.2 | NuGet `VbNext.Compilers.Toolset` | Project-local install and removal | Published 2026-11-13 and 2026-11-19. The package id in the November 3 draft was `VbNext.Compiler.Toolset`; the published id has the plural `Compilers`. |
+| Engineering ZIP named 1.0.0-preview.1 | The accepted path-clean compiler | Development-machine verification | Internal. Not a second public Preview 1. |
+| 1.0.0-preview.3 | One new compiler, in both the ZIP and the NuGet package | Next public compiler preview | Approved. Not built. Construction is not authorized by this status. |
+| 1.0.0-rc.1, then 1.0 | The supported compiler distribution | Compatibility matrix, signing, and a support policy | Later. The November 3 draft called the first NuGet package `1.0.0-beta.1`; that name is not the next release. |
+| Visual Studio track | Experimental RoslynDev deployment of the four existing extensions | Editor and debugger work | Existing and experimental. Not a gate for Preview 3. A public VSIX is a later decision. |
 
 The compiler releases use the existing Microsoft .NET SDK and never a custom SDK. `vbnext/VbNext.Toolset.props` already swaps the compiler through the SDK's own `Vbc` task properties ([vbnext-toolset.md](vbnext-toolset.md)), so a custom SDK would add an installer, a rebase on every SDK release, and a support burden without a capability the props lack.
 
@@ -99,20 +118,22 @@ The repo has `License.txt` (MIT) and `THIRD-PARTY-NOTICES.txt` from upstream. Ev
 ### Reproducible builds
 
 - Build from a clean checkout of the tagged commit, with the SDK `global.json` pins (`11.0.100-rc.1.26425.128`).
-- The one build command is `dotnet build src\Compilers\VisualBasic\vbc\AnyCpu\vbc.csproj -c Release -f net472`, from a path the README names.
+- The one build command in the November 3 draft is `dotnet build src\Compilers\VisualBasic\vbc\AnyCpu\vbc.csproj -c Release -f net472`, from a path the README names. Preview 3 adds `-p:InformationalVersion=1.0.0-preview.3+<commit>` and `-p:DeterministicSourcePaths=true`, as [vbnext-preview3-construction.md](vbnext-preview3-construction.md) records. Those two properties are how the accepted engineering compiler was built.
 - Preview 1: a written build record in the release notes. Beta 1: a build in GitHub Actions, and two builds of the same commit whose compiler assemblies have equal hashes. The compiler is built deterministically upstream; this is not yet checked for this fork.
 
-### NuGet roadmap (Beta 1)
+### NuGet package
 
-- A Vb.Next package id; the `Microsoft.` prefix is reserved on nuget.org (decision D6).
-- `build/<id>.props` with the toolset props' settings, and `tools/net472/` with the inventory.
+The November 3 draft below described this package as future Beta 1 work. The package exists and has been published. Preview 3 reuses it. The draft's later items, a CoreCLR `vbc` and a packaged build task, are not Preview 3 work.
+
+- The package id is `VbNext.Compilers.Toolset`. The `Microsoft.` prefix is reserved on nuget.org (decision D6). The November 3 spelling `VbNext.Compiler.Toolset` was not the published id.
+- `build/VbNext.Compilers.Toolset.props` and `.targets` forward to the shared toolset. The compiler is `compiler/net472/`, the same bytes as the ZIP. The November 3 draft said `tools/net472/`; that path was not used.
 - A development dependency, so it does not flow to consumers of a library.
 - Overrides only the Visual Basic compiler. Upstream's `src/NuGet/Microsoft.Net.Compilers.Toolset` package replaces the C# targets and tasks too, so it is a reference, not a template.
 - Later, a CoreCLR `vbc` for builds on Linux and macOS, and Roslyn's build task in the package, so the compiler does not depend on the build task of the user's SDK.
 
 ### Visual Studio VSIX track
 
-The four extensions in [vbnext-toolset.md](vbnext-toolset.md) replace Roslyn for C# and Visual Basic in a Visual Studio instance. Their manifests keep upstream's ids and `Publisher="Microsoft"` (`src/VisualStudio/Setup/source.extension.vsixmanifest`, `src/Compilers/Extension/source.extension.vsixmanifest`, `src/ExpressionEvaluator/Package/source.extension.vsixmanifest`). They are validated only in the `RoslynDev` hive of Visual Studio 2026 Insiders, 18.12 for the wave 34 checklist and 18.13 for the desktop designer runs ([vbnext-desktop-validation.md](vbnext-desktop-validation.md#visual-studio-designer-validation-dr-3)), and Edit and Continue is Pending ([vbnext-wave34-validation.md](vbnext-wave34-validation.md)). In that hive a build can use the extension's compiler instead of the Preview 1 compiler ([known limitations](vbnext-desktop-validation.md#known-limitations)). A public VSIX needs its own identity and publisher, signing, a Visual Studio version range limited to tested builds, and a design for living beside the in-box Roslyn. Until then, Visual Studio support is documented as experimental, for contributors.
+This track is existing work, not an unstarted initiative. The four extensions in [vbnext-toolset.md](vbnext-toolset.md) replace Roslyn for C# and Visual Basic in a Visual Studio instance. Their manifests keep upstream's ids and `Publisher="Microsoft"` (`src/VisualStudio/Setup/source.extension.vsixmanifest`, `src/Compilers/Extension/source.extension.vsixmanifest`, `src/ExpressionEvaluator/Package/source.extension.vsixmanifest`). Historical validation used the `RoslynDev` hive of Visual Studio 2026 Insiders, 18.12 for the wave 34 checklist and 18.13 for the desktop designer runs ([vbnext-desktop-validation.md](vbnext-desktop-validation.md#visual-studio-designer-validation-dr-3)). That evidence used the older compiler. It does not verify the accepted engineering compiler, and Edit and Continue is not generally working. In that hive a build can use the extension's compiler instead of the project-local compiler ([known limitations](vbnext-desktop-validation.md#known-limitations)). A public VSIX needs its own identity and publisher, signing, a Visual Studio version range limited to tested builds, and a design for living beside the in-box Roslyn. Changing the publisher string is not that design. Stock Visual Studio can build with the ZIP or the NuGet package and its editor does not understand `vbnext`. The deploy and launch scripts are local owner files and are not part of Preview 3.
 
 ## 4. Release quality gates
 
@@ -124,7 +145,7 @@ The four extensions in [vbnext-toolset.md](vbnext-toolset.md) replace Roslyn for
 | The seven suites on `net472` at `c4ffca9d60c` | Verified: 31,737 passed, 305 skipped, none failed | Slice 171a, [vbnext-phases.md](vbnext-phases.md) |
 | The compiler suites on `net10.0` | Verified at wave 35, not rerun since | [vbnext-wave35-validation.md](vbnext-wave35-validation.md) |
 | `default` and `latest` stay 17.13 | Verified by design and tests | [vbnext-language-version.md](vbnext-language-version.md) |
-| A clean machine with only a stock SDK | Verified for .NET 10: 12 of 12 checks in Windows Sandbox with SDK 10.0.403 (gate P5) | [vbnext-preview1-validation.md](vbnext-preview1-validation.md) |
+| A clean machine with only a stock SDK | Verified for the November 4 ZIP only: 12 of 12 checks in Windows Sandbox with SDK 10.0.403. Not run for the November 30 engineering ZIP or for Preview 3 | [vbnext-preview1-validation.md](vbnext-preview1-validation.md) |
 | SDKs other than the pinned .NET 11 preview | Verified with SDK 10.0.403 on a clean machine, and with SDK 10.0.400 for the desktop samples; other SDK bands untested | [vbnext-preview1-validation.md](vbnext-preview1-validation.md), [vbnext-desktop-validation.md](vbnext-desktop-validation.md) |
 | Targets other than `net11.0` | Verified for the sample on `net10.0`, and for the desktop samples on `net10.0-windows` and `net48`; `net472` and `net47` untested | [vbnext-preview1-validation.md](vbnext-preview1-validation.md), [vbnext-desktop-validation.md](vbnext-desktop-validation.md) |
 | C# projects in the same solution use the stock compiler | Verified for the tested solutions only: the mixed solution of phase 1 on the development machine, the P5 check on a clean machine with SDK 10.0.403, and the VS-1 solution built from the command line with Visual Studio 18.11's MSBuild. Not shown for other SDKs or for builds started inside the IDE | [vbnext-preview1-validation.md](vbnext-preview1-validation.md), [vbnext-vs1-validation.md](vbnext-vs1-validation.md) |
@@ -163,7 +184,9 @@ As of November 13, 2026:
   - without the import, `vbnext` is rejected by the SDK's compiler.
 - P6: The known limitations are listed: Windows only, the SDK versions tested, editor squiggles in a normal Visual Studio, Edit and Continue unvalidated, and the upstream defects in [vbnext-missing-features.md](vbnext-missing-features.md).
 
-Status on November 30, 2026, after gate closure: P1 and the compiler are owner-accepted. P2, P4, and P6 pass for the current ZIP, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, 89 files. P3 is the published-download checksum check in section 3 and checklist item 12. No release page exists, so that portion stays pending. P5 is environmentally blocked and was not started. Public release remains unauthorized.
+Status on November 30, 2026, after gate closure, for the internal engineering ZIP only: P1 and that compiler are owner-accepted. P2, P4, and P6 pass for SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, 89 files. That ZIP was not published. P3 for it was never started, and it must not be uploaded onto the November 4 release page. P5 for it was not started. Those gates are not waived. Preview 3 has its own artifacts and must pass P5 before publication and P3 after publication.
+
+Rows in the capability table that cite November 4 or November 11–13 evidence describe those older artifacts. They do not verify the accepted engineering compiler or Preview 3. The November 4 gate table below is the historical record of that candidate.
 
 Status of the Preview 1 gates on November 4, 2026, for the candidate from `e5afdaecd0e`:
 
@@ -276,7 +299,20 @@ Recorded on November 4, 2026, after the clean-machine validation:
 | D12 | The suites at `c4ffca9d60c` stand for Preview 1; no rerun at `e5afdaecd0e`. | Decided. |
 | D13 | The ZIP is not rebuilt to add a feedback link to its README; the release notes carry it. | Decided. |
 | D14 | The default branch stays `main`. | Decided. |
-| D15 | The tag `vbnext-v1.0.0-preview.1` is on `e5afdaecd0eadab48d93eeb23c9ce3d0bf7f4dd2`, and the release ZIP is the one with SHA-256 `9d1e7297af844111f91d9c61e345adc38e2683a31510dfbaa54cd10bddf9ca84`. | Decided. |
+| D15 | The tag `vbnext-v1.0.0-preview.1` is on `e5afdaecd0eadab48d93eeb23c9ce3d0bf7f4dd2`, and the release ZIP is the one with SHA-256 `9d1e7297af844111f91d9c61e345adc38e2683a31510dfbaa54cd10bddf9ca84`. | Decided. This is the public Preview 1. It is not the November 30 engineering ZIP. |
+
+Recorded on November 30, 2026, after the historical assessment. These labels are the owner's reconciliation decisions. They do not replace D1 through D15.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| R-D1 | The recovered release and Visual Studio assessment is accepted. | Decided. |
+| R-D2 | This plan, the roadmap, and the status notes record that history. Historical test reports stay as written. | Decided. |
+| R-D3 | The next public version is `1.0.0-preview.3` for the product, the NuGet package, the ZIP, the tag `vbnext-v1.0.0-preview.3`, and the compiler informational version. | Decided. Not built. |
+| R-D4 | Preview 3 is a version-aligned compiler construction. The informational version must not stay `1.0.0-preview.1`. The rebuild itself is not authorized by this decision. | Decided. |
+| R-D5 | RoslynDev on Visual Studio 2026 Insiders remains the experimental IDE track. A public VSIX needs its own later decision. | Decided. |
+| R-D6 | Preview 3 reuses the existing NuGet package layout. | Decided. |
+| R-D7 | P5 stays mandatory before publication. P3 stays mandatory after publication. | Decided. |
+| R-D8 | A custom SDK is not required for the desktop scope. | Decided. |
 
 ### Tentative schedule
 

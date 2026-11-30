@@ -4,7 +4,30 @@
 
 The project name is tentative. This document is a planning note only. It does not specify a finished language design, and it does not implement a language feature.
 
-VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete and frozen at implementation `d45ed475fb3`. The owner accepted P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` and the path-clean Release toolset. The current unsigned ZIP is SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. P3 waits for a published download. P5 was not run. Preview 1 is not publicly released, and 1.0 is not complete. The record is `D:\Development\VBNext\Evidence\ReleaseEngineering\VBNEXT-DESKTOP-PREVIEW1-FINAL-GATE-CLOSURE-AND-CLEAN-MACHINE-REPORT.md`.
+VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete and frozen at implementation `d45ed475fb3`. That language milestone is not desktop product readiness and it is not 1.0.
+
+Public compiler releases already exist: GitHub `1.0.0-preview.1` on 2026-11-04, then NuGet `VbNext.Compilers.Toolset` `1.0.0-preview.2-rc.2` on 2026-11-13 and `1.0.0-preview.2` on 2026-11-19. The November 30 ZIP, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, is an internal engineering artifact. It reuses the public Preview 1 version and it is not a second public release. The accepted compiler is in none of the three public distributions. The next public version is `1.0.0-preview.3`. It is approved and not built. P5 remains mandatory before its publication, and P3 remains mandatory after it. The November 4 clean-machine result does not cover it. Details and the version rules are in [vbnext-release-plan.md](vbnext-release-plan.md) and [vbnext-versioning-policy.md](vbnext-versioning-policy.md).
+
+Release order from here:
+
+1. Desktop language implementation — complete.
+2. Compiler stabilization — accepted at P1 `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`.
+3. Historical release recovery — accepted at `c7d1c76b782a4dce62e1f4596d02ef2bd3cb6307`.
+4. Documentation reconciliation — recorded with the Preview 3 preparation.
+5. Preview 3 compiler construction — awaiting authorization. Version alignment only.
+6. Coordinated ZIP and NuGet packaging — pending that compiler.
+7. Distribution verification and P5 — pending the exact Preview 3 bytes.
+8. Public Preview 3 authorization and publication — pending.
+9. P3 and the published NuGet identity check — pending publication.
+10. RoslynDev verification of the current compiler — later IDE track.
+11. Remaining IDE gaps: language service, designers, debugging, Edit and Continue, Hot Reload — later IDE track.
+12. Public Visual Studio identity and deployment — later, and not a Preview 3 gate.
+13. Desktop and server production readiness.
+14. VB.Next 1.0.
+15. Razor and VBHTML.
+16. MAUI.
+
+Preview 3 may ship as a compiler distribution without claiming a complete public Visual Studio experience. The experimental IDE track is the four existing extension projects deployed to the RoslynDev hive of Visual Studio 2026 Insiders, plus project-local compiler activation for stock Visual Studio. Historical designer and debugging notes used the older compiler. A custom SDK is not part of this order.
 
 ## Direction
 

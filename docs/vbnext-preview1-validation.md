@@ -2,7 +2,7 @@
 
 Checks for 1.0.0-preview.1, under [vbnext-release-plan.md](vbnext-release-plan.md). It is a note for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
 
-Status: phase 1, the isolated-folder portability test, passed on November 3, 2026. The release candidate, built from commit `e5afdaecd0e`, passed its local checks, and phase 2, the clean-machine test in Windows Sandbox, passed on November 4, 2026. That candidate predates the frozen language. On November 30, 2026 the owner accepted a later path-clean toolset and P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec`. The current ZIP is SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. Its clean-machine gate was not run. Preview 1 is not published. See [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
+Status: phase 1, the isolated-folder portability test, passed on November 3, 2026. The release candidate, built from commit `e5afdaecd0e`, passed its local checks, and phase 2, the clean-machine test in Windows Sandbox, passed on November 4, 2026. That candidate was published as GitHub pre-release `vbnext-v1.0.0-preview.1`. Its downloaded ZIP is SHA-256 `9D1E7297AF844111F91D9C61E345ADC38E2683A31510DFBAA54CD10BDDF9CA84`. That result belongs to that older compiler. It does not verify the November 30 engineering ZIP, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, and it does not verify Preview 3. The engineering ZIP's clean-machine gate was not run. See [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
 
 ## Phase 1: isolated folder on the development machine
 
