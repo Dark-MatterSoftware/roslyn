@@ -6,7 +6,7 @@ Nothing here is implemented yet. No language feature, syntax, or development wav
 
 The approved desktop language implementation reconciled on November 30, 2026, including VB-117, is complete. That language scope is frozen at implementation `d45ed475fb3`. Preview 1 and 1.0 are not declared.
 
-The language-complete Preview 1 ZIP was not built. The accepted compiler assemblies embed the checkout path `D:\Development\VBNext\Repo` in their caller paths: 29 times in `Microsoft.CodeAnalysis.dll` and 78 times in `Microsoft.CodeAnalysis.VisualBasic.dll`, on both `netstandard2.0` and `net10.0`. The package script rejects those paths. Removing them needs a rebuild with deterministic source paths, which changes the compiler bytes. That rebuild is not authorized. The record is [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
+A path-clean Release `net472` toolset now exists and is not the accepted Preview 1 compiler. Gate P1 failed: 22 tests failed on `net472`, including three extract-method tuple displays and seventeen desktop PEVerify type-load failures. No ZIP was built. The record is [vbnext-preview1-package-construction.md](vbnext-preview1-package-construction.md).
 
 ## 1. Release strategy
 

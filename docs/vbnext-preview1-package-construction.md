@@ -1,6 +1,6 @@
 # Preview 1 package construction
 
-Status on November 30, 2026: stopped before a ZIP was built. This note is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
+Status on November 30, 2026: a path-clean Release `net472` toolset was built and was not accepted. No ZIP was built. This note is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft.
 
 ## Frozen compiler
 
@@ -8,20 +8,17 @@ The approved desktop language implementation is complete and frozen. Implementat
 
 The public package version in [vbnext-release-plan.md](vbnext-release-plan.md) remains `1.0.0-preview.1`. That version is not the assembly version. The historical ZIP named by decision D15, from commit `e5afdaecd0e`, is an earlier candidate. It was not overwritten, and it is not this compiler.
 
-## Why the ZIP was not built
+## Deterministic toolset
 
-Preview 1 is a Windows ZIP of the `net472` compiler host. `vbc.exe` loads the `netstandard2.0` `Microsoft.CodeAnalysis.dll` and `Microsoft.CodeAnalysis.VisualBasic.dll`. Those are the accepted assemblies the package would have to carry.
+The owner authorized a Release `net472` build with `-p:DeterministicSourcePaths=true` and `-p:InformationalVersion=1.0.0-preview.1+<commit>`. That property maps caller paths through `PathMap`. The preserved toolset is `D:\Development\VBNext\Evidence\ReleaseEngineering\DesktopPreview1DeterministicRelease\release-toolset`.
 
-Both accepted target frameworks embed the checkout path `D:\Development\VBNext\Repo` as Unicode caller paths:
+`Microsoft.CodeAnalysis.VisualBasic.dll` is 6,580,224 bytes, SHA-256 `25D7D233B51DC8159C7AF03246F646BF76D84D7E6C8ACF988884E2DF4CB508AA`. It contains no `D:\Development\VBNext\Repo`. Its 78 caller paths use the `/_/` prefix. The engineering compiler was not overwritten.
 
-| Assembly | Occurrences |
-| --- | ---: |
-| `Microsoft.CodeAnalysis.dll` | 29 |
-| `Microsoft.CodeAnalysis.VisualBasic.dll` | 78 |
+## Why it was not accepted
 
-`vbnext/packaging/New-VbNextPreviewPackage.ps1` rejects a staged file that contains that path. The same strings are why that script builds with `-p:DeterministicSourcePaths=true`. A build with that flag produces different compiler bytes. This assignment does not authorize replacing the accepted compiler.
+Release gate P1 requires the seven Visual Basic suites on `net472` with no failures. Release `net472` at this commit: Syntax 4,197 passed; Semantic 5,682 passed and 17 skipped; Symbol 3,398 passed and 11 skipped; Emit 5,520 passed, 187 skipped, and 19 failed; Features 4,234 passed, 54 skipped, and 3 failed; EditorFeatures 8,875 passed and 22 skipped; Workspaces 507 passed. The same sampled failures also fail in Debug.
 
-The script was not run. No new compiler was built. The accepted files were not modified.
+Seventeen emit failures are desktop PEVerify reporting "Type load failed" for extension-property tests. One looks for .NET 11 references under `C:\Windows\packs`. One reports a duplicate `mscorlib`. Three extract-method tests write `System.Int32` where the test expects `Integer` in a tuple. No production source was changed. The package script was not run.
 
 ## What a later package needs
 

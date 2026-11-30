@@ -2,6 +2,12 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 1 gate P1 failed
+
+This section supersedes the statement that packaging stopped because the compiler embedded a checkout path. That path is gone from the new toolset. The toolset is not accepted.
+
+The Release `net472` build used deterministic source paths. Visual Basic is 6,580,224 bytes, SHA-256 `25D7D233B51DC8159C7AF03246F646BF76D84D7E6C8ACF988884E2DF4CB508AA`. The seven suites on Release `net472` had 22 failures: 19 in Emit and 3 in Features. No ZIP was built. The engineering compiler is unchanged. The next step is owner review of those failures. Preview 1 is not technically ready.
+
 ## Current status — Preview 1 package blocked
 
 This section supersedes the statement that the next assignment is the preview package and that it was not started. The package work started and stopped before a ZIP was built.
