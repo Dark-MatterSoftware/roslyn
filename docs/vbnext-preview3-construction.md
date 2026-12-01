@@ -56,7 +56,7 @@ After the binary checks pass, from the same clean worktree:
 vbnext\packaging\New-VbNextPreviewPackage.ps1 -Version 1.0.0-preview.3 -CompilerDir <the accepted output directory>
 ```
 
-The script does not rebuild when `-CompilerDir` is set. It rejects a compiler whose product version does not start with `1.0.0-preview.3+`. It writes `artifacts\vbnext-release\VbNext-1.0.0-preview.3-win-net472.zip` and `VbNext-1.0.0-preview.3-SHA256SUMS.txt`. It refuses to replace an existing stage, ZIP, or checksum. `VERSION.txt` must say the source state is clean and must name this construction commit, not `ca782c5ee599`.
+The script does not rebuild when `-CompilerDir` is set. It rejects a compiler whose product version does not start with `1.0.0-preview.3+`. It writes `artifacts\vbnext-release\VbNext-1.0.0-preview.3-win-net472.zip` and `VbNext-1.0.0-preview.3-SHA256SUMS.txt`. It refuses to replace an existing stage, ZIP, or checksum. `VERSION.txt` records `Package commit:` as the packaging-input commit and `Compiler construction commit:` as the compiler construction commit. Those two commits are not required to be equal. The source state for a non-development package is a clean package-input state. The construction commit is not `ca782c5ee599`.
 
 ## 5. Pack NuGet from that stage
 
@@ -73,3 +73,5 @@ The pack SDK default is `C:\Program Files\dotnet` at `10.0.400`. That SDK packs;
 ## 6. Stop
 
 Freeze the ZIP hash, the checksum file, and the nupkg hash in an evidence report. Do not tag, upload, or run Sandbox in the construction assignment unless that assignment explicitly includes the later gates. P5 uses these frozen bytes and is still a separate gate. A failed comparison does not get a second public version by editing the artifacts in place.
+
+The development-machine packages were frozen after the packaging-contract correction. Packaging-input commit `6c503a14abcc209c793b5476294e1bd501c94373`. Compiler construction commit `05004873e854b2a09a7ed379a321a1c861cd8084`. ZIP `VbNext-1.0.0-preview.3-win-net472.zip`, 9,977,927 bytes, SHA-256 `0EB7454A3272B563B184384D99FF0EBF756D38716677807E4064D13CE6B39712`. Package `VbNext.Compilers.Toolset.1.0.0-preview.3.nupkg`, 10,112,253 bytes, SHA-256 `30562E8378AF6FEF9B74ECCABC50E5EC8E5ADBDAF544863682EC4BCE7ECD2B83`. All 47 compiler files match the accepted candidate in the ZIP and the nupkg. They are not published. P5 and P3 remain open.

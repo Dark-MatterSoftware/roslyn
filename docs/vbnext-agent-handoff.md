@@ -2,6 +2,14 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 3 packaged, not published
+
+This section supersedes the statement that packaging is not authorized. The compiler candidate and P1 remain accepted. The compiler was not rebuilt.
+
+Packaging-input commit `6c503a14abcc209c793b5476294e1bd501c94373`. Compiler construction commit `05004873e854b2a09a7ed379a321a1c861cd8084`. The NuGet pack accepts the ZIP producer's `Package commit:` and `package inputs clean` provenance, and the historical `Commit:` and `Source state: clean` form. It rejects ambiguous, malformed, and dirty non-development provenance. The clean packaging worktree is `D:\Development\VBNext\Worktrees\preview3-package-6c503a14`. The construction worktree `D:\Development\VBNext\Worktrees\preview3-05004873` remains detached at the construction commit.
+
+Frozen ZIP `VbNext-1.0.0-preview.3-win-net472.zip`, 9,977,927 bytes, SHA-256 `0EB7454A3272B563B184384D99FF0EBF756D38716677807E4064D13CE6B39712`. Frozen nupkg `VbNext.Compilers.Toolset.1.0.0-preview.3.nupkg`, 10,112,253 bytes, SHA-256 `30562E8378AF6FEF9B74ECCABC50E5EC8E5ADBDAF544863682EC4BCE7ECD2B83`. All 47 compiler files match the accepted candidate. Development-machine ZIP and NuGet checks passed, including removal, Central Package Management, conflict rejection, and BC37319 for imported closed-type inheritance. The packages are unsigned. No tag, GitHub release, NuGet.org push, or VSIX was created. P5 and P3 remain open. Sandbox was not started. The next assignment is owner review of these frozen bytes, then P5 when at least 8 GiB of physical memory is free.
+
 ## Current status — Preview 3 compiler constructed, packaging not authorized
 
 This section supersedes the statement that Preview 3 is not built. The older section remains the record of the preparation assignment.
