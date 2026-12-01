@@ -197,6 +197,31 @@ End Module
         End Function
 
         <Fact>
+        Public Async Function RenameANullableReferenceLocalKeepsTheAnnotation() As Task
+            Dim source = "
+Module M
+    Sub F()
+        Dim label As String? = Nothing
+        Dim title As String = ""t""
+        If label IsNot Nothing Then
+            System.Console.Write(label)
+        End If
+        System.Console.Write(title)
+    End Sub
+End Module
+"
+            Dim text = Await RenameInAsync(
+                source,
+                Function(model, root) model.GetDeclaredSymbol(root.DescendantNodes().OfType(Of ModifiedIdentifierSyntax)().Single(Function(n) n.Identifier.ValueText = "label")),
+                "caption")
+
+            Assert.Contains("Dim caption As String?", text)
+            Assert.Contains("Write(caption)", text)
+            Assert.Contains("Dim title As String", text)
+            Assert.DoesNotContain("label", text)
+        End Function
+
+        <Fact>
         Public Async Function RenameAnOuterLocalToAForEachDeconstructionNameConflicts() As Task
             Dim resolution = Await RenameAsync("total", "name")
 
