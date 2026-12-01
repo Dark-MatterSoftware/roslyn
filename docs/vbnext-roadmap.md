@@ -6,7 +6,7 @@ The project name is tentative. This document is a planning note only. It does no
 
 VB-117 is accepted. The approved desktop language implementation reconciled on November 30, 2026 is complete and frozen at implementation `d45ed475fb3`. That language milestone is not desktop product readiness and it is not 1.0.
 
-Public compiler releases already exist: GitHub `1.0.0-preview.1` on 2026-11-04, then NuGet `VbNext.Compilers.Toolset` `1.0.0-preview.2-rc.2` on 2026-11-13 and `1.0.0-preview.2` on 2026-11-19. The November 30 ZIP, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, is an internal engineering artifact. It reuses the public Preview 1 version and it is not a second public release. The accepted compiler is in none of the three public distributions. The next public version is `1.0.0-preview.3`. The compiler was constructed at `05004873e854b2a09a7ed379a321a1c861cd8084`, and the seven Release `net472` suites match the accepted P1 counts. The ZIP and NuGet package were built from that frozen compiler at packaging-input commit `6c503a14abcc209c793b5476294e1bd501c94373`. They are not published. P5 remains mandatory before publication, and P3 remains mandatory after it. The November 4 clean-machine result does not cover it. Details and the version rules are in [vbnext-release-plan.md](vbnext-release-plan.md) and [vbnext-versioning-policy.md](vbnext-versioning-policy.md).
+Public compiler releases already exist: GitHub `1.0.0-preview.1` on 2026-11-04, then NuGet `VbNext.Compilers.Toolset` `1.0.0-preview.2-rc.2` on 2026-11-13 and `1.0.0-preview.2` on 2026-11-19. The November 30 ZIP, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, is an internal engineering artifact. It reuses the public Preview 1 version and it is not a second public release. The accepted compiler is in none of the three public distributions. The next public version is `1.0.0-preview.3`. The compiler was constructed at `05004873e854b2a09a7ed379a321a1c861cd8084`, and the seven Release `net472` suites match the accepted P1 counts. The ZIP and NuGet package were built from that frozen compiler at packaging-input commit `6c503a14abcc209c793b5476294e1bd501c94373`. P5 is accepted from clean-machine run `20261201-055836`. They are not tagged or published. P3 remains mandatory after publication. The November 4 clean-machine result does not cover it. Details and the version rules are in [vbnext-release-plan.md](vbnext-release-plan.md) and [vbnext-versioning-policy.md](vbnext-versioning-policy.md).
 
 Release order from here:
 
@@ -16,8 +16,8 @@ Release order from here:
 4. Documentation reconciliation — recorded with the Preview 3 preparation.
 5. Preview 3 compiler construction — constructed at `05004873e854b2a09a7ed379a321a1c861cd8084`. Version alignment only. The candidate is accepted.
 6. Coordinated ZIP and NuGet packaging — built from the frozen candidate. Not published.
-7. Distribution verification — development-machine checks passed on the frozen ZIP and nupkg. P5 remains open. The November 30 preflight stopped at 4,598 MiB free physical memory, and Sandbox was not launched.
-8. Public Preview 3 authorization and publication — pending.
+7. Distribution verification — development-machine checks passed. P5 is accepted from clean-machine run `20261201-055836`.
+8. Public Preview 3 authorization and publication — authorized. Not tagged or published. P3 remains open.
 9. P3 and the published NuGet identity check — pending publication.
 10. RoslynDev verification of the current compiler — later IDE track.
 11. Remaining IDE gaps: language service, designers, debugging, Edit and Continue, Hot Reload — later IDE track.

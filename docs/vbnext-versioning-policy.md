@@ -34,4 +34,4 @@ This policy is for this independent fork, which is not affiliated with, endorsed
 | GitHub ZIP of 2026-11-04 | `1.0.0-preview.1` | Published. Hash `9D1E7297AF844111F91D9C61E345ADC38E2683A31510DFBAA54CD10BDDF9CA84`. |
 | NuGet `1.0.0-preview.2-rc.2` and `1.0.0-preview.2` | those versions | Published. Different compilers from each other and from the accepted compiler. |
 | Engineering ZIP of 2026-11-30 | retained name `1.0.0-preview.1` | Internal. Hash `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. Not a public release. |
-| Preview 3 | `1.0.0-preview.3` | Packaged on the development machine. Informational version `1.0.0-preview.3+05004873e854b2a09a7ed379a321a1c861cd8084`. Packaging-input commit `6c503a14abcc209c793b5476294e1bd501c94373`. Not published. P5 and P3 remain open. |
+| Preview 3 | `1.0.0-preview.3` | Packaged on the development machine. Informational version `1.0.0-preview.3+05004873e854b2a09a7ed379a321a1c861cd8084`. Packaging-input commit `6c503a14abcc209c793b5476294e1bd501c94373`. P5 is accepted from clean-machine run `20261201-055836`. Not tagged or published. P3 remains open. |
