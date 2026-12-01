@@ -68,6 +68,8 @@ vbnext\packaging\nuget\New-VbNextNuGetPackage.ps1 -Version 1.0.0-preview.3 -Sour
 
 The pack SDK default is `C:\Program Files\dotnet` at `10.0.400`. That SDK packs; it does not compile the compiler. The script copies the stage compiler byte for byte and checks `MANIFEST.sha256` before and after. Compare every `compiler/net472` hash in the stage with the same path inside the nupkg. They must match. Do not restore `1.0.0-preview.2` from nuget.org as a stand-in.
 
+`New-VbNextNuGetPackage.ps1` reads the stage `VERSION.txt`. It accepts one packaging commit, either the current `Package commit:` line or the historical `Commit:` line, and rejects both together. For a version that is not a dev version it accepts `Source state: clean`, `Source state: package inputs clean`, and that same sentence plus the producer's `; <count> paths are outside the package and were not copied` suffix. The checkout must be clean and must be the packaging commit. The compiler construction commit stays the suffix of the informational version and is not required to equal the packaging commit.
+
 ## 6. Stop
 
 Freeze the ZIP hash, the checksum file, and the nupkg hash in an evidence report. Do not tag, upload, or run Sandbox in the construction assignment unless that assignment explicitly includes the later gates. P5 uses these frozen bytes and is still a separate gate. A failed comparison does not get a second public version by editing the artifacts in place.

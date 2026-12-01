@@ -14,7 +14,7 @@ This policy is for this independent fork, which is not affiliated with, endorsed
 | Public key token | The token of the compiler assemblies | Stays `31BF3856AD364E35` until a separate owner decision. |
 | Git tag | `vbnext-v<product-version>` | Annotated, on the publication commit of `vbnext/main`, and only after the artifacts are accepted. A tag is not moved onto different bytes. |
 | Compiler construction commit | The commit whose source was compiled | Real, recorded in the informational version. A clean checkout of that commit. |
-| Package construction commit | The commit whose packaging files and `VERSION.txt` were used | Recorded in `VERSION.txt` as the package commit. It may be the construction commit. It must not claim a different compiler commit. |
+| Package construction commit | The commit whose packaging files and `VERSION.txt` were used | Recorded in `VERSION.txt` as `Package commit`. It may differ from the compiler construction commit. It must not be written into the compiler informational version. |
 | Verification commit | The commit whose docs record the acceptance | Recorded in the evidence report. It does not replace the construction commit inside the compiler. |
 | Release publication record | The GitHub pre-release and the nuget.org package | Written after upload. P3 compares the published ZIP hash with a download. The published package is compared with the accepted nupkg. |
 

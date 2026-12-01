@@ -18,7 +18,7 @@ The package was tested with `dotnet build` and .NET SDK 10.0.400, for console, W
 
 ## Use
 
-Reference the package with `PrivateAssets="all"`, so that it does not flow to projects that reference yours, and set the language version. The examples use version 1.0.0-preview.2-rc.2; use the version of the package you install.
+Reference the package with `PrivateAssets="all"`, so that it does not flow to projects that reference yours, and set the language version. The examples use version 1.0.0-preview.3.
 
 NuGet restores the package from any feed that has it, such as nuget.org or a local folder feed listed in a `NuGet.config` file.
 
@@ -31,7 +31,7 @@ NuGet restores the package from any feed that has it, such as nuget.org or a loc
     <LangVersion>vbnext</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="VbNext.Compilers.Toolset" Version="1.0.0-preview.2-rc.2" PrivateAssets="all" />
+    <PackageReference Include="VbNext.Compilers.Toolset" Version="1.0.0-preview.3" PrivateAssets="all" />
   </ItemGroup>
 </Project>
 ```
@@ -45,7 +45,7 @@ With Central Package Management, put the version in `Directory.Packages.props` a
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="VbNext.Compilers.Toolset" Version="1.0.0-preview.2-rc.2" />
+    <PackageVersion Include="VbNext.Compilers.Toolset" Version="1.0.0-preview.3" />
   </ItemGroup>
 </Project>
 ```
@@ -70,4 +70,14 @@ On a machine with a Roslyn developer build of Visual Studio installed (the Rosly
 
 ## Remove
 
-Delete the `PackageReference` (and the `PackageVersion`, with Central Package Management) and the `LangVersion` `vbnext` setting, then restore. The project builds again with the SDK's own compiler.
+Delete the `PackageReference` (and the `PackageVersion`, with Central Package Management) and the `LangVersion` `vbnext` setting, then restore. The project builds again with the SDK's own compiler, which rejects `vbnext`.
+
+`PrivateAssets="all"` keeps the toolset from flowing to projects that reference yours. The package is a `developmentDependency`. It has build files only: no `lib`, `ref`, or `buildTransitive` assets, and it is not an application runtime.
+
+`17.13`, `default`, and `latest` stay Visual Basic 17.13. `vbnext` is the opt-in for VB.Next syntax.
+
+`Integer?` is `Nullable(Of Integer)` on either language version. `String?` is a nullable reference annotation only when `LangVersion` is `vbnext` and a response file passed with `CompilerResponseFile` contains `/nullable:enable`. The stock SDK property `<Nullable>enable</Nullable>` is not given to `vbc`.
+
+This package is unsigned. Its checksum is `VbNext.Compilers.Toolset.1.0.0-preview.3.nupkg.sha256` beside the nupkg. The compiler bytes match the ZIP of the same version. A strong-name token is not an Authenticode signature.
+
+Vb.Next is an independent fork. It is not affiliated with, endorsed by, or supported by Microsoft. This package does not include a Visual Studio extension. An ordinary Visual Studio editor can show squiggles for `vbnext` syntax even when this compiler builds the project. Razor, VBHTML, and MAUI are not part of this package.

@@ -2,10 +2,12 @@
     Builds the VbNext.Compilers.Toolset NuGet package from an existing ZIP stage folder.
 
     The README, the build files, and the nuspec come from the checkout this script is in, not from the stage. A version
-    that is not a dev version (its prerelease label has no identifier dev) needs a stage whose VERSION.txt says
-    Source state: clean, and a clean checkout at the stage's commit: git status reports no change, tracked or untracked,
-    outside the files .gitignore excludes. The package's repository commit then describes every file in it. A dev version
-    can be packed from any checkout; the script then warns, and reports the checkout's commit and state.
+    that is not a dev version (its prerelease label has no identifier dev) needs one packaging commit in VERSION.txt
+    and a clean package-input state, plus a clean checkout at that commit. The current producer writes "Package commit:"
+    and "Source state: package inputs clean", with the excluded-path suffix when other paths are dirty. The historical
+    lines "Commit:" and "Source state: clean" are still accepted. Writing both commit lines is rejected. The packaging
+    commit and the compiler construction commit are different fields. A dev version can be packed from a dirty checkout;
+    the script then warns. The manifest check is an integrity check, not publisher authentication.
 
     -Version      Required, and new for every pack: the NuGet cache never refreshes a version it already has. It must be
                   the stage's Vb.Next version, or that version plus a number, for example 1.0.0-preview.2-dev.1.
@@ -51,16 +53,49 @@ if (Test-Path -LiteralPath $workFull) { throw "WorkDir '$workFull' already exist
 if (Test-Under $workFull $repo) { throw 'WorkDir must be outside the repo.' }
 if ((Test-Under $workFull $stage) -or (Test-Under $outFull $stage)) { throw 'WorkDir and OutDir must be outside the source stage.' }
 
-# 1. The source stage: its version, the two-file toolset, and every file against its manifest.
-$stageVersion = ''
-$commit = ''
-$stageSourceState = ''
-foreach ($line in Get-Content -LiteralPath (Join-Path $stage 'VERSION.txt')) {
-    if ($line -match '^Vb\.Next (\S+)$') { $stageVersion = $Matches[1] }
-    if ($line -match '^Commit: ([0-9a-f]{40})$') { $commit = $Matches[1] }
-    if ($line -match '^Source state: (.+)$') { $stageSourceState = $Matches[1] }
+# 1. The source stage: its version, provenance, the two-file toolset, and every file against its manifest.
+function Test-VbNextCleanPackageState([string]$state) {
+    if ($state -eq 'clean' -or $state -eq 'package inputs clean') { return $true }
+    return $state -match '^package inputs clean; [1-9][0-9]* paths are outside the package and were not copied$'
 }
-if (-not $stageVersion -or -not $commit) { throw "'$stage\VERSION.txt' does not name a Vb.Next version and commit." }
+function Test-VbNextRecordedPackageState([string]$state) {
+    if (Test-VbNextCleanPackageState $state) { return $true }
+    return $state -match '^dirty, [1-9][0-9]* changed paths: .+$'
+}
+
+$stageVersions = New-Object System.Collections.Generic.List[string]
+$packageCommits = New-Object System.Collections.Generic.List[string]
+$historicalCommits = New-Object System.Collections.Generic.List[string]
+$sourceStates = New-Object System.Collections.Generic.List[string]
+foreach ($line in Get-Content -LiteralPath (Join-Path $stage 'VERSION.txt')) {
+    if ($line -match '^Vb\.Next ') {
+        if ($line -notmatch '^Vb\.Next (\S+)$') { throw "'$stage\VERSION.txt' has a malformed version line." }
+        $stageVersions.Add($Matches[1])
+    } elseif ($line -match '^Package commit:') {
+        if ($line -notmatch '^Package commit: ([0-9a-f]{40})$') { throw "'$stage\VERSION.txt' has a malformed 'Package commit' line." }
+        $packageCommits.Add($Matches[1])
+    } elseif ($line -match '^Commit:') {
+        if ($line -notmatch '^Commit: ([0-9a-f]{40})$') { throw "'$stage\VERSION.txt' has a malformed 'Commit' line." }
+        $historicalCommits.Add($Matches[1])
+    } elseif ($line -match '^Source state:') {
+        if ($line -notmatch '^Source state: (.+)$') { throw "'$stage\VERSION.txt' has a malformed source-state line." }
+        $sourceStates.Add($Matches[1])
+    }
+}
+if ($stageVersions.Count -ne 1) { throw "'$stage\VERSION.txt' must name exactly one Vb.Next version." }
+$stageVersion = $stageVersions[0]
+if ($packageCommits.Count -gt 0 -and $historicalCommits.Count -gt 0) {
+    throw "'$stage\VERSION.txt' names both 'Package commit' and 'Commit'. The packaging commit is ambiguous."
+}
+if ($packageCommits.Count -gt 1 -or $historicalCommits.Count -gt 1) {
+    throw "'$stage\VERSION.txt' names the packaging commit more than once."
+}
+$commit = ''
+if ($packageCommits.Count -eq 1) { $commit = $packageCommits[0] }
+elseif ($historicalCommits.Count -eq 1) { $commit = $historicalCommits[0] }
+if (-not $commit) { throw "'$stage\VERSION.txt' does not name a packaging commit." }
+if ($sourceStates.Count -gt 1) { throw "'$stage\VERSION.txt' names the source state more than once." }
+$stageSourceState = if ($sourceStates.Count -eq 1) { $sourceStates[0] } else { '' }
 if (-not ($Version -eq $stageVersion -or $Version -match ('^' + [regex]::Escape($stageVersion) + '\.\d+$'))) {
     throw "The package version '$Version' is not the stage version '$stageVersion' or '$stageVersion.<number>'."
 }
@@ -82,9 +117,12 @@ if (-not ($packagingCommitOk -and $packagingTopLevelOk -and $packagingStatusOk))
 } else {
     $packagingState = if ($packagingChanged.Count -eq 0) { 'clean' } else { "dirty, $($packagingChanged.Count) changed paths: " + ($packagingChanged -join ', ') }
     if (-not $isDevVersion) {
-        if ($stageSourceState -ne 'clean') { throw "'$Version' is not a dev version, so it needs a stage built from a clean tree; '$stage\VERSION.txt' says Source state: '$stageSourceState'." }
-        if ($packagingChanged.Count -ne 0) { throw "'$Version' is not a dev version, so it needs a clean checkout; git status in '$repo' reports $($packagingChanged.Count) changed paths, the first '$($packagingChanged[0])'." }
+        if (-not $stageSourceState) { throw "'$stage\VERSION.txt' does not name a source state." }
+        if (-not (Test-VbNextCleanPackageState $stageSourceState)) { throw "'$Version' is not a dev version, so it needs a clean package-input state; '$stage\VERSION.txt' says Source state: '$stageSourceState'." }
         if ($packagingCommit -ne $commit) { throw "'$Version' is not a dev version, so the checkout must be at the stage's commit $commit; '$repo' is at $packagingCommit." }
+        if ($packagingChanged.Count -ne 0) { throw "'$Version' is not a dev version, so it needs a clean checkout; git status in '$repo' reports $($packagingChanged.Count) changed paths, the first '$($packagingChanged[0])'." }
+    } elseif ($stageSourceState -and -not (Test-VbNextRecordedPackageState $stageSourceState)) {
+        throw "'$stage\VERSION.txt' says Source state: '$stageSourceState', which is not a state the package producer writes."
     } elseif ($packagingCommit -ne $commit -or $packagingChanged.Count -ne 0) {
         Write-Warning "The README, the build files, and the nuspec come from '$repo' at $packagingCommit ($packagingState), not from the stage's commit $commit. The package's repository commit, $commit, is the compiler's."
     }
