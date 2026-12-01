@@ -1,6 +1,6 @@
 # Preview 3 construction runbook
 
-This runbook is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft. It is not authorization to run. Stop until the owner explicitly authorizes the compiler build. Do not tag, upload, or publish from these steps.
+This runbook is for this independent fork, which is not affiliated with, endorsed by, or supported by Microsoft. It was executed once on November 30, 2026, at `05004873e854b2a09a7ed379a321a1c861cd8084`. Sections 1 through 3 were run. Sections 4 through 6 were not. Do not run it again unless the owner authorizes another construction. Do not tag, upload, or publish from these steps.
 
 The version rules are [vbnext-versioning-policy.md](vbnext-versioning-policy.md). The checks are [vbnext-preview3-verification.md](vbnext-preview3-verification.md).
 

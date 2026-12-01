@@ -20,7 +20,7 @@ Public releases already exist. None of them contains the accepted compiler.
 
 The November 30 engineering ZIP is an internal artifact, not another public Preview 1. It is `VbNext-1.0.0-preview.1-win-net472.zip`, 9,978,383 bytes, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. Its compiler informational version is `1.0.0-preview.1+ca782c5ee5993e6e03348cfe5c847d846a9e1fd3`. Its Visual Basic assembly is SHA-256 `25D7D233B51DC8159C7AF03246F646BF76D84D7E6C8ACF988884E2DF4CB508AA`. Do not upload it over the November 4 release, and do not rename it. The version string collides with the public Preview 1.
 
-The next public version is `1.0.0-preview.3`. It is approved and not built, packaged, clean-machine accepted, tagged, or published. Its ZIP, NuGet package, and compiler informational version use that same product version. The informational version ends with the construction commit. Assembly version `42.42.42.42` and public key token `31BF3856AD364E35` stay as they are.
+The next public version is `1.0.0-preview.3`. The version-aligned compiler was constructed at `05004873e854b2a09a7ed379a321a1c861cd8084`. Its informational version is `1.0.0-preview.3+05004873e854b2a09a7ed379a321a1c861cd8084`. The seven Release `net472` suites at that commit match the accepted P1 counts: 32,449 passed, 0 failed, 290 skipped, 32,739 results. It is not packaged, clean-machine accepted, tagged, or published. Owner acceptance of this candidate is still required. Assembly version `42.42.42.42` and public key token `31BF3856AD364E35` stay as they are.
 
 P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` remains the accepted suite result for the implementation it covered: 32,449 passed, 0 failed, 290 skipped, 32,739 results. A new compiler binary needs its own acceptance. P5 remains mandatory before publication of Preview 3 and applies to those exact bytes. The November 4 clean-machine pass does not satisfy it. P3 remains mandatory after publication: the SHA-256 on the release page must match the ZIP downloaded from that page. Neither gate is waived.
 
@@ -33,7 +33,7 @@ NuGet distribution is the existing `VbNext.Compilers.Toolset` package, not unsta
 | 1.0.0-preview.1 | A Windows ZIP of an older compiler | First public compiler preview | Published on GitHub, 2026-11-04. Decision D15. |
 | 1.0.0-preview.2-rc.2 and 1.0.0-preview.2 | NuGet `VbNext.Compilers.Toolset` | Project-local install and removal | Published 2026-11-13 and 2026-11-19. The package id in the November 3 draft was `VbNext.Compiler.Toolset`; the published id has the plural `Compilers`. |
 | Engineering ZIP named 1.0.0-preview.1 | The accepted path-clean compiler | Development-machine verification | Internal. Not a second public Preview 1. |
-| 1.0.0-preview.3 | One new compiler, in both the ZIP and the NuGet package | Next public compiler preview | Approved. Not built. Construction is not authorized by this status. |
+| 1.0.0-preview.3 | One new compiler, in both the ZIP and the NuGet package | Next public compiler preview | Constructed at `05004873e854b2a09a7ed379a321a1c861cd8084`. P1 matches the accepted counts. Not packaged. Packaging is not authorized by this status. |
 | 1.0.0-rc.1, then 1.0 | The supported compiler distribution | Compatibility matrix, signing, and a support policy | Later. The November 3 draft called the first NuGet package `1.0.0-beta.1`; that name is not the next release. |
 | Visual Studio track | Experimental RoslynDev deployment of the four existing extensions | Editor and debugger work | Existing and experimental. Not a gate for Preview 3. A public VSIX is a later decision. |
 
@@ -307,8 +307,8 @@ Recorded on November 30, 2026, after the historical assessment. These labels are
 | --- | --- | --- |
 | R-D1 | The recovered release and Visual Studio assessment is accepted. | Decided. |
 | R-D2 | This plan, the roadmap, and the status notes record that history. Historical test reports stay as written. | Decided. |
-| R-D3 | The next public version is `1.0.0-preview.3` for the product, the NuGet package, the ZIP, the tag `vbnext-v1.0.0-preview.3`, and the compiler informational version. | Decided. Not built. |
-| R-D4 | Preview 3 is a version-aligned compiler construction. The informational version must not stay `1.0.0-preview.1`. The rebuild itself is not authorized by this decision. | Decided. |
+| R-D3 | The next public version is `1.0.0-preview.3` for the product, the NuGet package, the ZIP, the tag `vbnext-v1.0.0-preview.3`, and the compiler informational version. | Decided. The compiler was later constructed at that version. Packaging remains unauthorized. |
+| R-D4 | Preview 3 is a version-aligned compiler construction. The informational version must not stay `1.0.0-preview.1`. The rebuild itself is not authorized by this decision. | Decided. The later construction assignment built that version. This decision did not authorize the build. |
 | R-D5 | RoslynDev on Visual Studio 2026 Insiders remains the experimental IDE track. A public VSIX needs its own later decision. | Decided. |
 | R-D6 | Preview 3 reuses the existing NuGet package layout. | Decided. |
 | R-D7 | P5 stays mandatory before publication. P3 stays mandatory after publication. | Decided. |

@@ -1,6 +1,6 @@
 # Preview 3 verification
 
-Checks for the future `1.0.0-preview.3` artifacts. This independent fork is not affiliated with, endorsed by, or supported by Microsoft. Nothing here has been run. Historical rows are evidence about older compilers, not a pass for Preview 3.
+Checks for the `1.0.0-preview.3` artifacts. This independent fork is not affiliated with, endorsed by, or supported by Microsoft. The compiler identity checks and the seven Release `net472` suites were run at construction commit `05004873e854b2a09a7ed379a321a1c861cd8084`. The ZIP, NuGet, Sandbox, and publication checks have not been run. Historical rows are evidence about older compilers, not a pass for Preview 3.
 
 The construction steps are [vbnext-preview3-construction.md](vbnext-preview3-construction.md). P1 in [vbnext-release-plan.md](vbnext-release-plan.md) still says the seven Release `net472` suites pass at the release commit. That wording is unchanged. Production compiler inputs are unchanged since the accepted P1 commit, so a narrower rerun is technically defensible and is not approved. Until the owner says otherwise, the construction assignment includes those seven suites on the new commit. They build their own test assemblies. They do not, by themselves, prove the packaged `vbc.exe` bytes. The binary checks do that.
 

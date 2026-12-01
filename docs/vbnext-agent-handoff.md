@@ -2,6 +2,12 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 3 compiler constructed, packaging not authorized
+
+This section supersedes the statement that Preview 3 is not built. The older section remains the record of the preparation assignment.
+
+The version-aligned Release `net472` compiler was constructed from a clean detached worktree at `05004873e854b2a09a7ed379a321a1c861cd8084`. `vbc /version` prints `1.0.0-preview.3 (<developer build>)`. The informational version is `1.0.0-preview.3+05004873e854b2a09a7ed379a321a1c861cd8084`. Assembly version `42.42.42.42` and token `31BF3856AD364E35` are unchanged. Authenticode is NotSigned. Of the 47 candidate files, 17 match the accepted toolset and 30 differ by the new version string, the COFF timestamp, the module identifier, and the embedded portable PDB. Method IL, assembly references, and version-normalized resources and attributes match. The seven Release `net472` suites match the accepted P1 counts: 32,449 passed, 0 failed, 290 skipped, 32,739 results. The historical Emit intermittent did not recur. No ZIP, NuGet package, VSIX, tag, or public release was produced. P5 and P3 remain open. Owner acceptance of this candidate is pending. Packaging is the next assignment and is not authorized by this status.
+
 ## Current status — Preview 3 approved, construction not authorized
 
 This section supersedes the statements that NuGet and Visual Studio work have not started, and that Preview 1 was never published. The older sections remain the historical record of those assignments.
