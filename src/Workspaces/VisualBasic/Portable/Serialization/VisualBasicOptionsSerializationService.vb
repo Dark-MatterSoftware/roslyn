@@ -30,6 +30,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Serialization
             writer.WriteBoolean(vbOptions.OptionExplicit)
             writer.WriteBoolean(vbOptions.OptionCompareText)
             writer.WriteBoolean(vbOptions.EmbedVbCoreRuntime)
+            ' NullableContext is the /nullable: value. The base NullableContextOptions property does not store it.
+            writer.WriteByte(CByte(vbOptions.NullableContext))
 
             ' save parse option for embedded types - My types
             writer.WriteBoolean(vbOptions.ParseOptions IsNot Nothing)
@@ -88,6 +90,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Serialization
             Dim optionExplicit = reader.ReadBoolean()
             Dim optionCompareText = reader.ReadBoolean()
             Dim embedVbCoreRuntime = reader.ReadBoolean()
+            Dim nullableContext = CType(reader.ReadByte(), NullableContextOptions)
 
             Dim hasParseOptions = reader.ReadBoolean()
             Dim parseOption = If(hasParseOptions, DirectCast(ReadParseOptionsFrom(reader, cancellationToken), VisualBasicParseOptions), Nothing)
@@ -99,7 +102,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Serialization
                                                      cryptoKeyContainer, cryptoKeyFile, cryptoPublicKey, delaySign,
                                                      platform, generalDiagnosticOption, specificDiagnosticOptions, concurrentBuild, deterministic,
                                                      xmlReferenceResolver, sourceReferenceResolver, metadataReferenceResolver, assemblyIdentityComparer, strongNameProvider,
-                                                     publicSign, reportSuppressedDiagnostics, metadataImportOptions)
+                                                     publicSign, reportSuppressedDiagnostics, metadataImportOptions).WithNullableContext(nullableContext)
         End Function
 
         Public Overrides Function ReadParseOptionsFrom(reader As ObjectReader, cancellationToken As CancellationToken) As ParseOptions
