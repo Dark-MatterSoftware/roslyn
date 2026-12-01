@@ -68,40 +68,78 @@ The sample targets `net10.0`, so running it needs a .NET 10 runtime. The SDK tha
 
 Analyzers stay on. The sample builds with `-p:AnalysisMode=All`, which turns on every .NET analyzer.
 
-## Visual Studio
+## Public Preview 3
 
-A build in Visual Studio goes through the same MSBuild targets, so it should use the Vb.Next compiler too. `dotnet build` is the tested path.
+Preview 3 is a published compiler distribution. It is not an editor, and it is not the compiler currently built from this repository.
 
-The editor in a normal Visual Studio does not use it: IntelliSense, colorization, and live errors come from the Roslyn build inside Visual Studio, which does not know `vbnext`, so `vbnext` syntax shows squiggles there.
+- GitHub release: `https://github.com/Dark-MatterSoftware/roslyn/releases/tag/vbnext-v1.0.0-preview.3`
+- NuGet toolset: `https://www.nuget.org/packages/VbNext.Compilers.Toolset/1.0.0-preview.3`
+- The release also contains a standalone compiler ZIP. That ZIP is the frozen compiler, not a Visual Studio extension.
+- A repository build of `vbc.exe` can be newer than the frozen Preview 3 compiler. Do not treat those binaries as the same compiler.
+- The experimental Visual Studio compiler extension, language service, and out-of-process analysis host are a separate deployment into an experimental hive. Installing the NuGet package does not install them.
 
-### Editor support in an experimental instance
+`LangVersion` must be `vbnext` for the new syntax. `default` and `latest` stay on Visual Basic 17.13. An ordinary project that does not reference the toolset keeps the SDK compiler. A project that references `VbNext.Compilers.Toolset` uses that package's compiler for its own build. The selection is project-local: `VbcToolPath` stays empty for an ordinary Visual Basic project, and an ordinary C# project keeps its compiler and shared compilation.
 
-The editor needs a Visual Studio at least as new as the Visual Studio packages this repo builds against, which is 18.12 (`VisualStudioEditorPackagesVersion` in `eng/Packages.props`). In an older Visual Studio, the language service fails to load parts that need 18.12 assemblies, and Solution Explorer reports that `RoslynVisualStudioWorkspace` could not be created. Visual Studio 2026 Insiders installs side by side with the release. The build deploys into the newest Visual Studio, preview builds included, so with Insiders 18.12 installed the extensions go to its `RoslynDev` hive.
+The published Preview 3 package does not forward a property-only `<Nullable>enable</Nullable>` on an ordinary SDK build. The supported package configuration is a compiler response file:
 
-Deploy this repo's Roslyn into the `RoslynDev` hive. It is a separate Visual Studio instance with its own settings and extensions, so the normal instance is not changed. From the repo root, with the Vb.Next SDK on `DOTNET_INSTALL_DIR`:
-
-```powershell
-$env:DOTNET_INSTALL_DIR = "$env:LOCALAPPDATA\dotnet-vbnext"
-foreach ($project in "src\Compilers\Extension\Roslyn.Compilers.Extension.csproj",
-                     "src\VisualStudio\Setup.ServiceHub\x64\Roslyn.VisualStudio.ServiceHub.Setup.x64.csproj",
-                     "src\VisualStudio\Setup\Roslyn.VisualStudio.Setup.csproj",
-                     "src\ExpressionEvaluator\Package\ExpressionEvaluatorPackage.csproj") {
-    .\eng\build.ps1 -restore -build -configuration Release -deployExtensions -skipDocumentation -solution $project /p:SkipRuntimesInstall=true
-}
+```xml
+<PropertyGroup>
+  <LangVersion>vbnext</LangVersion>
+  <Nullable>enable</Nullable>
+  <CompilerResponseFile>nullable.rsp</CompilerResponseFile>
+</PropertyGroup>
 ```
 
-Then start the instance with the sample:
+`nullable.rsp` contains `/nullable:enable`. The last `/nullable:` switch wins. The experimental RoslynDev targets forward `<Nullable>` when `RoslynHive` is set. That forwarding is not in the published package. It is input for a later coordinated distribution. Preview 3 has not been rebuilt or republished for it.
+
+## Visual Studio
+
+An ordinary build in Visual Studio uses the same project compiler selection as `dotnet build`. The editor in a normal Visual Studio instance does not load this repository's language service.
+
+### Experimental editor
+
+IDE-1 is accepted. In the experimental Insiders hive, classification, completion, Quick Info, and Go To Definition were observed, and Visual Basic 17.13 reports `BC36716` for `Into`. IDE-2 verified nullable Quick Info, nullable diagnostics including `BC42512`, formatting of index and range syntax, and cross-project navigation to a nullable signature. Those are representative Visual Studio checks plus the automated editor suites. They are not a claim that every editor interaction was exercised by hand, and they are not stable production Visual Studio support.
+
+Automated refactoring and code-fix suites passed. A live Extract Method edit and a live code fix were not part of that Visual Studio session. The live rename of a nullable local updated both uses and kept `As String?`, but the committed name was not the name that was typed. The workspace rename test is the reliable result for the requested name.
+
+WinForms designers, WPF designers, debugger integration, Watch, Immediate, Edit and Continue, and Hot Reload are IDE-3 and are not accepted. An earlier observation that Insiders Hot Reload did not load the repository language service is historical evidence in `docs/vbnext-wave34-validation.md`. It is not current debugger or Hot Reload acceptance. Public VSIX installation is IDE-4 and is not accepted.
+
+The expression evaluator extension is deployed with the other three so the experimental hive has one source baseline. Deploying it does not accept Watch or Immediate.
+
+### Which instance a deploy goes to
+
+The extension projects deploy into `%LOCALAPPDATA%\Microsoft\VisualStudio\18.0_<instance id><root suffix>`. `eng\build.ps1` does not check the channel. Use `vbnext\Deploy-VbNextExtensions.ps1` instead. It selects Insiders by channel ID `VisualStudio.18.Preview` and refuses a Release instance or another installation path. The approved experimental instance in the recorded verification is `e34b10de`, root suffix `RoslynDev`, hive `18.0_e34b10deRoslynDev`.
+
+The root suffix is one identifier such as `RoslynDev`. Both scripts reject an empty or whitespace suffix, a suffix that would select the normal hive, and a suffix containing a path separator, `.`, or another character that can escape the hive name. `RoslynDev` remains valid. The helper is `vbnext\VbNext.VisualStudio.ps1`.
+
+### Deploy
+
+The script checks that its MSBuild is inside the selected Insiders installation, pins `DeployTargetInstanceId`, and imports a guard through `CustomAfterMicrosoftCommonTargets`. The guard runs after the deployment folder is resolved and before files are copied. It fails unless the MSBuild, instance, installation directory, root suffix, and deployment folder all belong to the selected experimental hive, and it blocks `CopyVsixExtensionFiles`. Each extension build runs in its own process. The script restores that process environment afterwards.
+
+Before and after each build it compares every Visual Studio hive except the selected experimental hive. That includes the Insiders normal hive, other Insiders experimental hives, and hives of other instances. For each of those hives it hashes the files under `Extensions\Microsoft` and records the total size of the other files under `Extensions`. It does not hash MEF caches, settings, or the rest of the hive, so this is not a byte-for-byte check of the whole hive. A change in the recorded stamp stops the deploy. The script does not delete or repair a hive. Activity in a normal Visual Studio instance can change that hive's extensions while a deploy is running; the script then stops, and the difference has to be read as a change, not automatically as deploy damage.
+
+`-DryRun` prints the instance, guard, environment, protected hives, and commands. It does not build, deploy, or change the process environment.
 
 ```powershell
+.\vbnext\Deploy-VbNextExtensions.ps1 -DryRun
+.\vbnext\Deploy-VbNextExtensions.ps1
+```
+
+The rollback copy taken before the experimental deployment remains the recovery point for the RoslynDev hive. These scripts do not restore it.
+
+### Launch
+
+```powershell
+.\vbnext\Start-VbNextVisualStudio.ps1 -DryRun
 .\vbnext\Start-VbNextVisualStudio.ps1
 ```
 
-The script starts the newest Visual Studio, preview builds included, in the `RoslynDev` hive. It points that instance at the SDK in `%LOCALAPPDATA%\dotnet-vbnext`, because the repo's `global.json` pins a .NET 11 preview SDK that is not installed in Program Files. Pass `-Project` to open another project.
+The launcher uses the same Insiders selection and root-suffix rule. For the child process it sets `DOTNET_ROOT`, `DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR`, `DOTNET_MULTILEVEL_LOOKUP`, `PATH`, and `RoslynHive`. `RoslynHive` is `VisualStudio.<major>.0_<instance id><root suffix>`, taken from the selected installation rather than a hardcoded instance. The calling PowerShell process gets the previous value of each of those five variables back after a successful launch, a failed launch, and a dry run. A variable that was absent stays absent. User and machine environment variables are not changed.
 
-The four extensions are the compiler for builds, the out-of-process analysis host, the language service, and the debugger's expression evaluator. Without this repo's evaluator, the Watch and Immediate windows use the one installed with Visual Studio, which reports an internal error in the Basic compiler for expressions in a method that has a Vb.Next form. Redeploy after pulling editor or compiler changes.
+`-DryRun` prints the instance and command and changes nothing. Pass `-Project` to open a project. The SDK directory is the repository build SDK in `%LOCALAPPDATA%\dotnet-vbnext`. It is not a product VB.Next SDK. No custom .NET SDK has been authorized.
 
-The repo path on this machine has a space in it, and two build steps do not quote paths. `/p:SkipRuntimesInstall=true` skips installing the .NET 10 test runtime, which the extensions do not need. The `VSDConfigTool` step of the evaluator passes its `.vsdconfigxml` files unquoted, so the result providers list them relative to the project.
+A normal Visual Studio instance, and any experimental hive other than the one just launched, is left alone. The launcher does not deploy.
 
-A build from another path for the same tree, such as a drive letter mapped with `subst`, leaves that path in caches under `artifacts\obj`, and a later build from the real path then fails, for example with VSSDK1307 for `Commands.cto`. Delete the caches that name the other path, which are regenerated, or the `artifacts\obj` folders of the projects that fail.
+The four deployed extensions are the compiler extension, the out-of-process analysis host, the language service, and the expression evaluator. The packages this repo builds against are Visual Studio 18.12 (`VisualStudioEditorPackagesVersion` in `eng/Packages.props`). An older Visual Studio can fail to load those parts.
 
-Edit and Continue needs a Visual Studio whose `Microsoft.VisualStudio.HotReload.Components` has the `IHotReloadComponentLoader` type that the repo's package of it has. Visual Studio 2026 Insiders with that assembly at 18.12.29 does not, so the deployed language service offers no Hot Reload, and the Hot Reload output reports that "there are no language services that support it". `docs/vbnext-wave34-validation.md` records it.
+`/p:SkipRuntimesInstall=true` skips a test runtime the extensions do not need. A path that contains a space still has to be quoted by the build steps that consume it. A build from a substituted drive letter can leave that path in `artifacts\obj`, and a later build from the real path can then fail. Those caches are regenerated after the stale folders are removed. The historical Hot Reload observation is in `docs/vbnext-wave34-validation.md` and is not IDE-3 acceptance.
