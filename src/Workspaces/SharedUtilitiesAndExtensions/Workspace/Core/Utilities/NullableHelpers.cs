@@ -40,7 +40,7 @@ internal static class NullableHelpers
         }
 
         return IsSymbolAssignedPossiblyNullValue(
-            semanticFacts, semanticModel, rootOperation, declaredSymbol, rootOperation.Syntax.Span, includeDeclaration: true, cancellationToken) == true;
+            semanticFacts, semanticModel, rootOperation, declaredSymbol, rootOperation.Syntax.Span, includeDeclaration: true, flowStateNoneIsUnavailable: false, cancellationToken) == true;
     }
 
     /// <summary>
@@ -48,6 +48,12 @@ internal static class NullableHelpers
     /// is ever assigned a possibly null value as determined by nullable flow state. Returns
     /// null if no references are found, letting the caller determine what to do with that information
     /// </summary>
+    /// <param name="flowStateNoneIsUnavailable">
+    /// When true, a reference whose flow state is <see cref="NullableFlowState.None"/> means that the flow state is
+    /// unavailable for that reference, not that the value is known to be not null.  If no reference is maybe-null but at
+    /// least one has no flow state, the result is null (unknown) rather than false.  A missing flow state never produces
+    /// true.
+    /// </param>
     public static bool? IsSymbolAssignedPossiblyNullValue(
         ISemanticFacts semanticFacts,
         SemanticModel semanticModel,
@@ -55,9 +61,11 @@ internal static class NullableHelpers
         ISymbol symbol,
         TextSpan span,
         bool includeDeclaration,
+        bool flowStateNoneIsUnavailable,
         CancellationToken cancellationToken)
     {
         var hasReference = false;
+        var hasUnavailableFlowState = false;
 
         using var _ = ArrayBuilder<IOperation>.GetInstance(out var stack);
         stack.Push(rootOperation);
@@ -83,6 +91,8 @@ internal static class NullableHelpers
                     var typeInfo = semanticModel.GetTypeInfo(assignmentOperation.Value.Syntax, cancellationToken);
                     if (IsMaybeNull(typeInfo))
                         return true;
+
+                    NoteUnavailableFlowState(typeInfo);
 
                     // We specifically are not recursing down the left side of this variable.  If we have `x = not-null`
                     // then 'x' maybe-null in flowing in, but we care about what it is when flowing out, which the above
@@ -113,6 +123,8 @@ internal static class NullableHelpers
                     if (IsMaybeNull(typeInfo))
                         return true;
 
+                    NoteUnavailableFlowState(typeInfo);
+
                     // intentional fall through.
                 }
                 else
@@ -120,6 +132,8 @@ internal static class NullableHelpers
                     var typeInfo = semanticModel.GetTypeInfo(operation.Syntax, cancellationToken);
                     if (IsMaybeNull(typeInfo))
                         return true;
+
+                    NoteUnavailableFlowState(typeInfo);
 
                     // intentional fall through.
                 }
@@ -129,10 +143,19 @@ internal static class NullableHelpers
                 stack.Push(childOperation);
         }
 
-        return hasReference ? false : null;
+        if (!hasReference || hasUnavailableFlowState)
+            return null;
+
+        return false;
 
         static bool IsMaybeNull(TypeInfo typeInfo)
             => typeInfo.Nullability.FlowState == NullableFlowState.MaybeNull;
+
+        void NoteUnavailableFlowState(TypeInfo typeInfo)
+        {
+            if (flowStateNoneIsUnavailable && typeInfo.Nullability.FlowState == NullableFlowState.None)
+                hasUnavailableFlowState = true;
+        }
 
         // <summary>
         // Determines if an operations references a specific symbol. Note that this will recurse in some

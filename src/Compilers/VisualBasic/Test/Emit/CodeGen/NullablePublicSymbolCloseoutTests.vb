@@ -22,6 +22,30 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.UnitTests
         Private Shared ReadOnly VbNext As VisualBasicParseOptions = TestOptions.Regular.WithLanguageVersion(LanguageVersion.VbNext)
 
         <Fact>
+        Public Sub LocalTupleElementKeepsDeclarationAnnotation()
+            Dim compilation = CreateCompilation("
+Class Program
+    Sub Main(source As System.Collections.Generic.List(Of String?))
+        Dim name As String? = Nothing
+        Dim x As (Id As Integer, Name As String?) = (1, name)
+        Dim box As System.Collections.Generic.List(Of String?) = source
+    End Sub
+End Class", options:=TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable), parseOptions:=VbNext)
+            compilation.VerifyDiagnostics()
+            Dim tree = compilation.SyntaxTrees.Single()
+            Dim model = compilation.GetSemanticModel(tree)
+            Dim locals = tree.GetRoot().DescendantNodes().OfType(Of Syntax.ModifiedIdentifierSyntax)()
+            Dim nameLocal = DirectCast(model.GetDeclaredSymbol(locals.Single(Function(n) n.Identifier.ValueText = "name")), ILocalSymbol)
+            Dim tupleLocal = DirectCast(model.GetDeclaredSymbol(locals.Single(Function(n) n.Identifier.ValueText = "x")), ILocalSymbol)
+            Dim boxLocal = DirectCast(model.GetDeclaredSymbol(locals.Single(Function(n) n.Identifier.ValueText = "box")), ILocalSymbol)
+            Assert.Equal(NullableAnnotation.Annotated, nameLocal.Type.NullableAnnotation)
+            Dim tuple = DirectCast(tupleLocal.Type, INamedTypeSymbol)
+            Assert.Equal(NullableAnnotation.Annotated, tuple.TupleElements(1).NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, tuple.TupleElements(1).Type.NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, DirectCast(boxLocal.Type, INamedTypeSymbol).TypeArguments(0).NullableAnnotation)
+        End Sub
+
+        <Fact>
         Public Sub IdentityEventPreservesDelegateArgument()
             Dim compilation = CompileVisualBasic("
 Imports System

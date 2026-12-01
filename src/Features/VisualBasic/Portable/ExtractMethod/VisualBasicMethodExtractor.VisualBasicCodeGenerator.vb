@@ -75,8 +75,14 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExtractMethod
 
                 Protected Overrides Function GenerateMethodDefinition(insertionPointNode As SyntaxNode, cancellationToken As CancellationToken) As IMethodSymbol
                     Dim statements = CreateMethodBody(insertionPointNode, cancellationToken)
-
+                    ' The containing source type gives signature generation the compilation that
+                    ' decides whether a nullable reference marker is legal. A referenced tuple
+                    ' type does not carry that compilation itself. The insertion point is in this
+                    ' document's tree and in the type that receives the new method.
+                    Dim enclosing = SemanticDocument.SemanticModel.GetEnclosingSymbol(insertionPointNode.SpanStart, cancellationToken)
+                    Dim containingType = If(TryCast(enclosing, INamedTypeSymbol), enclosing?.ContainingType)
                     Dim methodSymbol = CodeGenerationSymbolFactory.CreateMethodSymbol(
+                        containingType,
                         attributes:=ImmutableArray(Of AttributeData).Empty,
                         accessibility:=Accessibility.Private,
                         modifiers:=CreateMethodModifiers(),
@@ -415,7 +421,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExtractMethod
 
                     Dim initializer = If(initialValue, If(shouldInitializeWithNothing, SyntaxFactory.NothingLiteralExpression(SyntaxFactory.Token(SyntaxKind.NothingKeyword)), Nothing))
 
-                    Dim typeNode = variable.SymbolType.GenerateTypeSyntax()
+                    Dim typeNode = variable.SymbolType.GenerateTypeSyntax(compilation:=SemanticDocument.SemanticModel.Compilation)
 
                     Dim names = SyntaxFactory.SingletonSeparatedList(SyntaxFactory.ModifiedIdentifier(SyntaxFactory.Identifier(variable.Name)))
                     Dim modifiers = SyntaxFactory.TokenList(SyntaxFactory.Token(SyntaxKind.DimKeyword))

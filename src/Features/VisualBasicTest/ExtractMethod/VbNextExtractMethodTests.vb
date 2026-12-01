@@ -282,26 +282,18 @@ End Class"))
         [|Dim x As (Id As Integer, Name As String?) = (1, name)|]
         System.Console.WriteLine(x.Name)
     End Sub
-End Class
-Namespace System
-    Structure ValueTuple(Of T1, T2)
-    End Structure
-End Namespace"),
+End Class"),
 "Class Program
     Sub Main()
         Dim name As String? = Nothing
-        Dim x As (Id As Integer, Name As String) = {|Rename:NewMethod|}(name)
+        Dim x As (Id As Integer, Name As String?) = {|Rename:NewMethod|}(name)
         System.Console.WriteLine(x.Name)
     End Sub
 
-    Private Shared Function NewMethod(name As String) As (Id As Integer, Name As String)
+    Private Shared Function NewMethod(name As String?) As (Id As Integer, Name As String?)
         Return (1, name)
     End Function
-End Class
-Namespace System
-    Structure ValueTuple(Of T1, T2)
-    End Structure
-End Namespace")
+End Class")
         End Function
 
         <Fact>
@@ -313,26 +305,18 @@ End Namespace")
         [|Dim x As (Integer?, String?, Boolean) = (1, name, True)|]
         System.Console.WriteLine(x)
     End Sub
-End Class
-Namespace System
-    Structure ValueTuple(Of T1, T2, T3)
-    End Structure
-End Namespace"),
+End Class"),
 "Class Program
     Sub Main()
         Dim name As String? = Nothing
-        Dim x As (Integer?, String, Boolean) = {|Rename:NewMethod|}(name)
+        Dim x As (Integer?, String?, Boolean) = {|Rename:NewMethod|}(name)
         System.Console.WriteLine(x)
     End Sub
 
-    Private Shared Function NewMethod(name As String) As (Integer?, String, Boolean)
+    Private Shared Function NewMethod(name As String?) As (Integer?, String?, Boolean)
         Return (1, name, True)
     End Function
-End Class
-Namespace System
-    Structure ValueTuple(Of T1, T2, T3)
-    End Structure
-End Namespace")
+End Class")
         End Function
 
         <Fact>
@@ -344,30 +328,199 @@ End Namespace")
         [|Dim x As (Outer As (Integer, String?), Count As Integer) = ((1, name), 2)|]
         System.Console.WriteLine(x.Count)
     End Sub
-End Class
-Namespace System
-    Structure ValueTuple(Of T1, T2)
-    End Structure
-End Namespace"),
+End Class"),
 "Class Program
     Sub Main()
         Dim name As String? = Nothing
-        Dim x As (Outer As (Integer, String), Count As Integer) = {|Rename:NewMethod|}(name)
+        Dim x As (Outer As (Integer, String?), Count As Integer) = {|Rename:NewMethod|}(name)
         System.Console.WriteLine(x.Count)
     End Sub
 
-    Private Shared Function NewMethod(name As String) As (Outer As (Integer, String), Count As Integer)
+    Private Shared Function NewMethod(name As String?) As (Outer As (Integer, String?), Count As Integer)
         Return ((1, name), 2)
     End Function
-End Class
-Namespace System
-    Structure ValueTuple(Of T1, T2)
-    End Structure
-End Namespace")
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestNullableReferenceGenericArgument() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Imports System.Collections.Generic
+
+Class Program
+    Sub Main(source As List(Of String?))
+        [|Dim box As List(Of String?) = source|]
+        System.Console.WriteLine(box)
+    End Sub
+End Class"),
+"Imports System.Collections.Generic
+
+Class Program
+    Sub Main(source As List(Of String?))
+        Dim box As List(Of String?) = {|Rename:NewMethod|}(source)
+        System.Console.WriteLine(box)
+    End Sub
+
+    Private Shared Function NewMethod(source As List(Of String?)) As List(Of String?)
+        Return source
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestNullableDisabledDoesNotInventAReferenceMarker() As Task
+            Await TestInRegularAndScriptAsync(InVbNextOptions("Disable",
+"Class Program
+    Sub Main()
+        [|Dim x As (Id As Integer, Name As String) = (1, ""name"")|]
+        System.Console.WriteLine(x.Name)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim x As (Id As Integer, Name As String) = {|Rename:NewMethod|}()
+        System.Console.WriteLine(x.Name)
+    End Sub
+
+    Private Shared Function NewMethod() As (Id As Integer, Name As String)
+        Return (1, ""name"")
+    End Function
+End Class")
+        End Function
+
+        <Theory>
+        <InlineData("17.13")>
+        <InlineData("default")>
+        <InlineData("latest")>
+        Public Async Function TestLegacyLanguageKeepsNullableValueTupleElement(version As String) As Task
+            Await TestInRegularAndScriptAsync(InLegacy(version,
+"Class Program
+    Sub Main()
+        [|Dim x As (Id As Integer?, Name As String) = (1, ""name"")|]
+        System.Console.WriteLine(x.Name)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim x As (Id As Integer?, Name As String) = {|Rename:NewMethod|}()
+        System.Console.WriteLine(x.Name)
+    End Sub
+
+    Private Shared Function NewMethod() As (Id As Integer?, Name As String)
+        Return (1, ""name"")
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestNamedTupleLiteralKeepsNullableParameter() As Task
+            ' The tuple literal element has no flow state in the Visual Basic semantic model; the declared String?
+            ' contract must survive, or the call site gets BC42513.
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Shared Function GetName() As String?
+        Return Nothing
+    End Function
+
+    Sub Main()
+        Dim name As String? = GetName()
+        [|Dim pair As (Name As String?, Id As Integer) = (Name:=name, Id:=1)|]
+        System.Console.WriteLine(pair.Name)
+    End Sub
+End Class"),
+"Class Program
+    Shared Function GetName() As String?
+        Return Nothing
+    End Function
+
+    Sub Main()
+        Dim name As String? = GetName()
+        Dim pair As (Name As String?, Id As Integer) = {|Rename:NewMethod|}(name)
+        System.Console.WriteLine(pair.Name)
+    End Sub
+
+    Private Shared Function NewMethod(name As String?) As (Name As String?, Id As Integer)
+        Return (Name:=name, Id:=1)
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestNonNullableReferenceTupleElementStaysNotAnnotated() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim name As String = ""name""
+        [|Dim pair As (Name As String, Id As Integer) = (Name:=name, Id:=1)|]
+        System.Console.WriteLine(pair.Name)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim name As String = ""name""
+        Dim pair As (Name As String, Id As Integer) = {|Rename:NewMethod|}(name)
+        System.Console.WriteLine(pair.Name)
+    End Sub
+
+    Private Shared Function NewMethod(name As String) As (Name As String, Id As Integer)
+        Return (Name:=name, Id:=1)
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestMaybeNullFlowStateKeepsNullableParameter() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        [|System.Console.WriteLine(name)|]
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        {|Rename:NewMethod|}(name)
+    End Sub
+
+    Private Shared Sub NewMethod(name As String?)
+        System.Console.WriteLine(name)
+    End Sub
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestKnownNotNothingFlowStateStillNarrowsParameter() As Task
+            ' Existing behavior: where the flow state is known to be not Nothing, the parameter is not annotated.
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim name As String? = ""name""
+        [|System.Console.WriteLine(name)|]
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim name As String? = ""name""
+        {|Rename:NewMethod|}(name)
+    End Sub
+
+    Private Shared Sub NewMethod(name As String)
+        System.Console.WriteLine(name)
+    End Sub
+End Class")
         End Function
 
         Private Shared Function InNullableVbNext(code As String) As String
-            Return "<Workspace><Project Language=""Visual Basic"" CommonReferencesNet9=""true"" LanguageVersion=""vbnext""><CompilationOptions Nullable=""Enable"" /><Document><![CDATA[" & code & "]]></Document></Project></Workspace>"
+            Return InVbNextOptions("Enable", code)
+        End Function
+
+        Private Shared Function InVbNextOptions(nullable As String, code As String) As String
+            Return "<Workspace><Project Language=""Visual Basic"" CommonReferencesNet9=""true"" LanguageVersion=""vbnext""><CompilationOptions Nullable=""" & nullable & """ /><Document><![CDATA[" & code & "]]></Document></Project></Workspace>"
+        End Function
+
+        Private Shared Function InLegacy(version As String, code As String) As String
+            Return "<Workspace><Project Language=""Visual Basic"" CommonReferencesNet9=""true"" LanguageVersion=""" & version & """><Document><![CDATA[" & code & "]]></Document></Project></Workspace>"
         End Function
     End Class
 End Namespace

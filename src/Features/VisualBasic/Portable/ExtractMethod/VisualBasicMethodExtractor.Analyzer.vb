@@ -20,6 +20,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExtractMethod
 
                 Protected Overrides ReadOnly Property TreatOutAsRef As Boolean = True
 
+                ' The Visual Basic semantic model reports no flow state for some expressions that nullable analysis
+                ' covers, such as the elements of a tuple literal.  Such a reference is not evidence that a value declared
+                ' As String? is not Nothing, so the extracted parameter keeps the declared annotation.
+                Protected Overrides ReadOnly Property FlowStateNoneIsUnavailable As Boolean = True
+
                 Protected Overrides Function IsInPrimaryConstructorBaseType() As Boolean
                     Return False
                 End Function

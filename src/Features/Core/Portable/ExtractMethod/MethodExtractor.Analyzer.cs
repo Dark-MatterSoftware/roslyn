@@ -59,6 +59,15 @@ internal abstract partial class AbstractExtractMethodService<
             protected abstract bool TreatOutAsRef { get; }
 
             /// <summary>
+            /// Whether <see cref="NullableFlowState.None"/> on a reference means that the language's semantic model has no
+            /// flow state for that reference, even where nullable analysis runs.  When true, such a reference is not
+            /// evidence that the value is not null, so extract method keeps an explicitly annotated declaration annotated
+            /// instead of strengthening it.  It never makes a declaration nullable that was not declared nullable.
+            /// </summary>
+            protected virtual bool FlowStateNoneIsUnavailable
+                => false;
+
+            /// <summary>
             /// get type of the range variable symbol
             /// </summary>
             protected abstract ITypeSymbol? GetRangeVariableType(IRangeVariableSymbol symbol);
@@ -551,7 +560,8 @@ internal abstract partial class AbstractExtractMethodService<
                     // example, we want to treat it as non-null.
                     if (selectionOperation is not null &&
                         NullableHelpers.IsSymbolAssignedPossiblyNullValue(
-                            this.SemanticFacts, this.SemanticModel, selectionOperation, symbol, analysisRange, includeDeclaration: false, this.CancellationToken) == false)
+                            this.SemanticFacts, this.SemanticModel, selectionOperation, symbol, analysisRange, includeDeclaration: false,
+                            this.FlowStateNoneIsUnavailable, this.CancellationToken) == false)
                     {
                         return type.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
                     }
