@@ -30,7 +30,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Serialization
             writer.WriteBoolean(vbOptions.OptionExplicit)
             writer.WriteBoolean(vbOptions.OptionCompareText)
             writer.WriteBoolean(vbOptions.EmbedVbCoreRuntime)
-            ' NullableContext is the /nullable: value. The base NullableContextOptions property does not store it.
+            ' The common compilation-options writer does not emit nullable context.
             writer.WriteByte(CByte(vbOptions.NullableContext))
 
             ' save parse option for embedded types - My types

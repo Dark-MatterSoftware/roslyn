@@ -1405,10 +1405,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
         Public Overrides Property NullableContextOptions As NullableContextOptions
             Get
-                Return NullableContextOptions.Disable
+                Return _nullableContext
             End Get
             Protected Set(value As NullableContextOptions)
-                Throw New NotImplementedException()
+                _nullableContext = value
             End Set
         End Property
     End Class

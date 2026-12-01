@@ -17,6 +17,41 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.UnitTests
         Private Shared ReadOnly VbNext As VisualBasicParseOptions = TestOptions.Regular.WithLanguageVersion(LanguageVersion.VbNext)
 
         <Fact>
+        Public Sub LocalDeclarationTypeCarriesTheStoredAnnotation()
+            Dim compilation = CreateCompilation("
+Module Program
+    Sub Main()
+        Dim label As String? = Nothing
+        Dim count As Integer? = Nothing
+    End Sub
+End Module
+", options:=TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable), parseOptions:=VbNext)
+
+            Dim tree = compilation.SyntaxTrees.Single()
+            Dim model = compilation.GetSemanticModel(tree)
+            Dim stringLocal As ILocalSymbol = Nothing
+            Dim integerLocal As ILocalSymbol = Nothing
+            For Each node In tree.GetRoot().DescendantNodes()
+                Dim identifier = TryCast(node, Microsoft.CodeAnalysis.VisualBasic.Syntax.ModifiedIdentifierSyntax)
+                If identifier Is Nothing Then
+                    Continue For
+                End If
+
+                Dim local = DirectCast(model.GetDeclaredSymbol(identifier), ILocalSymbol)
+                If local.Name = "label" Then
+                    stringLocal = local
+                ElseIf local.Name = "count" Then
+                    integerLocal = local
+                End If
+            Next
+
+            Assert.Equal(NullableAnnotation.Annotated, stringLocal.NullableAnnotation)
+            Assert.Equal(NullableAnnotation.Annotated, stringLocal.Type.NullableAnnotation)
+            Assert.Equal(NullableAnnotation.None, integerLocal.NullableAnnotation)
+            Assert.Equal(SpecialType.System_Nullable_T, integerLocal.Type.OriginalDefinition.SpecialType)
+        End Sub
+
+        <Fact>
         Public Sub DeclarationTypesAgreeWithStoredAnnotations()
             Dim compilation = CreateCompilation("
 Public Class Customer

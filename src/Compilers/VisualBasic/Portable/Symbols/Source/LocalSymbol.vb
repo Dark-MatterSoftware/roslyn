@@ -419,7 +419,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
         Private ReadOnly Property ILocalSymbol_Type As ITypeSymbol Implements ILocalSymbol.Type
             Get
-                Return Me.Type
+                Return PublicTypeProjection.Project(Me.Type, _nullableAnnotation)
             End Get
         End Property
 

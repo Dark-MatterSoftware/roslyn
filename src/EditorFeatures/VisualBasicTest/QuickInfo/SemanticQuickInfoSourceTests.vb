@@ -140,6 +140,65 @@ End Module", code, position)
             End Using
         End Function
 
+        <Fact>
+        Public Async Function TestNullableReferenceLocalQuickInfoKeepsTheDeclaration() As Task
+            Dim code As String = Nothing
+            Dim position As Integer = Nothing
+            MarkupTestFile.GetPosition("
+Module M
+    Sub Main()
+        Dim label As String? = ""name""
+        System.Console.Write(lab$$el)
+        Dim count As Integer? = 1
+        System.Console.Write(count)
+    End Sub
+End Module", code, position)
+
+            Dim parseOptions = VisualBasicParseOptions.Default.WithLanguageVersion(LanguageVersion.VbNext)
+            Dim compilationOptions = New VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContext(NullableContextOptions.Enable)
+            Using workspace = EditorTestWorkspace.CreateVisualBasic(code, parseOptions, compilationOptions)
+                Await TestSharedAsync(workspace, position, MainDescription($"({FeaturesResources.local_variable}) label As String?"))
+            End Using
+        End Function
+
+        <Fact>
+        Public Async Function TestNullableValueLocalQuickInfoStaysAValueType() As Task
+            Dim code As String = Nothing
+            Dim position As Integer = Nothing
+            MarkupTestFile.GetPosition("
+Module M
+    Sub Main()
+        Dim count As Integer? = 1
+        System.Console.Write(cou$$nt)
+    End Sub
+End Module", code, position)
+
+            Dim parseOptions = VisualBasicParseOptions.Default.WithLanguageVersion(LanguageVersion.VbNext)
+            Dim compilationOptions = New VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContext(NullableContextOptions.Enable)
+            Using workspace = EditorTestWorkspace.CreateVisualBasic(code, parseOptions, compilationOptions)
+                Await TestSharedAsync(workspace, position, MainDescription($"({FeaturesResources.local_variable}) count As Integer?"))
+            End Using
+        End Function
+
+        <Fact>
+        Public Async Function TestLegacyLocalQuickInfoDoesNotAddAReferenceMarker() As Task
+            Dim code As String = Nothing
+            Dim position As Integer = Nothing
+            MarkupTestFile.GetPosition("
+Module M
+    Sub Main()
+        Dim label As String = ""name""
+        System.Console.Write(lab$$el)
+    End Sub
+End Module", code, position)
+
+            Dim parseOptions = VisualBasicParseOptions.Default.WithLanguageVersion(LanguageVersion.VisualBasic17_13)
+            Dim compilationOptions = New VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContext(NullableContextOptions.Enable)
+            Using workspace = EditorTestWorkspace.CreateVisualBasic(code, parseOptions, compilationOptions)
+                Await TestSharedAsync(workspace, position, MainDescription($"({FeaturesResources.local_variable}) label As String"))
+            End Using
+        End Function
+
         <Theory>
         <InlineData("ByRef", "ByRef")>
         <InlineData("ByRef ReadOnly", "ByRef ReadOnly")>

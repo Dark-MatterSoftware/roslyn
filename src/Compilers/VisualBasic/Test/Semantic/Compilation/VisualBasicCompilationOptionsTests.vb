@@ -542,6 +542,19 @@ BC2042: The options /vbruntime* and /target:module cannot be combined.
         End Sub
 
         <Fact>
+        Public Sub SharedNullableContextOptionsMatchesNullableContext()
+            Dim disabled = New VisualBasicCompilationOptions(OutputKind.ConsoleApplication)
+            Assert.Equal(NullableContextOptions.Disable, disabled.NullableContext)
+            Assert.Equal(disabled.NullableContext, disabled.NullableContextOptions)
+
+            Dim enabled = disabled.WithNullableContext(NullableContextOptions.Enable)
+            Assert.Equal(NullableContextOptions.Enable, enabled.NullableContext)
+            Assert.Equal(enabled.NullableContext, enabled.NullableContextOptions)
+            Assert.Equal(NullableContextOptions.Disable, disabled.NullableContextOptions)
+            Assert.NotEqual(enabled, disabled)
+        End Sub
+
+        <Fact>
         Public Sub WithCryptoPublicKey()
             Dim options = New VisualBasicCompilationOptions(OutputKind.ConsoleApplication)
 
