@@ -2,6 +2,14 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 3 P5 stopped before Sandbox
+
+This section supersedes the statement that the next assignment is to start P5 when memory allows. The frozen packages remain accepted. P5 did not run.
+
+On November 30, 2026 the preflight measured 4,598 MiB free physical memory. The Sandbox threshold is 8,192 MiB, so 3,595 MiB more free physical memory is required. Windows Sandbox was not launched. The SDK installer was not executed. The frozen ZIP and nupkg still match the accepted hashes, and the prepared P5 copies match those originals. No pagefile, virtualization, or host NuGet setting was changed.
+
+P5 and P3 remain open. Preview 3 is not ready for public-release authorization. The next assignment is the same P5 session after the owner frees enough physical memory to meet the threshold immediately before launch.
+
 ## Current status — Preview 3 packaged, not published
 
 This section supersedes the statement that packaging is not authorized. The compiler candidate and P1 remain accepted. The compiler was not rebuilt.

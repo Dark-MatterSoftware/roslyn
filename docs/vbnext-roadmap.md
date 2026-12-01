@@ -16,7 +16,7 @@ Release order from here:
 4. Documentation reconciliation — recorded with the Preview 3 preparation.
 5. Preview 3 compiler construction — constructed at `05004873e854b2a09a7ed379a321a1c861cd8084`. Version alignment only. The candidate is accepted.
 6. Coordinated ZIP and NuGet packaging — built from the frozen candidate. Not published.
-7. Distribution verification — development-machine checks passed on the frozen ZIP and nupkg. P5 remains open.
+7. Distribution verification — development-machine checks passed on the frozen ZIP and nupkg. P5 remains open. The November 30 preflight stopped at 4,598 MiB free physical memory, and Sandbox was not launched.
 8. Public Preview 3 authorization and publication — pending.
 9. P3 and the published NuGet identity check — pending publication.
 10. RoslynDev verification of the current compiler — later IDE track.

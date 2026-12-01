@@ -60,7 +60,7 @@ Use the frozen Preview 3 ZIP or the frozen nupkg, not a rebuild in the same step
 
 ## P5
 
-Mandatory before publication. Not run. Inputs for the frozen ZIP and nupkg are prepared, and Sandbox was not started. One Sandbox session may cover both channels if the steps stay in this order. The development machine had less than 8 GiB free physical memory when those inputs were prepared, so the session was not ready to start. The SDK installer is `D:\Development\VBNext\Archive\LegacyTestProjects\VbNextSandbox\input\dotnet-sdk-10.0.403-win-x64.exe`, SHA-256 `C71A1710BF3B931318E24A58C8414C1B4CC5D4FCAC4510C07965C64083846332`. Do not start Sandbox below 8 GiB free physical memory.
+Mandatory before publication. Not run. Inputs for the frozen ZIP and nupkg are prepared, and Sandbox was not started. One Sandbox session may cover both channels if the steps stay in this order. On November 30, 2026 a later preflight measured 4,598 MiB free physical memory. Sandbox was not launched. Another 3,595 MiB of free physical memory is required before the session can start. The SDK installer is `D:\Development\VBNext\Archive\LegacyTestProjects\VbNextSandbox\input\dotnet-sdk-10.0.403-win-x64.exe`, SHA-256 `C71A1710BF3B931318E24A58C8414C1B4CC5D4FCAC4510C07965C64083846332`. Do not start Sandbox below 8 GiB free physical memory.
 
 1. Record the clean environment. No VB.Next import, package, or experimental hive is present.
 2. Install only that SDK. Do not install the host's other SDKs and do not copy the repo.
