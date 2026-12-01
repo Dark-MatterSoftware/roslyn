@@ -19,8 +19,8 @@ Release order from here:
 7. Distribution verification — development-machine checks passed. P5 is accepted from clean-machine run `20261201-055836`.
 8. Public Preview 3 publication — published. Tag `vbnext-v1.0.0-preview.3` points at `25469cfc69718129514c605d1c6b26a9449a82f6`.
 9. P3 and the published NuGet identity check — accepted. The served package adds a NuGet.org repository signature and keeps the 47 compiler files.
-10. RoslynDev verification of the current compiler — classification, completion, Quick Info, and Go To Definition were observed, and 17.13 `Into` reports `BC36716`. The experimental targets forward `Nullable`, and the workspace serializer carries that context to the live editor. With nullable references enabled, `String?` is accepted and an unguarded use reports `BC42512`.
-11. Remaining IDE gaps: language service, designers, debugging, Edit and Continue, Hot Reload — later IDE track.
+10. RoslynDev verification of the current compiler — IDE-1, including IDE-1a, IDE-1b, and IDE-1c, is formally owner-accepted and closed. Classification, completion, Quick Info, and Go To Definition were observed, and 17.13 `Into` reports `BC36716`. The experimental targets forward `Nullable`, and the workspace serializer carries that context to the live editor. With nullable references enabled, `String?` is accepted and an unguarded use reports `BC42512`. Three integration limits were retained for IDE-2: local Quick Info omitted the reference marker, the base nullable-context property reported `Disable`, and the protected launch script does not set `RoslynHive`. The published Preview 3 package still needs a response file for a property-only `Nullable` setting.
+11. Remaining IDE gaps: designers, debugging, Edit and Continue, and Hot Reload stay on a later IDE track. IDE-2 is the authorized editor and language-service integration.
 12. Public Visual Studio identity and deployment — later, and not a Preview 3 gate.
 13. Desktop and server production readiness.
 14. VB.Next 1.0.
