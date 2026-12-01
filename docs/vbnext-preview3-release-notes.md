@@ -68,3 +68,5 @@ A security problem that appears only with this compiler or with `LangVersion` `v
 - SHA-256: `0eb7454a3272b563b184384d99ff0ebf756d38716677807e4064d13ce6b39712`
 - NuGet package: `VbNext.Compilers.Toolset` `1.0.0-preview.3`
 - Frozen package SHA-256: `30562e8378af6fef9b74eccabc50e5ec8e5adbdaf544863682ec4bce7ecd2b83`
+- Served package SHA-256: `b004c781784881a5edc0ff80ed67005fbd2f5c6e6631799e368fe1deae01849d`
+- NuGet.org adds a repository signature. The 47 compiler files are unchanged.
