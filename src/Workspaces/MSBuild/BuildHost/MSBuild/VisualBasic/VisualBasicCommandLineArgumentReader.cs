@@ -47,6 +47,7 @@ internal sealed class VisualBasicCommandLineArgumentReader : CommandLineArgument
         AddIfTrue("netcf", Project.ReadPropertyBool(PropertyNames.TargetCompactFramework));
         AddIfTrue("nostdlib", Project.ReadPropertyBool(PropertyNames.NoCompilerStandardLib));
         AddIfNotNullOrWhiteSpace("nowarn", Project.ReadPropertyString(PropertyNames.NoWarn));
+        AddIfNotNullOrWhiteSpace("nullable", Project.ReadPropertyString(PropertyNames.Nullable));
         AddIfTrue("nowarn", Project.ReadPropertyBool(PropertyNames._NoWarnings));
         AddIfTrue("optimize", Project.ReadPropertyBool(PropertyNames.Optimize));
         AddIfNotNullOrWhiteSpace("out", Project.ReadItemsAsString(PropertyNames.IntermediateAssembly));

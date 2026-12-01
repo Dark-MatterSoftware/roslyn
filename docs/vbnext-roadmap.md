@@ -19,7 +19,7 @@ Release order from here:
 7. Distribution verification — development-machine checks passed. P5 is accepted from clean-machine run `20261201-055836`.
 8. Public Preview 3 publication — published. Tag `vbnext-v1.0.0-preview.3` points at `25469cfc69718129514c605d1c6b26a9449a82f6`.
 9. P3 and the published NuGet identity check — accepted. The served package adds a NuGet.org repository signature and keeps the 47 compiler files.
-10. RoslynDev verification of the current compiler — the current source is deployed in the Insiders `RoslynDev` hive, and the out-of-process host loaded it. Classification, completion, Quick Info, and Go To Definition were observed. Live analysis rejects 17.13 `Into` with `BC36716`. It does not apply the project's nullable response file, so `String?` still reports `BC33101` and `BC30311`.
+10. RoslynDev verification of the current compiler — classification, completion, Quick Info, and Go To Definition were observed, and 17.13 `Into` reports `BC36716`. The experimental targets now forward `Nullable` and the response file on the design-time command line. The live editor still reports `BC33101` for `String?`.
 11. Remaining IDE gaps: language service, designers, debugging, Edit and Continue, Hot Reload — later IDE track.
 12. Public Visual Studio identity and deployment — later, and not a Preview 3 gate.
 13. Desktop and server production readiness.

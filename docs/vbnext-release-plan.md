@@ -24,7 +24,7 @@ The next public version is `1.0.0-preview.3`. The version-aligned compiler was c
 
 P1 at `b64b4bc58da8c15bc3a43159bf43fdaf0f5289ec` remains the accepted suite result for the implementation it covered: 32,449 passed, 0 failed, 290 skipped, 32,739 results. A new compiler binary needs its own acceptance. P5 is formally accepted for those exact bytes from clean-machine run `20261201-055836`. The November 4 clean-machine pass does not satisfy it. P3 remains mandatory after publication: the SHA-256 on the release page must match the ZIP downloaded from that page. Neither gate is waived.
 
-NuGet distribution is the existing `VbNext.Compilers.Toolset` package, not unstarted Beta 1 work. A custom SDK is not required. Visual Studio integration is the existing experimental RoslynDev track. The current compiler source is deployed there, and the out-of-process host loaded it. Classification, completion, Quick Info, and Go To Definition were observed. Live 17.13 `Into` reports `BC36716`. Live `String?` still reports `BC33101` and `BC30311`. Historical designer and debugging evidence used the older compiler. A public VSIX is not complete.
+NuGet distribution is the existing `VbNext.Compilers.Toolset` package, not unstarted Beta 1 work. A custom SDK is not required. Visual Studio integration is the existing experimental RoslynDev track. Classification, completion, Quick Info, and Go To Definition were observed. Live 17.13 `Into` reports `BC36716`. The experimental targets now put `Nullable` on the design-time command line. The live editor still reports `BC33101` for `String?`. Historical designer and debugging evidence used the older compiler. A public VSIX is not complete.
 
 ## 1. Release strategy
 

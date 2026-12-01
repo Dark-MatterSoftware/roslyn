@@ -119,6 +119,18 @@ namespace Microsoft.CodeAnalysis.BuildTasks
             get { return _store.GetOrDefault(nameof(NoWarnings), false); }
         }
 
+        public string? Nullable
+        {
+            set
+            {
+                if (!string.IsNullOrEmpty(value))
+                {
+                    _store[nameof(Nullable)] = value;
+                }
+            }
+            get { return (string?)_store[nameof(Nullable)]; }
+        }
+
         public string? OptionCompare
         {
             set { _store[nameof(OptionCompare)] = value; }
@@ -566,6 +578,8 @@ namespace Microsoft.CodeAnalysis.BuildTasks
                     commandLine.AppendSwitchIfNotNull("/sqmsessionguid:", this.VsSessionGuid);
                 }
             }
+
+            commandLine.AppendSwitchIfNotNull("/nullable:", this.Nullable);
 
             // It's a good idea for the response file to be the very last switch passed, just 
             // from a predictability perspective.  It also solves the problem that a dogfooder

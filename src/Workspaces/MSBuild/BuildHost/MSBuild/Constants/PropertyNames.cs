@@ -37,6 +37,7 @@ internal static class PropertyNames
     public const string NoCompilerStandardLib = nameof(NoCompilerStandardLib);
     public const string NonExistentFile = nameof(NonExistentFile);
     public const string NoWarn = nameof(NoWarn);
+    public const string Nullable = nameof(Nullable);
     public const string _NoWarnings = nameof(_NoWarnings);
     public const string Optimize = nameof(Optimize);
     public const string OptionCompare = nameof(OptionCompare);
