@@ -1,6 +1,6 @@
 # VB.Next 1.0.0 Preview 3
 
-Release title: **VB.Next 1.0.0 Preview 3**. Intended tag: `vbnext-v1.0.0-preview.3`, annotated on the publication commit of `vbnext/main`. Marked as a pre-release when published.
+Release title: **VB.Next 1.0.0 Preview 3**. Tag: `vbnext-v1.0.0-preview.3`, annotated on this publication commit of `vbnext/main`. This is a pre-release.
 
 ---
 
