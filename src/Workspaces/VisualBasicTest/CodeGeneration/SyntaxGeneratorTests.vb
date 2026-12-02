@@ -4018,6 +4018,47 @@ End Namespace"
             AssertGeneratedTuple(compilation, "Nested", "(Outer As(System.Int32, System.String?), Count As System.Int32)")
         End Sub
 
+        <Fact>
+        Public Sub GeneratedArrayTypes_KeepNullableMarkers()
+            ' IDE-2P (t452u, t453u): a ? after an array rank annotates the array (String()?). The generator writes it without
+            ' an exception and keeps the element, nested, generic and multidimensional annotations.
+            Dim parseOptions = VisualBasicParseOptions.Default.WithLanguageVersion(LanguageVersion.VbNext)
+            Dim compilationOptions = New VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContext(NullableContextOptions.Enable).WithParseOptions(parseOptions)
+            Dim source = "
+Imports System.Collections.Generic
+Class Holder
+    Public Plain As String()
+    Public Elements As String?()
+    Public Reference As String()?
+    Public Both As String?()?
+    Public Jagged As String?()()?
+    Public Inner As String()?()
+    Public Grid As String?(,)?
+    Public Generic As List(Of String?)()?
+    Public Values As Integer()?
+End Class"
+            Dim compilation = VisualBasicCompilation.Create(
+                "array-generation",
+                {VisualBasicSyntaxTree.ParseText(source, parseOptions)},
+                {NetFramework.mscorlib},
+                compilationOptions)
+            Assert.Empty(compilation.GetDiagnostics().Where(Function(diagnostic) diagnostic.Severity = DiagnosticSeverity.Error))
+
+            AssertGeneratedTuple(compilation, "Plain", "System.String()")
+            AssertGeneratedTuple(compilation, "Elements", "System.String?()")
+            AssertGeneratedTuple(compilation, "Reference", "System.String()?")
+            AssertGeneratedTuple(compilation, "Both", "System.String?()?")
+            AssertGeneratedTuple(compilation, "Jagged", "System.String?()()?")
+            AssertGeneratedTuple(compilation, "Inner", "System.String()?()")
+            AssertGeneratedTuple(compilation, "Grid", "System.String?(,)?")
+            AssertGeneratedTuple(compilation, "Generic", "Global.System.Collections.Generic.List(Of System.String?)()?")
+            AssertGeneratedTuple(compilation, "Values", "System.Int32()?")
+
+            ' The generated spelling parses back to the same shape.
+            Dim reparsed = SyntaxFactory.ParseTypeName("System.String?()()?", options:=parseOptions)
+            Assert.False(reparsed.ContainsDiagnostics)
+            Assert.Equal("System.String?()()?", reparsed.ToString())
+        End Sub
         Private Shared Sub AssertGeneratedTuple(compilation As Compilation, fieldName As String, expected As String)
             Dim field = compilation.GetTypeByMetadataName("Holder").GetMembers(fieldName).OfType(Of IFieldSymbol)().Single()
             Dim syntax = field.Type.GenerateTypeSyntax(compilation:=compilation)

@@ -2,9 +2,11 @@
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
+Imports System.Text.RegularExpressions
 Imports Microsoft.CodeAnalysis.CodeRefactorings
 Imports Microsoft.CodeAnalysis.CodeRefactorings.ExtractMethod
 Imports Microsoft.CodeAnalysis.Editor.UnitTests.CodeActions
+Imports Microsoft.CodeAnalysis.VisualBasic
 
 Namespace Microsoft.CodeAnalysis.Editor.VisualBasic.UnitTests.CodeRefactorings.ExtractMethod
     ''' <summary>
@@ -347,10 +349,31 @@ End Class")
 
         <Fact>
         Public Async Function TestNullableReferenceArrayCreationElement() As Task
-            ' IDE-2O.3, VB-030: the generated types keep the element annotation of the array creation.
-            ' Statement extraction is used because extracting an array-creation expression hits a known limitation that predates
-            ' IDE-2O.3: the expression's flow state is reported as MaybeNull and the type generator cannot write a top-level
-            ' annotated array, even for New String() {"x"}.
+            ' IDE-2O.3, VB-030: the generated return type keeps the element annotation of the array creation.
+            ' IDE-2P (t453u): restored expression selection. A successful array creation is NotNull, so the return type has no
+            ' top-level ?. The expected name is GetCells, the established name for a value assigned to cells.
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim cells = [|New String?() {Nothing}|]
+        System.Console.WriteLine(cells.Length)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim cells = {|Rename:GetCells|}()
+        System.Console.WriteLine(cells.Length)
+    End Sub
+
+    Private Shared Function GetCells() As String?()
+        Return New String?() {Nothing}
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestNullableReferenceArrayCreationElementStatement() As Task
+            ' IDE-2O.3, VB-030: statement extraction keeps the element annotation of the array creation.
             Await TestInRegularAndScriptAsync(InNullableVbNext(
 "Class Program
     Sub Main()
@@ -369,6 +392,211 @@ End Class"),
     End Function
 End Class")
         End Function
+
+        ' IDE-2P (t453u): extracting an array-creation expression keeps the element annotations and the NotNull array result.
+        <Theory>
+        <InlineData("New String() {""x""}", "String()")>
+        <InlineData("New Integer() {1}", "Integer()")>
+        <InlineData("New Integer?() {Nothing}", "Integer?()")>
+        <InlineData("New String?()() {New String?() {Nothing}}", "String?()()")>
+        <InlineData("New String?(,) {{Nothing}}", "String?(,)")>
+        <InlineData("New List(Of String?)() {New List(Of String?)()}", "List(Of String?)()")>
+        Public Async Function TestArrayCreationExpressionIsNotNull(expression As String, expectedType As String) As Task
+            Await TestArrayCreationExtractionAsync(AddressOf InNullableVbNext, expression, expectedType, expression)
+        End Function
+
+        <Fact>
+        Public Async Function TestTupleElementArrayCreationExpressionIsNotNull() As Task
+            Await TestArrayCreationExtractionAsync(AddressOf InNullableVbNext, "New (String?, Integer)() {(Nothing, 1)}", "(String?, Integer)()", "New(String?, Integer)() {(Nothing, 1)}")
+        End Function
+
+        ' IDE-2P (t452u): the generator exception is gone in every configuration. Without vbnext annotations nothing is written.
+        <Theory>
+        <InlineData("Enable")>
+        <InlineData("Annotations")>
+        <InlineData("Warnings")>
+        <InlineData("Disable")>
+        Public Async Function TestOrdinaryArrayCreationExpressionInEachNullableContext(nullable As String) As Task
+            Await TestArrayCreationExtractionAsync(Function(code) InVbNextOptions(nullable, code), "New String() {""x""}", "String()", "New String() {""x""}",
+                nullable:=DirectCast([Enum].Parse(GetType(NullableContextOptions), nullable), NullableContextOptions))
+        End Function
+
+        <Fact>
+        Public Async Function TestOrdinaryArrayCreationExpressionInLegacy() As Task
+            Await TestArrayCreationExtractionAsync(Function(code) InLegacy("17.13", code), "New String() {""x""}", "String()", "New String() {""x""}",
+                LanguageVersion.VisualBasic17_13, NullableContextOptions.Disable)
+        End Function
+
+        Private Async Function TestArrayCreationExtractionAsync(project As Func(Of String, String), expression As String, expectedType As String, expectedReturn As String,
+                                                                Optional languageVersion As LanguageVersion = LanguageVersion.VbNext,
+                                                                Optional nullable As NullableContextOptions = NullableContextOptions.Enable) As Task
+            Dim source = "Imports System.Collections.Generic
+Class Program
+    Sub Main()
+        Dim cells = [|" & expression & "|]
+        System.Console.WriteLine(cells.Length)
+    End Sub
+End Class"
+            Dim expected = "Imports System.Collections.Generic
+Class Program
+    Sub Main()
+        Dim cells = {|Rename:GetCells|}()
+        System.Console.WriteLine(cells.Length)
+    End Sub
+
+    Private Shared Function GetCells() As " & expectedType & "
+        Return " & expectedReturn & "
+    End Function
+End Class"
+            Await TestInRegularAndScriptAsync(project(source), expected)
+            AssertExtractionKeepsDiagnostics(source, expected, languageVersion, nullable)
+        End Function
+
+        <Fact>
+        Public Async Function TestNullableArrayReferenceKeepsTopLevelAnnotation() As Task
+            ' IDE-2P (t453u): a genuinely nullable array reference keeps its top-level ?, in the parameter and the return.
+            Dim source = "Class Program
+    Sub Main(words As String()?)
+        Dim cells = [|words|]
+        System.Console.WriteLine(cells?.Length)
+    End Sub
+End Class"
+            Dim expected = "Class Program
+    Sub Main(words As String()?)
+        Dim cells = {|Rename:GetCells|}(words)
+        System.Console.WriteLine(cells?.Length)
+    End Sub
+
+    Private Shared Function GetCells(words As String()?) As String()?
+        Return words
+    End Function
+End Class"
+            Await TestInRegularAndScriptAsync(InNullableVbNext(source), expected)
+            AssertExtractionKeepsDiagnostics(source, expected)
+        End Function
+
+        <Fact>
+        Public Async Function TestMaybeNothingArrayExpressionKeepsTopLevelAnnotation() As Task
+            ' IDE-2P (t453u): an array expression that may be Nothing keeps MaybeNull and the top-level ?.
+            Dim source = "Class Program
+    Sub Main(flag As Boolean)
+        Dim cells = [|If(flag, New String() {""x""}, Nothing)|]
+        System.Console.WriteLine(cells?.Length)
+    End Sub
+End Class"
+            Dim expected = "Class Program
+    Sub Main(flag As Boolean)
+        Dim cells = {|Rename:GetCells|}(flag)
+        System.Console.WriteLine(cells?.Length)
+    End Sub
+
+    Private Shared Function GetCells(flag As Boolean) As String()?
+        Return If(flag, New String() {""x""}, Nothing)
+    End Function
+End Class"
+            Await TestInRegularAndScriptAsync(InNullableVbNext(source), expected)
+            AssertExtractionKeepsDiagnostics(source, expected)
+        End Function
+
+        ' IDE-2P (t453u): a generated parameter keeps the full array annotation. Bounds on the identifier cannot carry a
+        ' ? that annotates the array, so such a parameter keeps the array type in its As clause.
+        <Theory>
+        <InlineData("String()", "words() As String")>
+        <InlineData("String?()", "words() As String?")>
+        <InlineData("String()?", "words As String()?")>
+        <InlineData("String?()?", "words As String?()?")>
+        <InlineData("String?()()?", "words As String?()()?")>
+        <InlineData("String()?()", "words As String()?()")>
+        <InlineData("String?(,)?", "words As String?(,)?")>
+        Public Async Function TestArrayParameterKeepsAnnotations(declared As String, expectedParameter As String) As Task
+            Dim source = "Class Program
+    Sub Main(words As " & declared & ")
+        [|System.Console.WriteLine(words)|]
+    End Sub
+End Class"
+            Dim expected = "Class Program
+    Sub Main(words As " & declared & ")
+        {|Rename:NewMethod|}(words)
+    End Sub
+
+    Private Shared Sub NewMethod(" & expectedParameter & ")
+        System.Console.WriteLine(words)
+    End Sub
+End Class"
+            Await TestInRegularAndScriptAsync(InNullableVbNext(source), expected)
+            AssertExtractionKeepsDiagnostics(source, expected)
+        End Function
+
+        <Fact>
+        Public Async Function TestArrayParameterInLegacyKeepsIdentifierBounds() As Task
+            ' IDE-2P (t453u): legacy Visual Basic keeps the existing identifier form.
+            Dim source = "Class Program
+    Sub Main(words As String())
+        [|System.Console.WriteLine(words)|]
+    End Sub
+End Class"
+            Dim expected = "Class Program
+    Sub Main(words As String())
+        {|Rename:NewMethod|}(words)
+    End Sub
+
+    Private Shared Sub NewMethod(words() As String)
+        System.Console.WriteLine(words)
+    End Sub
+End Class"
+            Await TestInRegularAndScriptAsync(InLegacy("17.13", source), expected)
+            AssertExtractionKeepsDiagnostics(source, expected, LanguageVersion.VisualBasic17_13, NullableContextOptions.Disable)
+        End Function
+
+        <Fact>
+        Public Async Function TestByRefArrayParameterKeepsTopLevelAnnotation() As Task
+            ' IDE-2P (t453u, t454u): the extracted local keeps the array annotation with its initializer, and the generated
+            ' program parses and compiles with the diagnostics of the original.
+            Dim source = "Class Program
+    Sub Main(words As String()?)
+        [|words = Nothing
+        System.Console.WriteLine(words)|]
+        System.Console.WriteLine(words)
+    End Sub
+End Class"
+            Dim expected = "Class Program
+    Sub Main(words As String()?)
+        words = {|Rename:NewMethod|}()
+        System.Console.WriteLine(words)
+    End Sub
+
+    Private Shared Function NewMethod() As String()?
+        Dim words As String()? = Nothing
+        System.Console.WriteLine(words)
+        Return words
+    End Function
+End Class"
+            Await TestInRegularAndScriptAsync(InNullableVbNext(source), expected)
+            AssertExtractionKeepsDiagnostics(source, expected)
+        End Function
+
+        ''' <summary>
+        ''' IDE-2P (t453u, t454u): the original and the extracted program both parse and compile, and extraction adds or
+        ''' removes no diagnostic.
+        ''' </summary>
+        Private Shared Sub AssertExtractionKeepsDiagnostics(original As String, extracted As String,
+                                                            Optional languageVersion As LanguageVersion = LanguageVersion.VbNext,
+                                                            Optional nullable As NullableContextOptions = NullableContextOptions.Enable)
+            Dim describe =
+                Function(code As String) As String
+                    Dim tree = VisualBasicSyntaxTree.ParseText(code, VisualBasicParseOptions.Default.WithLanguageVersion(languageVersion))
+                    Assert.Empty(tree.GetDiagnostics())
+                    Dim compilation = VisualBasicCompilation.Create("Extracted", {tree}, Basic.Reference.Assemblies.Net90.References.All,
+                        New VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContext(nullable))
+                    Dim diagnostics = compilation.GetDiagnostics().Where(Function(d) d.Severity <> DiagnosticSeverity.Hidden).ToArray()
+                    Assert.DoesNotContain(diagnostics, Function(d) d.Severity = DiagnosticSeverity.Error)
+                    Return String.Join(" ", diagnostics.Select(Function(d) d.Id))
+                End Function
+
+            Dim before = describe(original.Replace("[|", "").Replace("|]", ""))
+            Dim after = describe(Regex.Replace(extracted, "\{\|Rename:(\w+)\|\}", "$1"))
+            Assert.Equal(before, after)
+        End Sub
 
         <Fact>
         Public Async Function TestNestedNullableTupleDeclaration() As Task
