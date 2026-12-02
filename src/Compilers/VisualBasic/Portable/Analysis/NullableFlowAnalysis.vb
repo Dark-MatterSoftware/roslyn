@@ -274,6 +274,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Friend ReadOnly BodyProofs As New Dictionary(Of MethodSymbol, BodyProof)()
 
             ''' <summary>
+            ''' Tests only: called with each method just before its body proof is computed, so a test can end a proof
+            ''' computation with an exception. Every access holds the lock on this object.
+            ''' </summary>
+            Friend ProofStartingForTesting As Action(Of MethodSymbol)
+
+            ''' <summary>
             ''' The method bodies each thread is analyzing, keyed by managed thread id. Recursion is a property of one
             ''' call chain, so only the calling thread's own chain can form a cycle. A body that another thread is
             ''' analyzing at the same time is not a cycle. Every access holds the lock on this object. A chain is
@@ -526,6 +532,17 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     End SyncLock
                 End If
             End Try
+        End Sub
+
+        ''' <summary>
+        ''' Tests only: <paramref name="callback"/> is called with each method of <paramref name="compilation"/> just before
+        ''' its body proof is computed. Nothing removes the callback.
+        ''' </summary>
+        Friend Shared Sub SetProofStartingForTesting(compilation As VisualBasicCompilation, callback As Action(Of MethodSymbol))
+            Dim stored = Facts.GetOrCreateValue(compilation)
+            SyncLock stored
+                stored.ProofStartingForTesting = callback
+            End SyncLock
         End Sub
 
         ''' <summary>
@@ -3489,6 +3506,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
             Dim key = method.OriginalDefinition
             Dim stored = Facts.GetOrCreateValue(key.DeclaringCompilation)
+            Dim starting As Action(Of MethodSymbol)
             SyncLock stored
                 Dim cached As BodyProof = Nothing
                 If stored.TryGetProof(key, cached) Then
@@ -3501,12 +3519,19 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     NoteCycle(stored.ChainOnThisThread(), key)
                     Return BodyProof.Cyclic
                 End If
+
+                starting = stored.ProofStartingForTesting
             End SyncLock
 
             Dim result As BodyProof = Nothing
+            Dim completed = False
             Dim binding = BindingDiagnosticBag.GetInstance(withDiagnostics:=True, withDependencies:=False)
             Dim diagnostics = DiagnosticBag.GetInstance()
             Try
+                If starting IsNot Nothing Then
+                    starting(key)
+                End If
+
                 Dim sourceMethod = TryCast(key, SourceMethodSymbol)
                 If sourceMethod IsNot Nothing AndAlso sourceMethod.BlockSyntax IsNot Nothing Then
                     Dim body = key.GetBoundMethodBody(Nothing, binding)
@@ -3520,10 +3545,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                         walker.FinishPass()
                     End If
                 End If
+
+                completed = True
             Finally
                 SyncLock stored
                     ' Read the proof before leaving: leaving the outermost body ends the chain and its cyclic proofs.
-                    If Not stored.TryGetProof(key, result) Then
+                    ' A computation that ended with an exception proved nothing, so nothing is recorded for it and a later
+                    ' analysis computes the proof again. Only a completed computation that published no proof, because the
+                    ' method has no body to walk, records the empty proof.
+                    If Not stored.TryGetProof(key, result) AndAlso completed Then
                         result = New BodyProof()
                         stored.RecordProof(key, result)
                     End If
