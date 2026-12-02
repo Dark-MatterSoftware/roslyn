@@ -400,6 +400,39 @@ On December 2, 2026, the owner formally accepted IDE-2M.1a, the IDE-2M.1b correc
 - Proof recursion depth. Body proofs are computed by nested recursion along call chains. With nullable warnings enabled, an acyclic chain of 1,000 calls between source methods overflows the stack of a default 1 MB thread, including on the command line. The defect predates IDE-2M. With nullable analysis disabled the same source compiles. It is open, and its correction needs an owner decision.
 - Type syntax in expressions. With annotations on, `?` on a reference type or a non-`Structure` type parameter reports BC33101 in array creation (`New String?() {}`, `New (T?, String)() {}`), in object creation type arguments (`New List(Of String?)()`), and in `CType`, `DirectCast`, and `GetType`. Tuple and non-tuple element types behave the same. The positions listed under [Syntax](#syntax) do not name these contexts, so no binding change was made. Whether they are annotation contexts was an open specification decision. The owner decided it in IDE-2O; see [Expression type contexts](#expression-type-contexts-ide-2o3).
 
+### IDE-2O decisions and corrections
+
+On December 2, 2026, by owner authorization t450u, the owner formally accepted IDE-2N.3 (`a186bc52b06`, tests `7d23735c332`) and authorized the corrections below. The A1 bound-tree memoization experiment is not approved for production and is not published. Residual risk C stays closed within its demonstrated scope. Residual risks A and B keep their accepted status. IDE-2 remains open, and Preview 4 is not constructed. The mission and the versioning policy are unchanged.
+
+- **Generic-name annotation ownership** (IDE-2O.1, `a08832fda4a`, tests `45866922c7c`). This implements the approved IDE-2M.3 architecture (approach A) and corrects IDE-2M.3.
+  - An annotated use of a generic name inside its own definition is a per-use identity construction equal to the definition. Examples are `Box(Of T?)` or `Box(Of T)` inside `Box(Of T)`, including generic types nested in generic types and their containing types.
+  - The shared source or metadata definition is never written.
+  - Each use keeps its own annotations through binding, metadata import, member substitution, retargeting and constraint checking. Emission translates the use to its definition, keeps the CLR signature, and is independent of declaration and query order.
+  - Default equality, hashing and CLR identity are those of the definition. `IncludeNullability` distinguishes differently annotated uses.
+- **Body proofs** (IDE-2O.2, `292e6e22007`, tests `b9fc749e676`). This corrects the IDE-2N proof recursion depth defect and the IDE-2M.1b quadratic cost for the measured rings.
+  - A body proof (non-`Nothing` return, no normal exit, parameters not `Nothing` on exit) is a set of guarantees whose initial state is the empty proof.
+  - Proofs are computed per strongly connected component of the source call graph, callees before callers. The graph is a syntactic over-approximation of the reachable calls in each body, and it is discovered iteratively.
+  - Each component is re-analysed with the existing flow walker in a deterministic worklist, and each result is joined into the previous one until nothing grows. A backward `GoTo` is walked to convergence.
+  - A component publishes all of its results at once, after convergence. A cancelled or interrupted computation publishes nothing.
+  - No recursion grows with the length of a call chain, and no depth limit, thread-stack enlargement or lock held during analysis is used.
+  - Precision boundary: a guarantee is published only if a full analysis supports it under weaker callee assumptions. A cycle cannot establish a guarantee that no path supports. A larger component can only make a result more conservative. This does not claim that every compiler stack overflow is eliminated; deep expression nesting is separate.
+  - The intentional flow differences:
+    - A member of a guarded cycle is proved instead of conservatively warned.
+    - A result that depends on a backward `GoTo` inside a cycle now warns (`BC42511`, `BC42510`), where the earlier single pass missed it.
+- **Expression type contexts** (IDE-2O.3, specification `e4556fc8d49`, production `ca3acc62db6`, tests `2e43c8d5389`). These are implemented as described in [Expression type contexts](#expression-type-contexts-ide-2o3). With annotations off, and in 17.13, `default` and `latest`, the diagnostics are unchanged. The annotated and unannotated programs emit byte-identical deterministic images.
+- **Limitations recorded by IDE-2O:**
+  - An array-creation expression has no flow state of its own, and its type information reports `MaybeNull`. This predates IDE-2O.
+  - For the same reason, Extract Method on an array-creation expression throws in the type generator, even for `New String() {"x"}`. Statement extraction keeps `String?()`. This predates IDE-2O and is not corrected. A bounded generator correction would need an owner decision.
+  - The published Preview 3 compiler has the proof recursion depth defect. A proposed known-issue addition awaits owner review, and the public notice is unchanged.
+    - Through the compiler API on a default 1 MB thread, a 750-method chain overflows the stack, while 500 compiles.
+    - With `_MYTYPE=Empty`, `vbc.exe` compiles 2,000 and overflows at 4,000. With `/parallel-`, it overflows at 1,000.
+    - With nullable analysis disabled, 4,000 compiles.
+    - With the default `My` template, Preview 3 overflows even on a trivial file. That is the constructor defect of issue #1, which IDE-2H corrects.
+- **Remaining before owner review:**
+  - The live editor session for the IDE-2O deployment (`2e43c8d5389`) is pending.
+  - The proposed Preview 3 notice addition needs an owner decision.
+  - Owner acceptance of IDE-2O.1 to IDE-2O.3 is pending.
+
 ### Deferred items and completion
 
 `NullablePublicOnly` remains deferred and is not assigned to a slice. LC-1A recommended that deferral because it is a library-publishing switch and is not required to make public signatures correct. NRT-OD-3 accepts that it is not a new VB compiler option. The LC-1G closure does not decide whether that deferral blocks a future VB-030 closure.
