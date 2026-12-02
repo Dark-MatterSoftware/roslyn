@@ -504,5 +504,46 @@ End Module
     </Project>
 </Workspace>", "Length")
         End Function
+
+        ' IDE-2F: member completion looks up members in the receiver's type from GetTypeInfo, which is a
+        ' public nullable projection in a nullable-enabled VB.Next project.
+        Private Shared Function NullableMembers(nullable As String, body As String) As String
+            ' With nullable disabled, a reference annotation is itself an error, so the disabled variant declares plain types.
+            Dim parameters = If(nullable = "Disable", "name As String, values As List(Of String)", "name As String?, values As List(Of String?)")
+            Return "<Workspace>
+    <Project Language=""Visual Basic"" CommonReferences=""true"" LanguageVersion=""vbnext"">
+        <CompilationOptions Nullable=""" & nullable & """ />
+        <Document>
+Imports System.Collections.Generic
+Module M
+    Sub F(" & parameters & ", count As Integer)
+        " & body & "
+    End Sub
+End Module
+        </Document>
+    </Project>
+</Workspace>"
+        End Function
+
+        <Theory>
+        <InlineData("Enable")>
+        <InlineData("Disable")>
+        Public Async Function MembersAfterAnnotatedReference(nullable As String) As Task
+            Await VerifyItemExistsAsync(NullableMembers(nullable, "name.$$"), "Length")
+        End Function
+
+        <Theory>
+        <InlineData("Enable")>
+        <InlineData("Disable")>
+        Public Async Function MembersAfterListOfAnnotatedReference(nullable As String) As Task
+            Await VerifyItemExistsAsync(NullableMembers(nullable, "values.$$"), "Add")
+        End Function
+
+        <Theory>
+        <InlineData("Enable")>
+        <InlineData("Disable")>
+        Public Async Function MembersAfterArithmeticExpression(nullable As String) As Task
+            Await VerifyItemExistsAsync(NullableMembers(nullable, "Dim text = (count + 1).$$"), "CompareTo")
+        End Function
     End Class
 End Namespace

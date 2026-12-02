@@ -511,6 +511,189 @@ End Class"),
 End Class")
         End Function
 
+        ' IDE-2F: expression selections (IDE-2E restricted these tests to statement selections because the
+        ' expression path threw InvalidCastException from VisualBasicExtensions.ClassifyConversion).
+        ' Not covered here: an expression selection of a tuple literal with a nullable reference element. Its natural
+        ' type from GetTypeInfo carries no element annotation, so the generated return type is not annotated; that
+        ' gap is recorded for owner review in the IDE-2F report rather than asserted here.
+
+
+        <Fact>
+        Public Async Function TestExpressionSelection_NonNullableTupleLiteralStaysNotAnnotated() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim name As String = ""name""
+        Dim pair As (Name As String, Id As Integer) = [|(Name:=name, Id:=1)|]
+        System.Console.WriteLine(pair.Name)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim name As String = ""name""
+        Dim pair As (Name As String, Id As Integer) = {|Rename:GetPair|}(name)
+        System.Console.WriteLine(pair.Name)
+    End Sub
+
+    Private Shared Function GetPair(name As String) As (Name As String, Id As Integer)
+        Return (Name:=name, Id:=1)
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestExpressionSelection_ArithmeticInNullableProject() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main(count As Integer)
+        Dim total As Integer = [|count + 1|]
+        System.Console.WriteLine(total)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main(count As Integer)
+        Dim total As Integer = {|Rename:GetTotal|}(count)
+        System.Console.WriteLine(total)
+    End Sub
+
+    Private Shared Function GetTotal(count As Integer) As Integer
+        Return count + 1
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestExpressionSelection_WideningArithmeticInNullableProject() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main(count As Integer)
+        Dim total As Long = [|count + 1|]
+        System.Console.WriteLine(total)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main(count As Integer)
+        Dim total As Long = {|Rename:GetTotal|}(count)
+        System.Console.WriteLine(total)
+    End Sub
+
+    Private Shared Function GetTotal(count As Integer) As Long
+        Return count + 1
+    End Function
+End Class")
+        End Function
+
+
+        <Fact>
+        Public Async Function TestExpressionSelection_NullableReferenceGenericArgument() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Imports System.Collections.Generic
+
+Class Program
+    Shared Function Echo(Of T)(value As T) As T
+        Return value
+    End Function
+
+    Sub Main(source As List(Of String?))
+        Dim box As List(Of String?) = [|Echo(source)|]
+        System.Console.WriteLine(box)
+    End Sub
+End Class"),
+"Imports System.Collections.Generic
+
+Class Program
+    Shared Function Echo(Of T)(value As T) As T
+        Return value
+    End Function
+
+    Sub Main(source As List(Of String?))
+        Dim box As List(Of String?) = {|Rename:GetBox|}(source)
+        System.Console.WriteLine(box)
+    End Sub
+
+    Private Shared Function GetBox(source As List(Of String?)) As List(Of String?)
+        Return Echo(source)
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestExpressionSelection_NullableValueType() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main(value As Integer?)
+        Dim following As Integer? = [|value.GetValueOrDefault() + 1|]
+        System.Console.WriteLine(following)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main(value As Integer?)
+        Dim following As Integer? = {|Rename:GetFollowing|}(value)
+        System.Console.WriteLine(following)
+    End Sub
+
+    Private Shared Function GetFollowing(value As Integer?) As Integer
+        Return value.GetValueOrDefault() + 1
+    End Function
+End Class")
+        End Function
+
+        <Theory>
+        <InlineData("17.13", Nothing)>
+        <InlineData("default", Nothing)>
+        <InlineData("latest", Nothing)>
+        <InlineData("vbnext", "Disable")>
+        Public Async Function TestExpressionSelection_TupleLiteralWithoutNullableAnnotations(version As String, nullable As String) As Task
+            Await TestInRegularAndScriptAsync(InVersion(version, nullable,
+"Class Program
+    Sub Main(count As Integer)
+        Dim name As String = ""name""
+        Dim pair As (Name As String, Id As Integer) = [|(Name:=name, Id:=count + 1)|]
+        System.Console.WriteLine(pair.Name)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main(count As Integer)
+        Dim name As String = ""name""
+        Dim pair As (Name As String, Id As Integer) = {|Rename:GetPair|}(count, name)
+        System.Console.WriteLine(pair.Name)
+    End Sub
+
+    Private Shared Function GetPair(count As Integer, name As String) As (Name As String, Id As Integer)
+        Return (Name:=name, Id:=count + 1)
+    End Function
+End Class")
+        End Function
+
+        <Theory>
+        <InlineData("17.13", Nothing)>
+        <InlineData("default", Nothing)>
+        <InlineData("latest", Nothing)>
+        <InlineData("vbnext", "Disable")>
+        <InlineData("vbnext", "Enable")>
+        Public Async Function TestExpressionSelection_ArithmeticAcrossModes(version As String, nullable As String) As Task
+            Await TestInRegularAndScriptAsync(InVersion(version, nullable,
+"Class Program
+    Function M(a As Integer, b As Integer) As Long
+        Return [|a * b + 1|]
+    End Function
+End Class"),
+"Class Program
+    Function M(a As Integer, b As Integer) As Long
+        Return {|Rename:NewMethod|}(a, b)
+    End Function
+
+    Private Shared Function NewMethod(a As Integer, b As Integer) As Long
+        Return a * b + 1
+    End Function
+End Class")
+        End Function
+
+        Private Shared Function InVersion(version As String, nullable As String, code As String) As String
+            Dim options = If(nullable Is Nothing, "", "<CompilationOptions Nullable=""" & nullable & """ />")
+            Return "<Workspace><Project Language=""Visual Basic"" CommonReferencesNet9=""true"" LanguageVersion=""" & version & """>" & options & "<Document><![CDATA[" & code & "]]></Document></Project></Workspace>"
+        End Function
+
         Private Shared Function InNullableVbNext(code As String) As String
             Return InVbNextOptions("Enable", code)
         End Function
