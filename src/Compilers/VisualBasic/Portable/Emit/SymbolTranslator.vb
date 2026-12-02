@@ -113,6 +113,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Emit
             Optional fromImplements As Boolean = False,
             Optional needDeclaration As Boolean = False
         ) As Microsoft.Cci.INamedTypeReference
+            ' A construction equal to its definition that owns the annotations of one identity use (VB-030) has the
+            ' definition's CLR identity; annotations are emitted separately, from the symbols.
+            If NullableAnnotationSubstitution.IsAnnotatedIdentity(namedTypeSymbol) Then
+                namedTypeSymbol = namedTypeSymbol.OriginalDefinition
+            End If
+
             Debug.Assert(namedTypeSymbol Is namedTypeSymbol.OriginalDefinition OrElse
                                             Not namedTypeSymbol.Equals(namedTypeSymbol.OriginalDefinition))
             Debug.Assert(diagnostics IsNot Nothing)

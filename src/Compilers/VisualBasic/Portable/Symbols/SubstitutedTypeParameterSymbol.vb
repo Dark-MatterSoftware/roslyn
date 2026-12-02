@@ -98,7 +98,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 Dim substituted = InternalSubstituteTypeParametersDistinct(TypeSubstitution, original)
                 If original.Length = substituted.Length Then
                     For i = 0 To original.Length - 1
-                        NullableAnnotationSubstitution.Preserve(original(i), substituted(i))
+                        Dim preserved = NullableAnnotationSubstitution.Preserve(original(i), substituted(i))
+                        If preserved IsNot substituted(i) Then
+                            substituted = substituted.SetItem(i, preserved)
+                        End If
                     Next
                 End If
 

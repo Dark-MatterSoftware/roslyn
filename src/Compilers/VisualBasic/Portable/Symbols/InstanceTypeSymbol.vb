@@ -49,6 +49,20 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             End Get
         End Property
 
+        ''' <summary>
+        ''' A new construction, equal to this definition, for one identity use of it, such as Box(Of T?) inside Box(Of T),
+        ''' or Inner(Of U?) inside Box(Of T).Inner(Of U). The construction and each of its containing types are new
+        ''' symbols, so a caller can store the nullable annotations of that use on them without writing the shared
+        ''' definition (VB-030). Returns Nothing for a type that is neither generic nor nested in a generic type.
+        ''' </summary>
+        Friend Function ConstructAnnotatedIdentity() As NamedTypeSymbol
+            If Not Me.IsGenericType Then
+                Return Nothing
+            End If
+
+            Return Me.Construct(VisualBasic.Symbols.TypeSubstitution.CreateAnnotationIdentity(Me))
+        End Function
+
         Public NotOverridable Overrides Function Construct(typeArguments As ImmutableArray(Of TypeSymbol)) As NamedTypeSymbol
             CheckCanConstructAndTypeArguments(typeArguments)
 
@@ -137,7 +151,18 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 Return True
             End If
 
-            If other Is Nothing OrElse (comparison And TypeCompareKind.AllIgnoreOptionsForVB) = 0 Then
+            If other Is Nothing Then
+                Return False
+            End If
+
+            ' An annotated identity construction (VB-030) is this type for every comparison.
+            Dim otherSubstituted = TryCast(other, SubstitutedNamedType)
+            If otherSubstituted IsNot Nothing AndAlso otherSubstituted.OriginalDefinition Is Me AndAlso
+               otherSubstituted.TypeSubstitution.IsAnnotationIdentity() Then
+                Return True
+            End If
+
+            If (comparison And TypeCompareKind.AllIgnoreOptionsForVB) = 0 Then
                 Return False
             End If
 

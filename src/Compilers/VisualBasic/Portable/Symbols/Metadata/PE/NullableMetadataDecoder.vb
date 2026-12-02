@@ -306,9 +306,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                 Return Nothing
             End If
 
+            ' A containing type commits first. It is replaced when it was decoded as an identity use of its own generic
+            ' definition with annotations (VB-030), and the type nested in it is then rebuilt around the replacement.
+            ' System.ValueTuple types are never nested.
+            Dim committedContainer As NamedTypeSymbol = Nothing
             If node.Containing IsNot Nothing Then
-                ' System.ValueTuple types are never nested, so a containing type is not rebuilt here.
-                Commit(node.Containing)
+                committedContainer = TryCast(Commit(node.Containing), NamedTypeSymbol)
+                If committedContainer Is node.Containing.Type Then
+                    committedContainer = Nothing
+                End If
             End If
 
             Dim array = TryCast(node.Type, ArrayTypeSymbol)
@@ -327,6 +333,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             End If
 
             If node.Arguments.IsDefault Then
+                Dim nonGeneric = TryCast(node.Type, NamedTypeSymbol)
+                If committedContainer IsNot Nothing AndAlso nonGeneric IsNot Nothing AndAlso Not nonGeneric.IsTupleType Then
+                    Return If(NullableAnnotationSubstitution.RebuildConstruction(nonGeneric, committedContainer, Nothing), node.Type)
+                End If
+
                 Return node.Type
             End If
 
@@ -359,8 +370,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                 annotations(i) = node.Arguments(i).Annotation
             Next
 
-            If argumentsReplaced AndAlso Not named.IsDefinition Then
-                Dim rebuilt = Rebuild(named, committedArguments)
+            If (argumentsReplaced AndAlso Not named.IsDefinition) OrElse committedContainer IsNot Nothing Then
+                Dim rebuilt = NullableAnnotationSubstitution.RebuildConstruction(named, committedContainer, committedArguments)
                 If rebuilt IsNot Nothing Then
                     named = rebuilt
                     tuple = If(tuple Is Nothing, Nothing, TupleTypeSymbol.Create(named, tuple.TupleElementNames))
@@ -373,6 +384,16 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             End If
 
             If tuple Is Nothing Then
+                If HasSignificantAnnotation(annotations) AndAlso Not named.IsTupleCompatible() Then
+                    ' An identity use of a generic definition, such as Box(Of T?) in a member of Box(Of T), decodes to its
+                    ' own construction, equal to the definition, which owns the annotations. The definition is never written.
+                    Dim identity = TryCast(named, InstanceTypeSymbol)?.ConstructAnnotatedIdentity()
+                    If identity IsNot Nothing Then
+                        identity.SetTypeArgumentNullableAnnotations(annotations.AsImmutable())
+                        Return identity
+                    End If
+                End If
+
                 If Not HasSignificantAnnotation(annotations) OrElse Not named.IsTupleCompatible() Then
                     Return node.Type
                 End If
@@ -393,27 +414,6 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             Next
 
             Return False
-        End Function
-
-        ''' <summary>
-        ''' Rebuilds a constructed type around replaced type arguments. Returns Nothing when the type is nested in a
-        ''' generic type, which an identity ValueTuple shape cannot reach as a type argument through decoding here.
-        ''' </summary>
-        Private Shared Function Rebuild(named As NamedTypeSymbol, arguments As TypeSymbol()) As NamedTypeSymbol
-            If named.ContainingType IsNot Nothing AndAlso named.ContainingType.IsGenericType Then
-                Return Nothing
-            End If
-
-            Dim existing = named.TypeArgumentsNoUseSiteDiagnostics
-            Dim newArguments = ArrayBuilder(Of TypeWithModifiers).GetInstance(existing.Length)
-            For i = 0 To existing.Length - 1
-                Dim argument = If(arguments(i), existing(i))
-                newArguments.Add(New TypeWithModifiers(argument, If(named.HasTypeArgumentsCustomModifiers, named.GetTypeArgumentCustomModifiers(i), Nothing)))
-            Next
-
-            Dim definition = named.OriginalDefinition
-            Dim substitution = TypeSubstitution.Create(definition, definition.TypeParameters, newArguments.ToImmutableAndFree(), False)
-            Return definition.Construct(substitution)
         End Function
 
         Private NotInheritable Class NullableTypeNode

@@ -1291,6 +1291,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 Return False
             End If
 
+            ' Nor for a construction equal to the definition that owns the annotations of one identity use (VB-030):
+            ' its type arguments are the definition's own type parameters.
+            If NullableAnnotationSubstitution.IsAnnotatedIdentity(type) Then
+                Return False
+            End If
+
             Debug.Assert(Not TypeSymbol.Equals(type.ConstructedFrom, type, TypeCompareKind.ConsiderEverything))
             Return True
         End Function

@@ -900,6 +900,49 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             Return customModifiers
         End Function
 
+        ''' <summary>
+        ''' A kept identity substitution for a generic definition, or for a type nested in a generic type, and for each
+        ''' containing type. Every type parameter maps to itself. Unlike <see cref="Create"/>, the identity is not reduced to
+        ''' Nothing, so the construction it produces is a distinct symbol equal to the definition. That construction owns
+        ''' the nullable annotations of one use of the definition, such as Box(Of T?) inside Box(Of T) (VB-030). The shared
+        ''' definition is never written.
+        ''' </summary>
+        Friend Shared Function CreateAnnotationIdentity(definition As NamedTypeSymbol) As TypeSubstitution
+            Debug.Assert(definition.IsDefinition AndAlso definition.IsGenericType)
+
+            Dim parent As TypeSubstitution = Nothing
+            Dim container = definition.ContainingType
+            If container IsNot Nothing AndAlso container.IsGenericType Then
+                parent = CreateAnnotationIdentity(container)
+            End If
+
+            Dim pairs = definition.TypeParameters.SelectAsArray(Function(p) New KeyValuePair(Of TypeParameterSymbol, TypeWithModifiers)(p, New TypeWithModifiers(p)))
+            Return New TypeSubstitution(definition, pairs, parent)
+        End Function
+
+        ''' <summary>
+        ''' True for a substitution made by <see cref="CreateAnnotationIdentity"/>, or derived from one through a containing
+        ''' type: every pair at every level maps a type parameter to itself without custom modifiers, and at least one pair
+        ''' was kept. A construction over such a substitution is the same type as its definition.
+        ''' </summary>
+        Friend Function IsAnnotationIdentity() As Boolean
+            Dim kept = False
+            Dim current = Me
+            Do
+                For Each pair In current._pairs
+                    If pair.Value.Type IsNot pair.Key OrElse Not pair.Value.CustomModifiers.IsEmpty Then
+                        Return False
+                    End If
+
+                    kept = True
+                Next
+
+                current = current._parent
+            Loop While current IsNot Nothing
+
+            Return kept
+        End Function
+
         Public Function WasConstructedForModifiers() As Boolean
             For Each pair In _pairs
                 If Not pair.Key.Equals(pair.Value.Type.OriginalDefinition) Then

@@ -597,6 +597,22 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 Return False
             End If
 
+            ' An annotated identity construction (VB-030) is its definition, and every other annotated identity
+            ' construction of it, for every comparison.
+            Dim otherSubstituted = TryCast(other, SubstitutedNamedType)
+            If Me._substitution.IsAnnotationIdentity() Then
+                If other Is OriginalDefinition Then
+                    Return True
+                End If
+
+                If otherSubstituted IsNot Nothing AndAlso otherSubstituted.OriginalDefinition Is OriginalDefinition AndAlso
+                   otherSubstituted._substitution.IsAnnotationIdentity() Then
+                    Return True
+                End If
+            ElseIf otherSubstituted IsNot Nothing AndAlso otherSubstituted._substitution.IsAnnotationIdentity() Then
+                Return otherSubstituted.Equals(Me, comparison)
+            End If
+
             If (comparison And TypeCompareKind.AllIgnoreOptionsForVB) = 0 AndAlso
                Not Me.GetType().Equals(other.GetType()) Then
                 Return False

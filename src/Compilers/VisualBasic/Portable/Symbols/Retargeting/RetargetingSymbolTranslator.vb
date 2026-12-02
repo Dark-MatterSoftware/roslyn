@@ -496,7 +496,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Retargeting
 
                     constructedType = newDefinition.Construct(substitution)
                     If constructedType IsNot type Then
-                        NullableAnnotationSubstitution.Preserve(type, constructedType)
+                        constructedType = DirectCast(NullableAnnotationSubstitution.Preserve(type, constructedType), NamedTypeSymbol)
                     End If
                 End If
 

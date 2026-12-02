@@ -1012,7 +1012,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     Dim constructedType = binder.ConstructAndValidateConstraints(
                         genericType, typeArguments, genericNameSyntax, typeArgumentsSyntax.Arguments, diagBag)
 
-                    RememberTypeArgumentAnnotations(binder, constructedType, typeArgumentAnnotations)
+                    constructedType = RememberTypeArgumentAnnotations(binder, constructedType, typeArgumentAnnotations)
 
                     ' Put the constructed type in. Note that this preserves any error associated with the lookupResult.
                     lookupResult.ReplaceSymbol(constructedType)
@@ -1199,7 +1199,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     Dim constructedType = binder.ConstructAndValidateConstraints(
                         genericType, typeArguments, genDottedNameSyntax, typeArgumentsSyntax.Arguments, diagBag)
 
-                    RememberTypeArgumentAnnotations(binder, constructedType, typeArgumentAnnotations)
+                    constructedType = RememberTypeArgumentAnnotations(binder, constructedType, typeArgumentAnnotations)
 
                     ' Note: this preserves any error associated with the generic type, which is what we want.
                     lookupResult.ReplaceSymbol(constructedType)
@@ -1248,21 +1248,35 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Return types.AsImmutableOrNull()
             End Function
 
-            Private Shared Sub RememberTypeArgumentAnnotations(binder As Binder,
-                                                               constructedType As NamedTypeSymbol,
-                                                               annotations As ImmutableArray(Of NullableAnnotation))
+            ''' <summary>
+            ''' Stores the type argument annotations of one generic name and returns the type to use for it. A shared
+            ''' definition is never written (VB-030): an identity use with a significant annotation, such as Box(Of T?)
+            ''' inside Box(Of T), gets its own construction, equal to the definition, which owns the annotations.
+            ''' </summary>
+            Private Shared Function RememberTypeArgumentAnnotations(binder As Binder,
+                                                                    constructedType As NamedTypeSymbol,
+                                                                    annotations As ImmutableArray(Of NullableAnnotation)) As NamedTypeSymbol
                 If Not binder._captureNullableAnnotations Then
-                    Return
+                    Return constructedType
                 End If
 
                 If constructedType IsNot Nothing AndAlso Not constructedType.IsErrorType() AndAlso Not annotations.IsDefault Then
-                    constructedType.SetTypeArgumentNullableAnnotations(annotations)
+                    If Not constructedType.IsDefinition Then
+                        constructedType.SetTypeArgumentNullableAnnotations(annotations)
+                    ElseIf annotations.Any(Function(a) a <> NullableAnnotation.None) Then
+                        Dim identity = TryCast(constructedType, InstanceTypeSymbol)?.ConstructAnnotatedIdentity()
+                        If identity IsNot Nothing Then
+                            identity.SetTypeArgumentNullableAnnotations(annotations)
+                            constructedType = identity
+                        End If
+                    End If
                 End If
 
                 binder._capturedNullableAnnotation = If(binder.IsNullableAnnotationTarget(constructedType),
                     NullableAnnotation.NotAnnotated,
                     NullableAnnotation.None)
-            End Sub
+                Return constructedType
+            End Function
 
             ''' <summary>
             ''' Given a type syntax, strip out ?, (), (of xxx) stuff and return a string of the form
