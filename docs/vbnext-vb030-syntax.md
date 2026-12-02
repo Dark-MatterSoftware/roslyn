@@ -334,9 +334,18 @@ Three residual verification risks stay owner-accepted. None was reproduced after
 
 - A. Unexpected BC42512 in `Substitution_EveryConstructedSymbolKeepsItsArgument`.
 - B. A historical broad nullable test-host crash, whose original log was not preserved.
-- C. Unexpected BC42511 in `NullableFrameworkReflectionTests.ExactNet47_FixtureSuppliedNotNullIsRecognized`.
+- C. Unexpected BC42511 in `NullableFrameworkReflectionTests.ExactNet47_FixtureSuppliedNotNullIsRecognized`. Reopened on December 2, 2026; see [IDE-2L corrections and reopened obligations](#ide-2l-corrections-and-reopened-obligations).
 
 The accepted nine-group regression matrix is 1,659 passed, 0 failed, and 35 skipped. Overlapping selections are not unique tests. The additional accepted counts are recorded in the LC-1G.7 evidence and are not rerun here. Performance figures from that evidence are observations and future baselines, not thresholds. Performance regression has not been conclusively ruled out.
+
+### IDE-2L corrections and reopened obligations
+
+On December 2, 2026, the owner accepted and closed IDE-2K.1, reopened residual risk C, and authorized two bounded tuple corrections. Only the VB-030 and LC-1G obligations named here are reopened. The mission, the versioning policy, the nullable syntax, and every other accepted item are unchanged.
+
+- Identity tuple ownership (IDE-2L.1, `ef570d46222`). A tuple whose `ValueTuple` shape is its own generic definition, such as `(T1?, T2)` inside a source-defined `System.ValueTuple(Of T1, T2)`, or one created by either `CreateTupleTypeSymbol` overload over identity type arguments, wrote its element annotations into the shared definition. The tuple symbol now owns those annotations, and shared source and metadata definitions are never written. Reads, emitted `NullableAttribute` data, metadata import, retargeting, element-name changes, and identity substitution carry the tuple's own annotations. The public `TupleUnderlyingType` presents them through the immutable identity projection. CLR identity, default equality, and hashing are unchanged. An inferred tuple literal over an identity chain still contributes no annotation. A generic substitution that changes a tuple's type arguments still does not carry its element annotations; that existing gap applies to every tuple and is unchanged.
+- Tuple `IncludeNullability` (IDE-2L.2, `ba37e930b3e`). `SymbolEqualityComparer.IncludeNullability` compares each tuple element's annotation and, recursively, its element type, as C# does. Default equality, hashing, and comparisons that ignore nullability are unchanged. Unequal tuples can still share a nullable-aware hash code.
+- WPF constructors. Under the accepted LC-1F.4 conservative rule, a constructor call to a same-type instance method discards established member facts. The generated WPF `InitializeComponent()` is such a call, so a WPF window or user control with an instance field initializer reports BC42517 under `enable`. The specification is unchanged, and no framework-specific rule is added. Workarounds: assign the member after the `InitializeComponent()` call, declare the member with an annotated type, or disable BC42517 around the constructor. Assigning before the call does not help. The optional `ReadOnly` refinement is deferred.
+- Residual risk C is reopened as a demonstrated concurrency defect. It reproduces under concurrent compilation without any flow attribute. IDE-2L.3 established the cause: nullable flow analysis treated a method body that another thread was analyzing as a recursion cycle, so a call to it was treated as maybe-null. A correction is proposed and is not authorized. Residual risks A and B stay accepted and unchanged.
 
 ### Deferred items and completion
 
