@@ -272,8 +272,76 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Friend ReadOnly InitializersBound As New Dictionary(Of Symbol, ImmutableArray(Of BoundInitializer))()
             Friend ReadOnly ContractCallees As New Dictionary(Of MethodSymbol, ImmutableArray(Of MethodSymbol))()
             Friend ReadOnly BodyProofs As New Dictionary(Of MethodSymbol, BodyProof)()
-            Friend ReadOnly BodyInProgress As New HashSet(Of MethodSymbol)()
-            Friend ReadOnly BodyStack As New List(Of MethodSymbol)()
+
+            ''' <summary>
+            ''' The method bodies each thread is analyzing, keyed by managed thread id. Recursion is a property of one
+            ''' call chain, so only the calling thread's own chain can form a cycle. A body that another thread is
+            ''' analyzing at the same time is not a cycle. Every access holds the lock on this object. A chain is
+            ''' removed when its last body leaves, so a reused thread id never observes an earlier thread's chain.
+            ''' </summary>
+            Private ReadOnly _bodyChains As New Dictionary(Of Integer, BodyChain)()
+
+            ''' <summary>
+            ''' Enters <paramref name="key"/> on the calling thread's chain. Returns False, and changes nothing, when the
+            ''' body is already in progress on this thread. Call while holding the lock.
+            ''' </summary>
+            Friend Function TryEnterBody(key As MethodSymbol) As Boolean
+                Dim thread = Environment.CurrentManagedThreadId
+                Dim chain As BodyChain = Nothing
+                If Not _bodyChains.TryGetValue(thread, chain) Then
+                    chain = New BodyChain()
+                    _bodyChains.Add(thread, chain)
+                End If
+
+                If Not chain.InProgress.Add(key) Then
+                    Return False
+                End If
+
+                chain.Stack.Add(key)
+                Return True
+            End Function
+
+            ''' <summary>
+            ''' The calling thread's chain, outermost body first, or Nothing when this thread analyzes no body.
+            ''' Call while holding the lock.
+            ''' </summary>
+            Friend Function ChainOnThisThread() As List(Of MethodSymbol)
+                Dim chain As BodyChain = Nothing
+                Return If(_bodyChains.TryGetValue(Environment.CurrentManagedThreadId, chain), chain.Stack, Nothing)
+            End Function
+
+            ''' <summary>
+            ''' Leaves a body that <see cref="TryEnterBody"/> entered on the calling thread. Call while holding the lock.
+            ''' </summary>
+            Friend Sub LeaveBody(key As MethodSymbol)
+                Dim thread = Environment.CurrentManagedThreadId
+                Dim chain As BodyChain = Nothing
+                If Not _bodyChains.TryGetValue(thread, chain) Then
+                    Return
+                End If
+
+                chain.InProgress.Remove(key)
+                Dim index = chain.Stack.LastIndexOf(key)
+                If index >= 0 Then
+                    chain.Stack.RemoveAt(index)
+                End If
+
+                If chain.Stack.Count = 0 Then
+                    _bodyChains.Remove(thread)
+                End If
+            End Sub
+
+            ''' <summary>The number of threads with a body in progress. Call while holding the lock.</summary>
+            Friend ReadOnly Property ThreadsWithBodiesInProgress As Integer
+                Get
+                    Return _bodyChains.Count
+                End Get
+            End Property
+        End Class
+
+        Private NotInheritable Class BodyChain
+            Friend ReadOnly InProgress As New HashSet(Of MethodSymbol)()
+            Friend ReadOnly Stack As New List(Of MethodSymbol)()
         End Class
 
         Private NotInheritable Class BodyProof
@@ -347,9 +415,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
             Dim proofKey = method.OriginalDefinition
             Dim stored = Facts.GetOrCreateValue(compilation)
+            Dim entered As Boolean
             SyncLock stored
-                stored.BodyInProgress.Add(proofKey)
-                stored.BodyStack.Add(proofKey)
+                entered = stored.TryEnterBody(proofKey)
             End SyncLock
 
             Try
@@ -374,12 +442,28 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
                 walker.FinishPass()
             Finally
-                SyncLock stored
-                    stored.BodyInProgress.Remove(proofKey)
-                    stored.BodyStack.Remove(proofKey)
-                End SyncLock
+                If entered Then
+                    SyncLock stored
+                        stored.LeaveBody(proofKey)
+                    End SyncLock
+                End If
             End Try
         End Sub
+
+        ''' <summary>
+        ''' The number of threads that have a method body in progress in the nullable analysis of
+        ''' <paramref name="compilation"/>. Zero whenever no analysis is running.
+        ''' </summary>
+        Friend Shared Function ThreadsWithBodiesInProgressForTesting(compilation As VisualBasicCompilation) As Integer
+            Dim stored As ConstructorFacts = Nothing
+            If compilation Is Nothing OrElse Not Facts.TryGetValue(compilation, stored) Then
+                Return 0
+            End If
+
+            SyncLock stored
+                Return stored.ThreadsWithBodiesInProgress
+            End SyncLock
+        End Function
 
         ''' <summary>
         ''' Runs the same walker as <see cref="Analyze"/> and retains the final expression result.
@@ -3333,13 +3417,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     Return cached
                 End If
 
-                If Not stored.BodyInProgress.Add(key) Then
+                If Not stored.TryEnterBody(key) Then
+                    ' Only this thread's own chain is a recursion cycle.
                     _sawCycle = True
-                    NoteCycle(stored.BodyStack, key)
+                    NoteCycle(stored.ChainOnThisThread(), key)
                     Return BodyProof.Cyclic
                 End If
-
-                stored.BodyStack.Add(key)
             End SyncLock
 
             Dim binding = BindingDiagnosticBag.GetInstance(withDiagnostics:=True, withDependencies:=False)
@@ -3360,8 +3443,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 End If
             Finally
                 SyncLock stored
-                    stored.BodyInProgress.Remove(key)
-                    stored.BodyStack.Remove(key)
+                    stored.LeaveBody(key)
                     If Not stored.BodyProofs.ContainsKey(key) Then
                         stored.BodyProofs(key) = New BodyProof()
                     End If
