@@ -40,7 +40,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
 
             Dim generator = options.Generator
             Dim effectiveCompilation = If(compilation, SourceCompilationOf(parameter))
-            If parameter.Type.IsArrayType() Then
+            If parameter.Type.IsArrayType() AndAlso Not KeepsArrayAnnotationOnType(parameter.Type, effectiveCompilation) Then
                 Dim arrayType = DirectCast(parameter.Type, IArrayTypeSymbol)
                 Dim elementType = arrayType.ElementType
 
@@ -68,6 +68,19 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 parameter.Name.ToModifiedIdentifier(),
                 asClause,
                 GenerateEqualsValue(generator, parameter, seenOptional))
+        End Function
+
+        ''' <summary>
+        ''' VB-030, IDE-2P (t453u): a ? after an array rank annotates the array itself (String()?). Bounds on the
+        ''' identifier cannot carry that annotation, so such a parameter keeps its array type in the As clause.
+        ''' Legacy Visual Basic and annotations off keep the existing identifier form.
+        ''' </summary>
+        Private Shared Function KeepsArrayAnnotationOnType(type As ITypeSymbol, compilation As Compilation) As Boolean
+            Dim visualBasic = TryCast(compilation, VisualBasicCompilation)
+            Return type.NullableAnnotation = NullableAnnotation.Annotated AndAlso
+                visualBasic IsNot Nothing AndAlso
+                visualBasic.LanguageVersion = LanguageVersion.VbNext AndAlso
+                (visualBasic.Options.NullableContext And NullableContextOptions.Annotations) <> 0
         End Function
 
         Private Shared Function GenerateModifiers(parameter As IParameterSymbol, seenOptional As Boolean) As SyntaxTokenList

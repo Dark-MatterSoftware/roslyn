@@ -264,6 +264,14 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Extensions
                 Return syntax
             End If
 
+            If syntax.IsKind(SyntaxKind.ArrayType) Then
+                ' VB-030 approves String()?, a ? after an array rank. The parser represents it as a nullable
+                ' type over the array type. The public factory accepts only a non-array element, so build the
+                ' nullable type around a placeholder and substitute the array syntax.
+                Dim nullable = SyntaxFactory.NullableType(SyntaxFactory.IdentifierName("T"))
+                Return nullable.ReplaceNode(nullable.ElementType, syntax)
+            End If
+
             Return SyntaxFactory.NullableType(syntax)
         End Function
     End Class
