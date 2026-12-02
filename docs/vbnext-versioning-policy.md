@@ -27,6 +27,39 @@ This policy is for this independent fork, which is not affiliated with, endorsed
 - Preview 3 does not reuse `1.0.0-preview.1`, `1.0.0-preview.2-rc.2`, or `1.0.0-preview.2`.
 - A public VSIX version is not assigned by this policy. That track is experimental until its own identity decision.
 
+## Product and language generation
+
+VB.Next is an independent continuation of Visual Basic. It is not a new language. The product is **VB.Next**, and its first stable product release is planned as **VB.Next 1.0**. The positioning line is "VB.Next — The Next Generation of Visual Basic", shown with "Product 1.0 · Community Language 18.0".
+
+**18.0** is the proposed community language generation for VB.Next. Microsoft did not assign it. It is a designation proposed by this fork, which remains independent and is not affiliated with, endorsed by, or supported by Microsoft. The language baseline is Visual Basic 17.13, the last Microsoft language version.
+
+These identities are distinct and must not be substituted for one another:
+
+| Identity | Current value | Rule |
+| --- | --- | --- |
+| Product version | `1.0.0-preview.3` published; `1.0` is the planned stable product | SemVer, as in the identities table above. The product version is not a language version. |
+| Language version | `LanguageVersion.VbNext`, selected with `vbnext` | `vbnext` is the opt-in. `default` and `latest` stay `17.13`. There is no `VisualBasic18` member and `<LangVersion>18.0</LangVersion>` is not accepted. The proposed 18.0 generation is a name, not an implemented language version. |
+| Compiler assembly version | `42.42.42.42` | Unchanged; a separate owner decision. |
+| Compiler informational version | `<product-version>+<construction-commit>` | Unchanged. |
+| NuGet package version | `VbNext.Compilers.Toolset` at the product version | The package id and its versioning are unchanged. |
+| Visual Studio extension version | Experimental RoslynDev extensions only | Not assigned by this policy. No public VSIX identity exists. |
+| Historical Microsoft Visual Basic versions | Visual Basic 9 through 16.9 and 17.13 language versions; Microsoft's Visual Basic product names | Microsoft's. VB.Next does not renumber, reuse, or claim them. |
+
+### Language-version mapping review before a stable release
+
+Before VB.Next 1.0 is called stable, a formal owner review must decide the language-version mapping. Until then nothing in this list is implemented or changed:
+
+1. Whether a numeric `18.0` language version is added beside `vbnext`, and what `LanguageVersion` value it uses.
+2. Whether `vbnext` remains a permanent alias, and what it means after a numeric version exists.
+3. How a future Microsoft-assigned Visual Basic version number would be handled if it conflicts with 18.0.
+4. Command-line `-langversion` parsing and error text.
+5. MSBuild `LangVersion` handling and the experimental targets.
+6. Project configuration and property pages.
+7. Workspace and options serialization of the language version.
+8. Debugger and expression-evaluator recovery of the language version from a compilation.
+9. Public API enumeration of `LanguageVersion` values and display strings.
+10. Compatibility and migration for projects that already use `vbnext`.
+
 ## Current assignments
 
 | Artifact | Product version | Standing |
