@@ -162,6 +162,43 @@ End Module", code, position)
         End Function
 
         <Fact>
+        Public Async Function TestInferredTupleLocalQuickInfoKeepsElementAnnotations() As Task
+            ' IDE-2I: the inferred tuple keeps the declared annotation of each local element.
+            Dim code As String = Nothing
+            Dim position As Integer = Nothing
+            MarkupTestFile.GetPosition("
+Module M
+    Sub Main(text As String)
+        Dim name As String? = Nothing
+        Dim person = (Name:=name, Id:=1, Label:=text)
+        System.Console.Write(per$$son)
+    End Sub
+End Module", code, position)
+
+            Dim parseOptions = VisualBasicParseOptions.Default.WithLanguageVersion(LanguageVersion.VbNext)
+            Dim compilationOptions = New VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContext(NullableContextOptions.Enable)
+            Using workspace = EditorTestWorkspace.CreateVisualBasic(code, parseOptions, compilationOptions)
+                Await TestSharedAsync(workspace, position, MainDescription($"({FeaturesResources.local_variable}) person As (Name As String?, Id As Integer, Label As String)"))
+            End Using
+        End Function
+
+        <Fact>
+        Public Async Function TestLegacyInferredTupleLocalQuickInfoHasNoReferenceMarker() As Task
+            Dim code As String = Nothing
+            Dim position As Integer = Nothing
+            MarkupTestFile.GetPosition("
+Module M
+    Sub Main(text As String)
+        Dim person = (Label:=text, Id:=1)
+        System.Console.Write(per$$son)
+    End Sub
+End Module", code, position)
+
+            Using workspace = EditorTestWorkspace.CreateVisualBasic(code, VisualBasicParseOptions.Default.WithLanguageVersion(LanguageVersion.VisualBasic17_13))
+                Await TestSharedAsync(workspace, position, MainDescription($"({FeaturesResources.local_variable}) person As (Label As String, Id As Integer)"))
+            End Using
+        End Function
+        <Fact>
         Public Async Function TestNullableValueLocalQuickInfoStaysAValueType() As Task
             Dim code As String = Nothing
             Dim position As Integer = Nothing
