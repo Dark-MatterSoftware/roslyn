@@ -198,11 +198,22 @@ Namespace My
                 End If
             End Function
 
+#If _MYNULLABLEANNOTATIONS Then
+            ' VB.Next with nullable annotations: the parameter is T? because the method sets it to Nothing. The
+            ' explicit throw keeps the NullReferenceException that a Nothing argument has always raised.
+            <Global.System.Diagnostics.DebuggerHidden()> _
+            Private Sub Dispose__Instance__(Of T As Global.System.Windows.Forms.Form)(ByRef instance As T?)
+                If instance Is Nothing Then Throw New Global.System.NullReferenceException()
+                instance.Dispose()
+                instance = Nothing
+            End Sub
+#Else
             <Global.System.Diagnostics.DebuggerHidden()> _
             Private Sub Dispose__Instance__(Of T As Global.System.Windows.Forms.Form)(ByRef instance As T)
                 instance.Dispose()
                 instance = Nothing
             End Sub
+#End If
 
             <Global.System.Diagnostics.DebuggerHidden()> _
             <Global.System.ComponentModel.EditorBrowsableAttribute(Global.System.ComponentModel.EditorBrowsableState.Never)> _
@@ -288,8 +299,13 @@ Namespace My
 
 #If _MYTYPE = "Web" Then
 
+#If _MYNULLABLEANNOTATIONS Then
+        <Global.System.ComponentModel.Design.HelpKeyword("My.Request")> _
+        Friend ReadOnly Property Request() As Global.System.Web.HttpRequest?
+#Else
         <Global.System.ComponentModel.Design.HelpKeyword("My.Request")> _
         Friend ReadOnly Property Request() As Global.System.Web.HttpRequest
+#End If
             <Global.System.Diagnostics.DebuggerHidden()> _
             Get
                 Dim CurrentContext As Global.System.Web.HttpContext = Global.System.Web.HttpContext.Current
@@ -300,8 +316,13 @@ Namespace My
             End Get
         End Property
 
+#If _MYNULLABLEANNOTATIONS Then
+        <Global.System.ComponentModel.Design.HelpKeyword("My.Response")> _
+        Friend ReadOnly Property Response() As Global.System.Web.HttpResponse?
+#Else
         <Global.System.ComponentModel.Design.HelpKeyword("My.Response")> _
         Friend ReadOnly Property Response() As Global.System.Web.HttpResponse
+#End If
             <Global.System.Diagnostics.DebuggerHidden()> _
             Get
                 Dim CurrentContext As Global.System.Web.HttpContext = Global.System.Web.HttpContext.Current

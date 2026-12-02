@@ -1,0 +1,261 @@
+﻿' Licensed to the .NET Foundation under one or more agreements.
+' The .NET Foundation licenses this file to you under the MIT license.
+' See the LICENSE file in the project root for more information.
+
+Imports System.Collections.Generic
+Imports System.Collections.Immutable
+Imports System.Linq
+Imports System.Reflection.Metadata
+Imports System.Reflection.PortableExecutable
+Imports System.Threading.Tasks
+Imports Microsoft.CodeAnalysis.Test.Utilities
+Imports Microsoft.CodeAnalysis.VisualBasic.Symbols
+Imports Roslyn.Test.Utilities
+Imports Xunit
+
+Namespace Microsoft.CodeAnalysis.VisualBasic.UnitTests
+
+    ''' <summary>
+    ''' IDE-2K.1: the generated WindowsForms My infrastructure states its real nullable contract when the compilation
+    ''' uses VB.Next with nullable annotations enabled. <c>Dispose__Instance__</c> takes <c>ByRef instance As T?</c>,
+    ''' because it sets the instance to Nothing. Every other language version and nullable option keeps the
+    ''' original template text. These tests use the actual embedded My template.
+    ''' </summary>
+    Public Class NullableMyTemplateContractTests
+        Inherits BasicTestBase
+
+        Private Const FormSource As String = "
+Public Class Form1
+    Inherits System.Windows.Forms.Form
+End Class
+"
+
+        Public Shared ReadOnly Iterator Property Contexts As IEnumerable(Of Object())
+            Get
+                Yield {"vbnext", "Enable", "Annotated"}
+                Yield {"vbnext", "Annotations", "Annotated"}
+                Yield {"vbnext", "Warnings", "None"}
+                Yield {"vbnext", "Disable", "None"}
+                Yield {"vbnext", "omitted", "None"}
+                Yield {"17.13", "Enable", "None"}
+                Yield {"default", "Enable", "None"}
+                Yield {"latest", "Enable", "None"}
+            End Get
+        End Property
+
+        <Theory>
+        <MemberData(NameOf(Contexts))>
+        Public Sub WindowsFormsMy_ContractFollowsLanguageAndAnnotationContext(version As String, nullable As String, expected As String)
+            Dim compilation = WindowsFormsMy(version, nullable)
+
+            ' The original template reported a location-less BC42510 for "instance = Nothing" under Enable.
+            compilation.AssertNoDiagnostics()
+            Assert.Equal(expected, DisposeParameterAnnotation(compilation))
+            ' The template text holds both declarations; the compiler-owned symbol selects the annotated one.
+            Assert.Equal(expected = "Annotated", compilation.MyTemplate.Options.PreprocessorSymbolNames.Contains("_MYNULLABLEANNOTATIONS"))
+        End Sub
+
+        <Fact>
+        Public Sub WindowsFormsMy_SynthesizedFormPropertySetterIsClean()
+            Dim source = FormSource & "
+Public Module Use
+    Public Sub Reset()
+        My.Forms.Form1 = Nothing
+    End Sub
+End Module
+"
+            ' Only the user's own assignment on line 8 may report; nothing comes from the generated My code or the
+            ' synthesized Form1 property.
+            Dim diagnostics = WindowsFormsMy("vbnext", "Enable", source).GetDiagnostics()
+            Assert.All(diagnostics, Sub(d) Assert.True(d.Location.IsInSource AndAlso Not DirectCast(d.Location.SourceTree, VisualBasicSyntaxTree).IsMyTemplate AndAlso
+                                                        d.Location.GetLineSpan().StartLinePosition.Line + 1 = 8, d.ToString()))
+        End Sub
+
+        <Fact>
+        Public Sub UserEquivalentContracts_StillWarn()
+            Dim source = "
+Public Class Holder
+    Public Sub Dispose__Instance__(Of T As {Class, System.IDisposable})(ByRef instance As T)
+        instance.Dispose()
+        instance = Nothing
+    End Sub
+
+    Public ReadOnly Property Request As String
+        Get
+            Return Nothing
+        End Get
+    End Property
+End Class
+"
+            Dim compilation = CreateCompilation(source, options:=TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable),
+                                                parseOptions:=TestOptions.Regular.WithLanguageVersion(LanguageVersion.VbNext))
+            Assert.Equal({"10:42511", "5:42510"}, Codes(compilation.GetDiagnostics()))
+        End Sub
+
+        <Fact>
+        Public Sub TemplateCache_IsSeparatedByAnnotationContext()
+            ' Same parse options, different nullable options: each compilation gets the template for its own context,
+            ' in either creation order, and compilations in the same context share the cached tree.
+            Dim plainFirst = WindowsFormsMy("vbnext", "Disable")
+            Dim annotated = WindowsFormsMy("vbnext", "Enable")
+            Dim plainAgain = WindowsFormsMy("vbnext", "Disable")
+            Dim annotatedAgain = WindowsFormsMy("vbnext", "Annotations")
+
+            Assert.Equal("None", DisposeParameterAnnotation(plainFirst))
+            Assert.Equal("Annotated", DisposeParameterAnnotation(annotated))
+            Assert.Equal("None", DisposeParameterAnnotation(plainAgain))
+            Assert.Equal("Annotated", DisposeParameterAnnotation(annotatedAgain))
+
+            Assert.NotSame(plainFirst.MyTemplate, annotated.MyTemplate)
+            Assert.Same(plainFirst.MyTemplate, plainAgain.MyTemplate)
+            Assert.Same(annotated.MyTemplate, annotatedAgain.MyTemplate)
+        End Sub
+
+        <Fact>
+        Public Sub TemplateSelection_IsIsolatedAcrossConcurrentCompilations()
+            Dim cases = Contexts.ToArray()
+            Dim failures As New System.Collections.Concurrent.ConcurrentBag(Of String)()
+            Parallel.For(0, 64, Sub(i)
+                                    Dim [case] = cases(i Mod cases.Length)
+                                    Dim compilation = WindowsFormsMy(CStr([case](0)), CStr([case](1)))
+                                    Dim actual = DisposeParameterAnnotation(compilation)
+                                    If actual <> CStr([case](2)) OrElse Not compilation.GetDiagnostics().IsEmpty Then
+                                        failures.Add($"{[case](0)}/{[case](1)}: {actual}")
+                                    End If
+                                End Sub)
+            Assert.Empty(failures)
+        End Sub
+
+        <Fact>
+        Public Sub UserDefinedSelectionSymbol_DoesNotSelectTheAnnotatedTemplate()
+            ' The selection symbol is owned by the compiler. A same-named project define cannot select the annotated
+            ' text for a legacy compilation, and cannot remove it from an annotated one.
+            Dim legacy = WindowsFormsMy("17.13", "omitted", extraDefine:=True)
+            legacy.AssertNoDiagnostics()
+            Assert.Equal("None", DisposeParameterAnnotation(legacy))
+
+            Dim disabled = WindowsFormsMy("vbnext", "Disable", extraDefine:=True)
+            disabled.AssertNoDiagnostics()
+            Assert.Equal("None", DisposeParameterAnnotation(disabled))
+
+            Dim annotated = WindowsFormsMy("vbnext", "Enable", extraDefine:=False, extraDefineValue:=False)
+            annotated.AssertNoDiagnostics()
+            Assert.Equal("Annotated", DisposeParameterAnnotation(annotated))
+        End Sub
+
+        <Fact>
+        Public Sub LegacyTemplate_IsTheOriginalEmbeddedText()
+            For Each [case] In {("17.13", "omitted"), ("vbnext", "Disable"), ("vbnext", "Warnings"), ("vbnext", "omitted")}
+                Dim text = WindowsFormsMy([case].Item1, [case].Item2).MyTemplate.ToString()
+                Assert.Equal(EmbeddedResources.VbMyTemplateText, text)
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub EmittedContract_KeepsTheClrSignature()
+            Dim annotatedImage = WindowsFormsMy("vbnext", "Enable").EmitToArray()
+            Dim legacyImage = WindowsFormsMy("17.13", "omitted").EmitToArray()
+
+            Assert.Equal(DisposeSignature(legacyImage), DisposeSignature(annotatedImage))
+
+            ' The annotated parameter is recorded in nullable metadata; the legacy image has no nullable metadata.
+            Dim imported = CreateCompilationWithMscorlib40AndVBRuntimeAndReferences(
+                <compilation><file name="b.vb">Class B : End Class</file></compilation>,
+                {SystemWindowsFormsRef, SystemDrawingRef, MetadataReference.CreateFromImage(annotatedImage)},
+                TestOptions.ReleaseDll.WithMetadataImportOptions(MetadataImportOptions.All),
+                TestOptions.Regular.WithLanguageVersion(LanguageVersion.VbNext))
+            Dim forms = imported.GetTypeByMetadataName("My.MyProject+MyForms")
+            Dim parameter = DirectCast(forms.GetMember(Of MethodSymbol)("Dispose__Instance__").Parameters(0), IParameterSymbol)
+            Assert.Equal(NullableAnnotation.Annotated, parameter.NullableAnnotation)
+
+            Assert.False(HasTypeNamed(legacyImage, "NullableAttribute"))
+        End Sub
+
+        <ConditionalFact(GetType(DesktopOnly))>
+        Public Sub DisposeInstance_RuntimeBehaviorMatchesTheLegacyTemplate()
+            ' Setting a form to Nothing disposes it and clears the field, and calling Dispose__Instance__ with Nothing
+            ' throws the same NullReferenceException before anything is changed.
+            Dim source = FormSource & "
+Public Module Program
+    Public Sub Main()
+        Dim first = My.Forms.Form1
+        My.Forms.Form1 = Nothing
+        System.Console.WriteLine(first.IsDisposed & "" "" & (first IsNot My.Forms.Form1))
+
+        Dim method = GetType(My.MyProject.MyForms).GetMethod(""Dispose__Instance__"", System.Reflection.BindingFlags.NonPublic Or System.Reflection.BindingFlags.Instance).MakeGenericMethod(GetType(Form1))
+        Dim arguments(0) As Object
+        Try
+            method.Invoke(My.Forms, arguments)
+        Catch ex As System.Reflection.TargetInvocationException
+            System.Console.WriteLine(ex.InnerException.GetType().FullName & "": "" & ex.InnerException.Message & "" "" & (arguments(0) Is Nothing))
+        End Try
+    End Sub
+End Module
+"
+            Dim expected = "True True" & vbCrLf & "System.NullReferenceException: Object reference not set to an instance of an object. True" & vbCrLf
+            For Each [case] In {("17.13", "omitted"), ("vbnext", "Enable")}
+                Dim compilation = WindowsFormsMy([case].Item1, [case].Item2, source, OutputKind.ConsoleApplication, "WindowsFormsWithCustomSubMain")
+                Assert.Empty(compilation.GetDiagnostics().Where(Function(d) d.Severity = DiagnosticSeverity.Error))
+                CompileAndVerify(compilation, expectedOutput:=expected)
+            Next
+        End Sub
+
+        Private Shared Function WindowsFormsMy(version As String, nullable As String, Optional source As String = FormSource,
+                                               Optional kind As OutputKind = OutputKind.DynamicallyLinkedLibrary,
+                                               Optional myType As String = "WindowsForms",
+                                               Optional extraDefine As Boolean = False,
+                                               Optional extraDefineValue As Boolean = True) As VisualBasicCompilation
+            Dim defines = PredefinedPreprocessorSymbols.AddPredefinedPreprocessorSymbols(kind).Add(KeyValuePair.Create("_MyType", CObj(myType)))
+            If extraDefine OrElse Not extraDefineValue Then
+                defines = defines.Add(KeyValuePair.Create("_MYNULLABLEANNOTATIONS", CObj(extraDefineValue)))
+            End If
+
+            Dim languageVersion As LanguageVersion
+            Assert.True(LanguageVersionFacts.TryParse(version, languageVersion))
+            Dim parseOptions = New VisualBasicParseOptions(languageVersion:=languageVersion, preprocessorSymbols:=defines)
+            Dim options = New VisualBasicCompilationOptions(kind, optimizationLevel:=OptimizationLevel.Release, deterministic:=True).WithParseOptions(parseOptions)
+            If nullable <> "omitted" Then
+                options = options.WithNullableContext(CType([Enum].Parse(GetType(NullableContextOptions), nullable), NullableContextOptions))
+            End If
+
+            Return CreateCompilationWithMscorlib40AndVBRuntimeAndReferences(
+                <compilation><file name="a.vb"><%= source %></file></compilation>,
+                {SystemWindowsFormsRef, SystemDrawingRef}, options, parseOptions)
+        End Function
+
+        Private Shared Function DisposeParameterAnnotation(compilation As VisualBasicCompilation) As String
+            Dim forms = compilation.GetTypeByMetadataName("My.MyProject+MyForms")
+            Assert.NotNull(forms)
+            Dim parameter = DirectCast(forms.GetMember(Of MethodSymbol)("Dispose__Instance__").Parameters(0), IParameterSymbol)
+            Return parameter.NullableAnnotation.ToString()
+        End Function
+
+        Private Shared Function DisposeSignature(image As ImmutableArray(Of Byte)) As String
+            Using reader = New PEReader(image)
+                Dim metadata = reader.GetMetadataReader()
+                ' MyForms and MyWebServices each declare one; compare both, by declaring type.
+                Dim methods = metadata.MethodDefinitions.Select(Function(h) metadata.GetMethodDefinition(h)).
+                    Where(Function(m) metadata.GetString(m.Name) = "Dispose__Instance__").
+                    Select(Function(m) metadata.GetString(metadata.GetTypeDefinition(m.GetDeclaringType()).Name) & "." &
+                                       BitConverter.ToString(metadata.GetBlobBytes(m.Signature)) & "/" & m.Attributes.ToString() & "/" &
+                                       m.GetGenericParameters().Count).
+                    OrderBy(Function(s) s, StringComparer.Ordinal).ToArray()
+                Assert.Equal(2, methods.Length)
+                Return String.Join(";", methods)
+            End Using
+        End Function
+
+        Private Shared Function HasTypeNamed(image As ImmutableArray(Of Byte), name As String) As Boolean
+            Using reader = New PEReader(image)
+                Dim metadata = reader.GetMetadataReader()
+                Return metadata.TypeDefinitions.Any(Function(h) metadata.GetString(metadata.GetTypeDefinition(h).Name) = name)
+            End Using
+        End Function
+
+        Private Shared Function Codes(diagnostics As ImmutableArray(Of Diagnostic)) As String()
+            Return diagnostics.Where(Function(d) d.Severity <> DiagnosticSeverity.Hidden).
+                Select(Function(d) (d.Location.GetLineSpan().StartLinePosition.Line + 1).ToString() & ":" & d.Code.ToString()).
+                OrderBy(Function(s) s, StringComparer.Ordinal).ToArray()
+        End Function
+    End Class
+End Namespace

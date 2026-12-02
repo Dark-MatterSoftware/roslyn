@@ -251,9 +251,13 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                         ' first see whether we can use one from global cache
                         Dim parseOptions = If(compilationOptions.ParseOptions, VisualBasicParseOptions.Default)
 
+                        ' The template text depends on the nullable annotation context as well as the parse options,
+                        ' so both the cache key and the parse use options that carry the template selection.
+                        Dim templateOptions = GetMyTemplateParseOptions(parseOptions)
+
                         Dim tree As SyntaxTree = Nothing
 
-                        If s_myTemplateCache.TryGetValue(parseOptions, tree) Then
+                        If s_myTemplateCache.TryGetValue(templateOptions, tree) Then
                             Debug.Assert(tree IsNot Nothing)
                             Debug.Assert(tree IsNot VisualBasicSyntaxTree.Dummy)
                             Debug.Assert(tree.IsMyTemplate)
@@ -266,7 +270,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                             ' The My template regularly makes use of more recent language features.  Care is
                             ' taken to ensure these are compatible with 2.0 runtimes so there is no danger
                             ' with allowing the newer syntax here.
-                            Dim options = parseOptions.WithLanguageVersion(LanguageVersion.Default)
+                            Dim options = templateOptions.WithLanguageVersion(LanguageVersion.Default)
                             tree = VisualBasicSyntaxTree.ParseText(
                                 SourceText.From(text, encoding:=Nothing, SourceHashAlgorithms.Default),
                                 isMyTemplate:=True,
@@ -279,7 +283,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
                             If Interlocked.CompareExchange(_lazyMyTemplate, tree, VisualBasicSyntaxTree.Dummy) Is VisualBasicSyntaxTree.Dummy Then
                                 ' set global cache
-                                s_myTemplateCache(parseOptions) = tree
+                                s_myTemplateCache(templateOptions) = tree
                             End If
                         End If
                     End If
@@ -300,6 +304,35 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 _lazyMyTemplate = value
             End Set
         End Property
+
+        ''' <summary>
+        ''' Conditional compilation symbol, owned by the compiler, that selects the nullable-annotated declarations
+        ''' in the My template.
+        ''' </summary>
+        Friend Const MyTemplateNullableAnnotationsSymbol As String = "_MYNULLABLEANNOTATIONS"
+
+        ''' <summary>
+        ''' Parse options for the My template. VB.Next compilations whose nullable context includes annotations
+        ''' define <see cref="MyTemplateNullableAnnotationsSymbol"/>; a symbol of that name supplied by the
+        ''' project is never passed to the template. Otherwise the options are returned unchanged.
+        ''' </summary>
+        Private Function GetMyTemplateParseOptions(parseOptions As VisualBasicParseOptions) As VisualBasicParseOptions
+            Dim annotate = Me.LanguageVersion >= LanguageVersion.VbNext AndAlso
+                           (Me.Options.NullableContext And NullableContextOptions.Annotations) <> 0
+            Dim symbols = parseOptions.PreprocessorSymbols
+            Dim projectDefined = symbols.Any(Function(symbol) IdentifierComparison.Equals(symbol.Key, MyTemplateNullableAnnotationsSymbol))
+
+            If Not annotate AndAlso Not projectDefined Then
+                Return parseOptions
+            End If
+
+            Dim selected = symbols.WhereAsArray(Function(symbol) Not IdentifierComparison.Equals(symbol.Key, MyTemplateNullableAnnotationsSymbol))
+            If annotate Then
+                selected = selected.Add(New KeyValuePair(Of String, Object)(MyTemplateNullableAnnotationsSymbol, True))
+            End If
+
+            Return parseOptions.WithPreprocessorSymbols(selected)
+        End Function
 
         Friend ReadOnly Property EmbeddedSymbolManager As EmbeddedSymbolManager
             Get
