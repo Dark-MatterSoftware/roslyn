@@ -235,6 +235,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Private _isolation As Integer
         Private _needsRewalk As Boolean
         Private _summaryOnly As Boolean
+        Private _summaryEntered As Boolean
         Private _captureOnly As Boolean
         Private _expressions As Dictionary(Of BoundExpression, NullabilityInfo)
         Private _bodyProof As Boolean
@@ -267,7 +268,6 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Private NotInheritable Class ConstructorFacts
             Friend ReadOnly Established As New Dictionary(Of MethodSymbol, HashSet(Of Symbol))()
             Friend ReadOnly Completes As New Dictionary(Of MethodSymbol, Boolean)()
-            Friend ReadOnly InProgress As New HashSet(Of MethodSymbol)()
             Friend ReadOnly Initializers As New Dictionary(Of Symbol, Dictionary(Of MemberSlot, FlowNullability))()
             Friend ReadOnly InitializersBound As New Dictionary(Of Symbol, ImmutableArray(Of BoundInitializer))()
             Friend ReadOnly ContractCallees As New Dictionary(Of MethodSymbol, ImmutableArray(Of MethodSymbol))()
@@ -361,6 +361,44 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     chain.CyclicProofs(key) = proof
                 End If
             End Sub
+
+            ''' <summary>
+            ''' The constructors each thread is summarizing, keyed by managed thread id. As with bodies, only the calling
+            ''' thread's own summaries form a Me.New cycle; a constructor that another thread is summarizing is summarized
+            ''' again. Every access holds the lock on this object. An empty set is removed.
+            ''' </summary>
+            Private ReadOnly _summaryChains As New Dictionary(Of Integer, HashSet(Of MethodSymbol))()
+
+            ''' <summary>
+            ''' Starts summarizing <paramref name="constructor"/> on the calling thread. Returns False, and changes nothing,
+            ''' when this thread is already summarizing it. Call while holding the lock.
+            ''' </summary>
+            Friend Function TryEnterSummary(constructor As MethodSymbol) As Boolean
+                Dim thread = Environment.CurrentManagedThreadId
+                Dim chain As HashSet(Of MethodSymbol) = Nothing
+                If Not _summaryChains.TryGetValue(thread, chain) Then
+                    chain = New HashSet(Of MethodSymbol)()
+                    _summaryChains.Add(thread, chain)
+                End If
+
+                Return chain.Add(constructor)
+            End Function
+
+            ''' <summary>Ends a summary that <see cref="TryEnterSummary"/> started on the calling thread. Call while holding the lock.</summary>
+            Friend Sub LeaveSummary(constructor As MethodSymbol)
+                Dim thread = Environment.CurrentManagedThreadId
+                Dim chain As HashSet(Of MethodSymbol) = Nothing
+                If _summaryChains.TryGetValue(thread, chain) AndAlso chain.Remove(constructor) AndAlso chain.Count = 0 Then
+                    _summaryChains.Remove(thread)
+                End If
+            End Sub
+
+            ''' <summary>The number of threads summarizing a constructor. Call while holding the lock.</summary>
+            Friend ReadOnly Property ThreadsWithSummariesInProgress As Integer
+                Get
+                    Return _summaryChains.Count
+                End Get
+            End Property
 
             ''' <summary>The number of threads with a body in progress. Call while holding the lock.</summary>
             Friend ReadOnly Property ThreadsWithBodiesInProgress As Integer
@@ -474,9 +512,17 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
                 walker.FinishPass()
             Finally
-                If entered Then
+                If entered OrElse walker._summaryEntered Then
                     SyncLock stored
-                        stored.LeaveBody(proofKey)
+                        If entered Then
+                            stored.LeaveBody(proofKey)
+                        End If
+
+                        ' A constructor whose analysis ended before publishing its summary is no longer in progress.
+                        If walker._summaryEntered Then
+                            stored.LeaveSummary(walker._method)
+                            walker._summaryEntered = False
+                        End If
                     End SyncLock
                 End If
             End Try
@@ -493,7 +539,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             SyncLock stored
-                Return stored.ThreadsWithBodiesInProgress
+                Return stored.ThreadsWithBodiesInProgress + stored.ThreadsWithSummariesInProgress
             End SyncLock
         End Function
 
@@ -5034,7 +5080,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             If IsConstructor(_method) AndAlso Not _initializerPass AndAlso Not _bodyProof AndAlso Not _captureOnly AndAlso _method.DeclaringCompilation IsNot Nothing Then
                 Dim stored = Facts.GetOrCreateValue(_method.DeclaringCompilation)
                 SyncLock stored
-                    stored.InProgress.Add(_method)
+                    _summaryEntered = stored.TryEnterSummary(_method)
                 End SyncLock
             End If
         End Sub
@@ -5434,7 +5480,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             SyncLock stored
                 stored.Established(_method) = established
                 stored.Completes(_method) = completes
-                stored.InProgress.Remove(_method)
+                If _summaryEntered Then
+                    stored.LeaveSummary(_method)
+                    _summaryEntered = False
+                End If
             End SyncLock
         End Sub
 
@@ -5457,7 +5506,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     Return established
                 End If
 
-                If Not stored.InProgress.Add(method) Then
+                If Not stored.TryEnterSummary(method) Then
+                    ' Only this thread's own summaries form a Me.New cycle.
                     Return New HashSet(Of Symbol)()
                 End If
             End SyncLock
@@ -5483,8 +5533,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 End SyncLock
             Finally
                 SyncLock stored
+                    stored.LeaveSummary(method)
                     If Not stored.Established.ContainsKey(method) Then
-                        stored.InProgress.Remove(method)
                         stored.Established(method) = New HashSet(Of Symbol)()
                         stored.Completes(method) = True
                     End If
