@@ -238,6 +238,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                     Return False
                 End If
 
+                If leftNamed.IsTupleType AndAlso rightNamed.IsTupleType AndAlso Not TupleElementsEqual(leftNamed, rightNamed, compareKind, seen) Then
+                    Return False
+                End If
+
                 Dim leftArguments = leftNamed.TypeArguments
                 Dim rightArguments = rightNamed.TypeArguments
                 If leftArguments.Length <> rightArguments.Length Then
@@ -271,6 +275,33 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 ' arrays compared above, and nested annotations are compared when those types are compared
                 ' as types. C# type-parameter equality does not walk constraints either.
             End If
+
+            Return True
+        End Function
+
+        ''' <summary>
+        ''' VB-030: a tuple's logical element annotations are its nested annotations. A tuple type has no type
+        ''' arguments of its own, so they are compared element by element, recursively, as C# does. Read only.
+        ''' </summary>
+        Private Shared Function TupleElementsEqual(left As INamedTypeSymbol, right As INamedTypeSymbol, compareKind As TypeCompareKind, seen As HashSet(Of TypePair)) As Boolean
+            Dim leftElements = left.TupleElements
+            Dim rightElements = right.TupleElements
+            If leftElements.IsDefault OrElse rightElements.IsDefault Then
+                Return leftElements.IsDefault = rightElements.IsDefault
+            End If
+
+            If leftElements.Length <> rightElements.Length Then
+                Return False
+            End If
+
+            For i = 0 To leftElements.Length - 1
+                Dim leftElement = leftElements(i)
+                Dim rightElement = rightElements(i)
+                If Not AnnotationsEqual(leftElement.NullableAnnotation, rightElement.NullableAnnotation, compareKind, AnnotationIsSignificant(leftElement.Type)) OrElse
+                   Not NestedAnnotationsEqual(leftElement.Type, rightElement.Type, compareKind, seen) Then
+                    Return False
+                End If
+            Next
 
             Return True
         End Function

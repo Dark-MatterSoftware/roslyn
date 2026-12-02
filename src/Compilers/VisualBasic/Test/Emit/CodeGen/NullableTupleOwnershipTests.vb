@@ -28,7 +28,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.UnitTests
         Private Shared ReadOnly NullableOptions As VisualBasicCompilationOptions = TestOptions.ReleaseDll.WithNullableContext(NullableContextOptions.Enable)
 
         ' A source-defined ValueTuple: every tuple written over T1 and T2 inside it binds the definition itself.
-        Private Const IdentityFixture As String = "
+        Friend Const IdentityFixture As String = "
 Namespace System
     Public Structure ValueTuple(Of T1 As Class, T2)
         Public Item1 As T1
