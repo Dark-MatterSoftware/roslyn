@@ -161,6 +161,30 @@ End Module", code, position)
             End Using
         End Function
 
+        <Theory>
+        <InlineData("Dim na$$mes = New List(Of String?)()", "names As List(Of String?)")>
+        <InlineData("Dim ce$$lls = New String?() {}", "cells As String?()")>
+        <InlineData("Dim pa$$irs = New (String?, Integer)() {}", "pairs As (String?, Integer)()")>
+        <InlineData("Dim ca$$st = DirectCast(value, List(Of String?))", "cast As List(Of String?)")>
+        Public Async Function TestNullableReferenceExpressionContextQuickInfo(statement As String, shown As String) As Task
+            ' IDE-2O.3, VB-030: the annotation written in an approved expression type context reaches the inferred local.
+            Dim code As String = Nothing
+            Dim position As Integer = Nothing
+            MarkupTestFile.GetPosition("
+Imports System.Collections.Generic
+Module M
+    Sub Main(value As Object)
+        " & statement & "
+    End Sub
+End Module", code, position)
+
+            Dim parseOptions = VisualBasicParseOptions.Default.WithLanguageVersion(LanguageVersion.VbNext)
+            Dim compilationOptions = New VisualBasicCompilationOptions(OutputKind.DynamicallyLinkedLibrary).WithNullableContext(NullableContextOptions.Enable)
+            Using workspace = EditorTestWorkspace.CreateVisualBasic(code, parseOptions, compilationOptions)
+                Await TestSharedAsync(workspace, position, MainDescription($"({FeaturesResources.local_variable}) {shown}"))
+            End Using
+        End Function
+
         <Fact>
         Public Async Function TestInferredTupleLocalQuickInfoKeepsElementAnnotations() As Task
             ' IDE-2I: the inferred tuple keeps the declared annotation of each local element.

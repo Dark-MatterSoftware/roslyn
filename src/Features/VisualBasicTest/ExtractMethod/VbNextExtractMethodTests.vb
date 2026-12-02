@@ -320,6 +320,57 @@ End Class")
         End Function
 
         <Fact>
+        Public Async Function TestNullableReferenceObjectCreationTypeArgument() As Task
+            ' IDE-2O.3, VB-030: the generated return type keeps the type-argument annotation of the object creation.
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Imports System.Collections.Generic
+
+Class Program
+    Sub Main()
+        Dim names = [|New List(Of String?)()|]
+        System.Console.WriteLine(names.Count)
+    End Sub
+End Class"),
+"Imports System.Collections.Generic
+
+Class Program
+    Sub Main()
+        Dim names = {|Rename:GetNames|}()
+        System.Console.WriteLine(names.Count)
+    End Sub
+
+    Private Shared Function GetNames() As List(Of String?)
+        Return New List(Of String?)()
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestNullableReferenceArrayCreationElement() As Task
+            ' IDE-2O.3, VB-030: the generated types keep the element annotation of the array creation.
+            ' Statement extraction is used because extracting an array-creation expression hits a known limitation that predates
+            ' IDE-2O.3: the expression's flow state is reported as MaybeNull and the type generator cannot write a top-level
+            ' annotated array, even for New String() {"x"}.
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        [|Dim cells = New String?() {Nothing}|]
+        System.Console.WriteLine(cells.Length)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim cells As String?() = {|Rename:NewMethod|}()
+        System.Console.WriteLine(cells.Length)
+    End Sub
+
+    Private Shared Function NewMethod() As String?()
+        Return New String?() {Nothing}
+    End Function
+End Class")
+        End Function
+
+        <Fact>
         Public Async Function TestNestedNullableTupleDeclaration() As Task
             Await TestInRegularAndScriptAsync(InNullableVbNext(
 "Class Program
