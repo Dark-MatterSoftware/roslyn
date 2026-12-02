@@ -5290,8 +5290,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         ''' </summary>
         Private Function BindArrayCreationExpression(node As ArrayCreationExpressionSyntax, diagnostics As BindingDiagnosticBag) As BoundExpression
 
-            ' Bind the type
-            Dim baseType = BindTypeSyntax(node.Type, diagnostics)
+            ' Bind the type. With annotations on, the element type is an annotation context (VB-030, IDE-2O.3):
+            ' New String?() {} creates a String?() and New (T?, String)() {} keeps the tuple element annotation.
+            Dim annotate = ReferenceAnnotationsEnabled(node.Type)
+            Dim elementAnnotation As NullableAnnotation = NullableAnnotation.None
+            Dim baseType = BindDeclarationType(node.Type, diagnostics, elementAnnotation)
 
             Dim arrayBoundsOpt = node.ArrayBounds
 
@@ -5299,6 +5302,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
             ' Get the resulting array type by applying the array rank specifiers and the array bounds
             Dim arrayType = CreateArrayOf(baseType, node.RankSpecifiers, arrayBoundsOpt, diagnostics)
+            If annotate Then
+                StampArrayElementAnnotation(arrayType, baseType, elementAnnotation)
+                StampIntermediateArrayAnnotations(arrayType, baseType)
+            End If
 
             Dim knownSizes(arrayType.Rank - 1) As DimensionSize
 

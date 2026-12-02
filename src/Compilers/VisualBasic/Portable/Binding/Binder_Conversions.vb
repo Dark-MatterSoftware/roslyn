@@ -41,6 +41,16 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Return result
         End Function
 
+        ''' <summary>
+        ''' Binds the target type of CType, DirectCast or TryCast. With annotations on, it is an annotation context (VB-030,
+        ''' IDE-2O.3): CType(value, String?) targets String and DirectCast(value, List(Of String?)) keeps the argument
+        ''' annotation. The annotation is a compile-time contract. It does not change the CLR cast or the conversion.
+        ''' </summary>
+        Private Function BindCastTargetType(typeSyntax As TypeSyntax, diagnostics As BindingDiagnosticBag) As TypeSymbol
+            Dim annotation As NullableAnnotation = NullableAnnotation.None
+            Return BindDeclarationType(typeSyntax, diagnostics, annotation)
+        End Function
+
         Private Function BindCTypeExpression(
              node As CastExpressionSyntax,
              diagnostics As BindingDiagnosticBag
@@ -49,7 +59,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Debug.Assert(node.Keyword.Kind = SyntaxKind.CTypeKeyword)
 
             Dim argument = BindValue(node.Expression, diagnostics)
-            Dim targetType = BindTypeSyntax(node.Type, diagnostics)
+            Dim targetType = BindCastTargetType(node.Type, diagnostics)
 
             Return ApplyConversion(node, targetType, argument, isExplicit:=True, diagnostics)
         End Function
@@ -62,7 +72,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Debug.Assert(node.Keyword.Kind = SyntaxKind.DirectCastKeyword)
 
             Dim argument = BindValue(node.Expression, diagnostics)
-            Dim targetType = BindTypeSyntax(node.Type, diagnostics)
+            Dim targetType = BindCastTargetType(node.Type, diagnostics)
 
             Return ApplyDirectCastConversion(node, argument, targetType, diagnostics)
         End Function
@@ -173,7 +183,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Debug.Assert(node.Keyword.Kind = SyntaxKind.TryCastKeyword)
 
             Dim argument = BindValue(node.Expression, diagnostics)
-            Dim targetType = BindTypeSyntax(node.Type, diagnostics)
+            Dim targetType = BindCastTargetType(node.Type, diagnostics)
 
             Return ApplyTryCastConversion(node, argument, targetType, diagnostics)
         End Function

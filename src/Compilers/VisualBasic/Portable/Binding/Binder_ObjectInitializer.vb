@@ -11,6 +11,24 @@ Imports Microsoft.CodeAnalysis.VisualBasic.Syntax
 Namespace Microsoft.CodeAnalysis.VisualBasic
 
     Partial Friend Class Binder
+        ''' <summary>
+        ''' Binds the type of an object creation. With annotations on, its generic type arguments are annotation contexts
+        ''' (VB-030, IDE-2O.3): New List(Of String?)() keeps the argument annotation on the constructed type. A ? directly on
+        ''' the instantiated type is not an annotation. New Customer?() keeps the existing Nullable(Of Customer) result and its
+        ''' BC33101, and New Integer?() is unchanged.
+        ''' </summary>
+        Private Function BindObjectCreationType(typeSyntax As TypeSyntax, diagnostics As BindingDiagnosticBag) As TypeSymbol
+            Dim annotation As NullableAnnotation = NullableAnnotation.None
+            Dim type = BindDeclarationType(typeSyntax, diagnostics, annotation)
+
+            If annotation = NullableAnnotation.Annotated AndAlso typeSyntax.Kind = SyntaxKind.NullableType Then
+                Dim nullableSyntax = DirectCast(typeSyntax, NullableTypeSyntax)
+                Return CreateNullableOf(type, nullableSyntax, nullableSyntax.ElementType, diagnostics)
+            End If
+
+            Return type
+        End Function
+
         Private Function BindObjectCreationExpression(
             node As ObjectCreationExpressionSyntax,
             diagnostics As BindingDiagnosticBag
@@ -22,7 +40,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             DisallowNewOnTupleType(node.Type, diagnostics)
-            Dim type As TypeSymbol = Me.BindTypeSyntax(node.Type, diagnostics)
+            Dim type As TypeSymbol = BindObjectCreationType(node.Type, diagnostics)
 
             ' When the type is an error still try to bind the arguments for better data flow analysis and 
             ' to permit them to be analyzed via the binding API.

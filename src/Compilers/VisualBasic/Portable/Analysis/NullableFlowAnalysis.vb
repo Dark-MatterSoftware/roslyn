@@ -2146,6 +2146,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     End If
 
                     Return NullableAnnotation.None
+                Case BoundKind.Conversion, BoundKind.DirectCast, BoundKind.TryCast
+                    If IsAnnotatedCastTarget(expr) Then
+                        Return NullableAnnotation.Annotated
+                    End If
             End Select
 
             If expr.Type Is Nothing OrElse Not expr.Type.IsReferenceType Then
@@ -2153,6 +2157,21 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             Return NullableAnnotation.NotAnnotated
+        End Function
+
+        ''' <summary>
+        ''' True for CType(value, String?), DirectCast(value, T?) and TryCast(value, Customer?) bound with annotations on
+        ''' (VB-030, IDE-2O.3). The target keeps the reference type or the non-Structure type parameter, so the ? is the
+        ''' declared annotation of the cast. With annotations off, or for a value type, the ? binds Nullable(Of T), a value
+        ''' type. The annotation never changes the flow state, which follows the operand.
+        ''' </summary>
+        Private Shared Function IsAnnotatedCastTarget(expr As BoundExpression) As Boolean
+            Dim cast = TryCast(expr.Syntax, CastExpressionSyntax)
+            If cast Is Nothing OrElse expr.WasCompilerGenerated OrElse cast.Type Is Nothing OrElse cast.Type.Kind <> SyntaxKind.NullableType Then
+                Return False
+            End If
+
+            Return expr.Type IsNot Nothing AndAlso Not expr.Type.IsErrorType() AndAlso Not expr.Type.IsValueType
         End Function
 
         Private Function EvaluateCore(expr As BoundExpression) As FlowNullability
