@@ -331,6 +331,37 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 End If
             End Sub
 
+            ''' <summary>
+            ''' The proof of <paramref name="key"/> visible to the calling thread: an acyclic proof shared by every thread,
+            ''' or a proof that reaches a recursion cycle and was computed in this thread's current chain. Call while
+            ''' holding the lock.
+            ''' </summary>
+            Friend Function TryGetProof(key As MethodSymbol, ByRef proof As BodyProof) As Boolean
+                If BodyProofs.TryGetValue(key, proof) Then
+                    Return True
+                End If
+
+                Dim chain As BodyChain = Nothing
+                Return _bodyChains.TryGetValue(Environment.CurrentManagedThreadId, chain) AndAlso chain.CyclicProofs.TryGetValue(key, proof)
+            End Function
+
+            ''' <summary>
+            ''' Records a proof. A proof that reaches a recursion cycle depends on which bodies were in progress when it
+            ''' was computed, so it is kept only for the calling thread's current chain and is discarded when that
+            ''' chain ends. Only an acyclic proof is shared. Call while holding the lock.
+            ''' </summary>
+            Friend Sub RecordProof(key As MethodSymbol, proof As BodyProof)
+                If Not proof.ReachesCycle Then
+                    BodyProofs(key) = proof
+                    Return
+                End If
+
+                Dim chain As BodyChain = Nothing
+                If _bodyChains.TryGetValue(Environment.CurrentManagedThreadId, chain) Then
+                    chain.CyclicProofs(key) = proof
+                End If
+            End Sub
+
             ''' <summary>The number of threads with a body in progress. Call while holding the lock.</summary>
             Friend ReadOnly Property ThreadsWithBodiesInProgress As Integer
                 Get
@@ -342,6 +373,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Private NotInheritable Class BodyChain
             Friend ReadOnly InProgress As New HashSet(Of MethodSymbol)()
             Friend ReadOnly Stack As New List(Of MethodSymbol)()
+            Friend ReadOnly CyclicProofs As New Dictionary(Of MethodSymbol, BodyProof)()
         End Class
 
         Private NotInheritable Class BodyProof
@@ -3413,7 +3445,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Dim stored = Facts.GetOrCreateValue(key.DeclaringCompilation)
             SyncLock stored
                 Dim cached As BodyProof = Nothing
-                If stored.BodyProofs.TryGetValue(key, cached) Then
+                If stored.TryGetProof(key, cached) Then
                     Return cached
                 End If
 
@@ -3425,6 +3457,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 End If
             End SyncLock
 
+            Dim result As BodyProof = Nothing
             Dim binding = BindingDiagnosticBag.GetInstance(withDiagnostics:=True, withDependencies:=False)
             Dim diagnostics = DiagnosticBag.GetInstance()
             Try
@@ -3443,21 +3476,20 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 End If
             Finally
                 SyncLock stored
-                    stored.LeaveBody(key)
-                    If Not stored.BodyProofs.ContainsKey(key) Then
-                        stored.BodyProofs(key) = New BodyProof()
+                    ' Read the proof before leaving: leaving the outermost body ends the chain and its cyclic proofs.
+                    If Not stored.TryGetProof(key, result) Then
+                        result = New BodyProof()
+                        stored.RecordProof(key, result)
                     End If
+
+                    stored.LeaveBody(key)
                 End SyncLock
 
                 diagnostics.Free()
                 binding.Free()
             End Try
 
-            SyncLock stored
-                Dim cached As BodyProof = Nothing
-                stored.BodyProofs.TryGetValue(key, cached)
-                Return cached
-            End SyncLock
+            Return result
         End Function
 
         Private Sub PublishBodyProof()
@@ -3474,7 +3506,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             }
             Dim stored = Facts.GetOrCreateValue(_method.DeclaringCompilation)
             SyncLock stored
-                stored.BodyProofs(_method.OriginalDefinition) = proof
+                stored.RecordProof(_method.OriginalDefinition, proof)
             End SyncLock
         End Sub
 
