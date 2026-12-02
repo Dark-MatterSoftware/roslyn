@@ -772,7 +772,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Public Function ClassifyConversion(compilation As Compilation, source As ITypeSymbol, destination As ITypeSymbol) As Conversion
             Dim vbcomp = TryCast(compilation, VisualBasicCompilation)
             If vbcomp IsNot Nothing Then
-                Return vbcomp.ClassifyConversion(DirectCast(source, TypeSymbol), DirectCast(destination, TypeSymbol))
+                ' Public nullable type projections (for example from GetTypeInfo) wrap a compiler type; classify the underlying type.
+                Return vbcomp.ClassifyConversion(DirectCast(PublicTypeProjection.Unwrap(source), TypeSymbol), DirectCast(PublicTypeProjection.Unwrap(destination), TypeSymbol))
             Else
                 Return Nothing
             End If
@@ -807,7 +808,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Public Function ClassifyConversion(semanticModel As SemanticModel, expression As ExpressionSyntax, destination As ITypeSymbol) As Conversion
             Dim vbmodel = TryCast(semanticModel, VBSemanticModel)
             If vbmodel IsNot Nothing Then
-                Return vbmodel.ClassifyConversion(expression, DirectCast(destination, TypeSymbol))
+                ' Public nullable type projections (for example from GetTypeInfo) wrap a compiler type; classify the underlying type.
+                Return vbmodel.ClassifyConversion(expression, DirectCast(PublicTypeProjection.Unwrap(destination), TypeSymbol))
             Else
                 Return Nothing
             End If
@@ -825,7 +827,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Public Function ClassifyConversion(semanticModel As SemanticModel, position As Integer, expression As ExpressionSyntax, destination As ITypeSymbol) As Conversion
             Dim vbmodel = TryCast(semanticModel, VBSemanticModel)
             If vbmodel IsNot Nothing Then
-                Return vbmodel.ClassifyConversion(position, expression, DirectCast(destination, TypeSymbol))
+                ' Public nullable type projections (for example from GetTypeInfo) wrap a compiler type; classify the underlying type.
+                Return vbmodel.ClassifyConversion(position, expression, DirectCast(PublicTypeProjection.Unwrap(destination), TypeSymbol))
             Else
                 Return Nothing
             End If

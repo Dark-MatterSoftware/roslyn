@@ -3253,7 +3253,8 @@ _Default:
                 Return Nothing
             End If
 
-            Dim result = TryCast(container, NamespaceOrTypeSymbol)
+            ' Public nullable type projections (for example from GetTypeInfo) wrap a compiler type; look up in the underlying type.
+            Dim result = TryCast(PublicTypeProjection.Unwrap(container), NamespaceOrTypeSymbol)
             If result Is Nothing Then
                 Throw New ArgumentException(VBResources.NotAVbSymbol, NameOf(container))
             End If
