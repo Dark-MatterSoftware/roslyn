@@ -2262,6 +2262,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Case BoundKind.QueryLambda
                     VisitQueryLambda(DirectCast(expr, BoundQueryLambda))
                     Return FlowNullability.NotNull
+                Case BoundKind.ArrayCreation
+                    ' VB-030, IDE-2P (t453u): a successfully evaluated array creation, including a converted array literal,
+                    ' is a new array and never Nothing. The element annotation stays on the array type. It does not make any
+                    ' element non-Nothing.
+                    Visit(expr)
+                    Return FlowNullability.NotNull
                 Case Else
                     Visit(expr)
                     If expr.Type IsNot Nothing AndAlso expr.Type.IsReferenceType Then
