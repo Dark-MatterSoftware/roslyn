@@ -216,6 +216,26 @@ A declared annotation is part of the signature the author wrote or the metadata 
 
 The flow policies approved on November 26, 2026 stay in force, including inferred generic method arguments, reduced extension receivers, declared contracts for ordinary callers, recursive bodies that are not proved by their own contracts, conservative `On Error` and `Resume` invalidation, and `NotNull` winning over `MaybeNull`. Assignment, initialization, conditional tests, `Is Nothing` and `IsNot Nothing`, calls, returns, loops, and constructor initialization use that engine. Exceptional flow and recursive contracts stay conservative, as the accepted limitations record.
 
+### Inferred tuple literal elements
+
+The owner approved this rule on December 1, 2026 (IDE-2I). On `vbnext`, the natural type of a tuple literal keeps the declared annotation that each element contributes, by the rule generic method type inference already uses. A local or parameter declared with an annotated reference type, such as `As String?`, contributes `Annotated`. A local or parameter declared with a non-annotated reference type, such as `As String` with annotations on, contributes `NotAnnotated`. Parentheses and conversions around the local or parameter are looked through. Every other element expression contributes `None`, as before. Nested annotations inside a constructed element type, such as `List(Of String?)` or `String?()`, are part of that element type and are kept.
+
+```vb
+Dim name As String? = GetName()
+Dim person = (Name:=name, Id:=1)       ' (Name As String?, Id As Integer)
+Console.WriteLine(person.Name.Length)  ' BC42512
+```
+
+The contribution is the declaration annotation, not the flow state. A guarded nullable reference still contributes `Annotated`, so this is the same as an explicitly declared `(Name As String?, Id As Integer)`:
+
+```vb
+If name IsNot Nothing Then
+    Dim person = (Name:=name, Id:=1)
+    Console.WriteLine(person.Name.Length)  ' BC42512
+End If
+```
+
+Tuple-element flow refinement is deferred. The annotation lives in the accepted logical element storage on the `ValueTuple` chain that binding constructs for that literal, including `Rest`. CLR tuple identity, the emitted image, default equality, and hashing are unchanged. Visual Basic 17.13, `default`, and `latest` are unchanged, and a disabled or oblivious declaration contributes `None`.
 ### Diagnostics
 
 Warnings are reported only on `vbnext` when the nullable context enables warnings. The accepted identifiers and messages are:
@@ -281,6 +301,7 @@ Semantic limitations that stay accepted:
 - A shared anonymous delegate template cannot encode contradictory nullable attributes.
 - Body-inferred lambda returns keep the previously accepted annotation.
 - Inferred locals may keep declaration annotation `None`.
+- A tuple literal element contributes only the declared annotation of a local or parameter. A field, property, call result, or other expression contributes `None`, and flow state does not refine a tuple element, so a guarded nullable reference keeps `Annotated` and can report BC42512.
 - Initializer expressions do not receive method-body flow.
 - Standalone speculative expressions stay `NullableFlowState.None`.
 - Internal `Unknown` may surface as public `MaybeNull` without a separate diagnostic.

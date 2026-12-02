@@ -513,9 +513,65 @@ End Class")
 
         ' IDE-2F: expression selections (IDE-2E restricted these tests to statement selections because the
         ' expression path threw InvalidCastException from VisualBasicExtensions.ClassifyConversion).
-        ' Not covered here: an expression selection of a tuple literal with a nullable reference element. Its natural
-        ' type from GetTypeInfo carries no element annotation, so the generated return type is not annotated; that
-        ' gap is recorded for owner review in the IDE-2F report rather than asserted here.
+        ' IDE-2I: a tuple literal's natural type keeps the declared annotation of each local or parameter element, so
+        ' an expression selection of a tuple literal with a nullable reference element keeps the nullable contract.
+
+        <Fact>
+        Public Async Function TestExpressionSelection_NamedTupleLiteralKeepsNullableContract() As Task
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Shared Function GetName() As String?
+        Return Nothing
+    End Function
+
+    Sub Main()
+        Dim name As String? = GetName()
+        Dim pair As (Name As String?, Id As Integer) = [|(Name:=name, Id:=1)|]
+        System.Console.WriteLine(pair.Name)
+    End Sub
+End Class"),
+"Class Program
+    Shared Function GetName() As String?
+        Return Nothing
+    End Function
+
+    Sub Main()
+        Dim name As String? = GetName()
+        Dim pair As (Name As String?, Id As Integer) = {|Rename:GetPair|}(name)
+        System.Console.WriteLine(pair.Name)
+    End Sub
+
+    Private Shared Function GetPair(name As String?) As (Name As String?, Id As Integer)
+        Return (Name:=name, Id:=1)
+    End Function
+End Class")
+        End Function
+
+        <Fact>
+        Public Async Function TestExpressionSelection_NestedNullableTupleLiteral() As Task
+            ' The generated signature uses the selected literal's natural tuple type, so its element names are the
+            ' literal's: no Outer or Count, and the inferred inner name. Visual Basic 17.13 generates the same names for
+            ' this selection. Only the annotation is new: the inner element keeps String? from the declared local.
+            Await TestInRegularAndScriptAsync(InNullableVbNext(
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        Dim x As (Outer As (Integer, String?), Count As Integer) = [|((1, name), 2)|]
+        System.Console.WriteLine(x.Count)
+    End Sub
+End Class"),
+"Class Program
+    Sub Main()
+        Dim name As String? = Nothing
+        Dim x As (Outer As (Integer, String?), Count As Integer) = {|Rename:GetX|}(name)
+        System.Console.WriteLine(x.Count)
+    End Sub
+
+    Private Shared Function GetX(name As String?) As ((Integer, name As String?), Integer)
+        Return ((1, name), 2)
+    End Function
+End Class")
+        End Function
 
 
         <Fact>

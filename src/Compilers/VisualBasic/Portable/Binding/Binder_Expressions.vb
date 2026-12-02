@@ -428,6 +428,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                                                       shouldCheckConstraints:=True,
                                                       errorPositions:=If(disallowInferredNames, inferredPositions, Nothing),
                                                       syntax:=node, diagnostics:=diagnostics)
+
+                If Me.Compilation.LanguageVersion >= LanguageVersion.VbNext Then
+                    StampInferredTupleElementAnnotations(inferredType, boundArguments)
+                End If
             End If
 
             Dim tupleTypeOpt As NamedTypeSymbol = If(hasNaturalType, inferredType, Nothing)
@@ -436,6 +440,34 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             '' for "dropped names" when the name was inferred.
             Return New BoundTupleLiteral(node, inferredType, elementNames, inferredPositions, boundArguments.ToImmutableAndFree(), tupleTypeOpt, hasErrors)
         End Function
+
+        ''' <summary>
+        ''' VB-030: an inferred tuple element keeps the declared annotation its element expression contributes, by the
+        ''' rule generic method type inference uses (OverloadResolution.AnnotationOfArgument). Flow state
+        ''' does not refine it. The ValueTuple chain under <paramref name="tupleType"/> was constructed by this binding,
+        ''' so the annotations stay with this literal's natural type; a chain that reaches a shared generic definition
+        ''' is left unannotated.
+        ''' </summary>
+        Private Shared Sub StampInferredTupleElementAnnotations(tupleType As TupleTypeSymbol, elements As ArrayBuilder(Of BoundExpression))
+            Dim underlying = tupleType.TupleUnderlyingType
+            If Not TupleTypeSymbol.IsConstructedChain(underlying) Then
+                Return
+            End If
+
+            Dim annotations = ArrayBuilder(Of NullableAnnotation).GetInstance(elements.Count)
+            Dim anyAnnotation = False
+            For Each element In elements
+                Dim annotation = OverloadResolution.AnnotationOfArgument(element)
+                anyAnnotation = anyAnnotation OrElse annotation <> NullableAnnotation.None
+                annotations.Add(annotation)
+            Next
+
+            If anyAnnotation Then
+                TupleTypeSymbol.StampLogicalElementAnnotations(underlying, annotations.ToImmutable())
+            End If
+
+            annotations.Free()
+        End Sub
 
         Private Shared Function ExtractTupleElementNames(arguments As SeparatedSyntaxList(Of SimpleArgumentSyntax), diagnostics As BindingDiagnosticBag) _
             As (elementNames As ImmutableArray(Of String), inferredPositions As ImmutableArray(Of Boolean), hasErrors As Boolean)

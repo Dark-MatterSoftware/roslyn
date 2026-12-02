@@ -5659,7 +5659,12 @@ ContinueCandidatesLoop:
             reduced.SetTypeArgumentNullableAnnotations(ImmutableArray.Create(annotations))
         End Sub
 
-        Private Shared Function AnnotationOfArgument(argument As BoundExpression) As NullableAnnotation
+        ''' <summary>
+        ''' The declared annotation an argument contributes: a local or a parameter, under parentheses and conversions,
+        ''' contributes its declaration annotation; any other expression contributes None. Generic method type
+        ''' inference and inferred tuple literal element types share this rule.
+        ''' </summary>
+        Friend Shared Function AnnotationOfArgument(argument As BoundExpression) As NullableAnnotation
             Dim current = argument
             While current IsNot Nothing
                 Select Case current.Kind

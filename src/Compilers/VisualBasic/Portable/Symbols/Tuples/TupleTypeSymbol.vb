@@ -453,6 +453,32 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             WriteChain(underlying, annotations, 0)
         End Sub
 
+        ''' <summary>
+        ''' Whether every ValueTuple in the chain under a tuple is a construction rather than a generic definition.
+        ''' Construct returns the shared definition itself for an identity substitution, so annotation storage on a
+        ''' chain that reaches a definition is not owned by one tuple and must not be written.
+        ''' </summary>
+        Friend Shared Function IsConstructedChain(underlying As NamedTypeSymbol) As Boolean
+            Dim shape = underlying
+            While shape IsNot Nothing
+                If shape.IsTupleType Then
+                    shape = shape.TupleUnderlyingType
+                End If
+
+                If shape Is Nothing OrElse shape.IsDefinition Then
+                    Return False
+                End If
+
+                If shape.Arity <> RestPosition Then
+                    Return True
+                End If
+
+                shape = TryCast(shape.TypeArgumentsNoUseSiteDiagnostics(RestPosition - 1), NamedTypeSymbol)
+            End While
+
+            Return False
+        End Function
+
         Private Shared Function ReadLogicalElementAnnotations(underlying As NamedTypeSymbol) As ImmutableArray(Of NullableAnnotation)
             If underlying Is Nothing Then
                 Return Nothing
