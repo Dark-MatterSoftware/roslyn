@@ -1590,6 +1590,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
         Private ReadOnly Property INamedTypeSymbol_TupleUnderlyingType As INamedTypeSymbol Implements INamedTypeSymbol.TupleUnderlyingType
             Get
+                Dim tuple = TryCast(Me, TupleTypeSymbol)
+                If tuple IsNot Nothing Then
+                    Return tuple.GetPublicTupleUnderlyingType()
+                End If
+
                 Return TupleUnderlyingType
             End Get
         End Property

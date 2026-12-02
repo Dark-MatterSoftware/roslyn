@@ -48,6 +48,16 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
         Private _lazyUnderlyingDefinitionToMemberMap As SmallDictionary(Of Symbol, Symbol)
 
+        ''' <summary>
+        ''' VB-030: logical element annotations for the slots of this tuple's own ValueTuple shape when that shape is a
+        ''' shared generic definition. Construct returns the definition itself for an identity substitution, as for
+        ''' <c>(T1?, T2)</c> inside <c>ValueTuple(Of T1, T2)</c> or a public <c>CreateTupleTypeSymbol</c> over the
+        ''' definition's own type parameters, so the annotations cannot be stored on the shape. This wrapper is created
+        ''' for one tuple and owns them. They are set only by the code that creates the wrapper, before it is returned,
+        ''' and are never changed afterwards. Default when the shape is a construction, which owns its own annotations.
+        ''' </summary>
+        Private _identityShapeAnnotations As ImmutableArray(Of NullableAnnotation)
+
         Friend Const RestPosition As Integer = 8
         Friend Const RestIndex As Integer = RestPosition - 1
 
@@ -430,14 +440,14 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
             Dim created = New TupleTypeSymbol(locations, tupleCompatibleType, elementLocations, elementNames, elementTypes, errorPositions)
             If Not carried.IsDefault Then
-                StampLogicalElementAnnotations(created.TupleUnderlyingType, carried)
+                StampLogicalElementAnnotations(created, carried)
             End If
 
             Return created
         End Function
 
         Friend Function GetLogicalElementAnnotation(index As Integer) As NullableAnnotation
-            Dim annotations = ReadLogicalElementAnnotations(Me.TupleUnderlyingType)
+            Dim annotations = ReadLogicalElementAnnotations(Me)
             If annotations.IsDefault OrElse index < 0 OrElse index >= annotations.Length Then
                 Return NullableAnnotation.None
             End If
@@ -445,13 +455,92 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             Return annotations(index)
         End Function
 
-        Friend Shared Sub StampLogicalElementAnnotations(underlying As NamedTypeSymbol, annotations As ImmutableArray(Of NullableAnnotation))
-            If underlying Is Nothing OrElse annotations.IsDefaultOrEmpty Then
+        ''' <summary>
+        ''' Records the logical element annotations of a tuple that its creator has just built. Pass the
+        ''' <see cref="TupleTypeSymbol"/> itself, or a ValueTuple chain that <see cref="IsConstructedChain"/> accepts.
+        ''' A constructed shape in the chain stores its own slots. A shared generic definition is never written:
+        ''' its slots are kept by the tuple wrapper that presents it.
+        ''' </summary>
+        Friend Shared Sub StampLogicalElementAnnotations(tuple As NamedTypeSymbol, annotations As ImmutableArray(Of NullableAnnotation))
+            If tuple Is Nothing OrElse annotations.IsDefaultOrEmpty Then
                 Return
             End If
 
-            WriteChain(underlying, annotations, 0)
+            WriteChain(tuple, annotations, 0)
         End Sub
+
+        ''' <summary>
+        ''' The annotations of the slots of <paramref name="tuple"/>'s own ValueTuple shape, for consumers such as
+        ''' the metadata encoder that walk the shape's type arguments. Never default. A shared definition contributes
+        ''' only what this tuple's wrapper owns.
+        ''' </summary>
+        Friend Shared Function GetShapeAnnotations(tuple As NamedTypeSymbol) As ImmutableArray(Of NullableAnnotation)
+            Dim shape = If(tuple.IsTupleType, tuple.TupleUnderlyingType, tuple)
+            Dim annotations = LevelAnnotations(tuple, shape)
+            If annotations.IsDefault Then
+                annotations = shape.TypeArgumentsNoUseSiteDiagnostics.SelectAsArray(Function(t) NullableAnnotation.None)
+            End If
+
+            Return annotations
+        End Function
+
+        ''' <summary>
+        ''' Copies the annotations a source tuple owns for a shared definition shape onto a target tuple that its caller
+        ''' has just created over a definition of the same arity, such as a retargeted, renamed, unchanged substituted,
+        ''' or decoded copy of the source. Constructed shapes carry their own annotations and are not involved.
+        ''' </summary>
+        Friend Shared Sub CarryIdentityShapeAnnotations(source As TypeSymbol, target As TypeSymbol)
+            Dim sourceTuple = TryCast(source, TupleTypeSymbol)
+            Dim targetTuple = TryCast(target, TupleTypeSymbol)
+            If sourceTuple Is Nothing OrElse targetTuple Is Nothing OrElse sourceTuple Is targetTuple OrElse
+               sourceTuple._identityShapeAnnotations.IsDefault OrElse Not targetTuple._identityShapeAnnotations.IsDefault Then
+                Return
+            End If
+
+            Dim shape = targetTuple._underlyingType
+            If shape IsNot Nothing AndAlso shape.IsDefinition AndAlso shape.Arity = sourceTuple._identityShapeAnnotations.Length Then
+                targetTuple._identityShapeAnnotations = sourceTuple._identityShapeAnnotations
+            End If
+        End Sub
+
+        ''' <summary>
+        ''' Records annotations decoded from metadata for a tuple the metadata decoder has just created over a shared
+        ''' definition shape. A constructed shape is written by the decoder directly.
+        ''' </summary>
+        Friend Shared Sub StampDecodedIdentityShapeAnnotations(tuple As TypeSymbol, annotations As ImmutableArray(Of NullableAnnotation))
+            Dim owner = TryCast(tuple, TupleTypeSymbol)
+            If owner Is Nothing OrElse annotations.IsDefault OrElse Not owner._identityShapeAnnotations.IsDefault Then
+                Return
+            End If
+
+            Dim shape = owner._underlyingType
+            If shape IsNot Nothing AndAlso shape.IsDefinition AndAlso shape.Arity = annotations.Length Then
+                owner._identityShapeAnnotations = annotations
+            End If
+        End Sub
+
+        ''' <summary>
+        ''' The public <c>TupleUnderlyingType</c>. When this tuple owns the annotations of a shared definition shape,
+        ''' the definition is presented through an immutable identity projection that reports them, as a construction
+        ''' would. The definition itself is not changed.
+        ''' </summary>
+        Friend Function GetPublicTupleUnderlyingType() As INamedTypeSymbol
+            If _identityShapeAnnotations.IsDefault Then
+                Return _underlyingType
+            End If
+
+            Return PublicTypeProjection.PresentNamedIdentity(_underlyingType, _identityShapeAnnotations)
+        End Function
+
+        Private Shared Function LevelAnnotations(level As NamedTypeSymbol, shape As NamedTypeSymbol) As ImmutableArray(Of NullableAnnotation)
+            If Not shape.IsDefinition Then
+                Return shape.GetTypeArgumentNullableAnnotations()
+            End If
+
+            ' A shared generic definition holds no annotations of any one tuple.
+            Dim owner = TryCast(level, TupleTypeSymbol)
+            Return If(owner Is Nothing, Nothing, owner._identityShapeAnnotations)
+        End Function
 
         ''' <summary>
         ''' Whether every ValueTuple in the chain under a tuple is a construction rather than a generic definition.
@@ -506,7 +595,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 Return
             End If
 
-            Dim annotations = shape.GetTypeArgumentNullableAnnotations()
+            Dim annotations = LevelAnnotations(underlying, shape)
             Dim arguments = shape.TypeArgumentsNoUseSiteDiagnostics
             Dim prefix = Math.Min(arguments.Length, RestPosition - 1)
             For i = 0 To prefix - 1
@@ -540,10 +629,21 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             If shape.Arity = RestPosition Then
                 slots(RestPosition - 1) = NullableAnnotation.None
                 Dim rest = TryCast(shape.TypeArgumentsNoUseSiteDiagnostics(RestPosition - 1), NamedTypeSymbol)
-                WriteChain(rest, annotations, start + prefix)
+                If rest IsNot Nothing Then
+                    WriteChain(rest, annotations, start + prefix)
+                End If
             End If
 
-            shape.SetTypeArgumentNullableAnnotations(slots.AsImmutable())
+            If Not shape.IsDefinition Then
+                shape.SetTypeArgumentNullableAnnotations(slots.AsImmutable())
+                Return
+            End If
+
+            ' A shared generic definition is never written. The tuple wrapper that presents it owns the slots.
+            Dim owner = TryCast(underlying, TupleTypeSymbol)
+            If owner IsNot Nothing Then
+                owner._identityShapeAnnotations = slots.AsImmutable()
+            End If
         End Sub
 
         Private Shared Function EnsureRestExtensionsAreTuples(tupleCompatibleType As NamedTypeSymbol) As NamedTypeSymbol
@@ -597,7 +697,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
 
         Friend Function WithUnderlyingType(newUnderlyingType As NamedTypeSymbol) As TupleTypeSymbol
             Debug.Assert(Not newUnderlyingType.IsTupleType AndAlso newUnderlyingType.IsTupleOrCompatibleWithTupleOfCardinality(Me._elementTypes.Length))
-            Return TupleTypeSymbol.Create(Me._locations, newUnderlyingType, Me._elementLocations, Me._providedElementNames, Me._errorPositions)
+            Dim result = TupleTypeSymbol.Create(Me._locations, newUnderlyingType, Me._elementLocations, Me._providedElementNames, Me._errorPositions)
+            CarryIdentityShapeAnnotations(Me, result)
+            Return result
         End Function
 
         Friend Function WithElementNames(newElementNames As ImmutableArray(Of String)) As TupleTypeSymbol
@@ -615,7 +717,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             End If
 
             ' Note: this method is used to preserved names during target-typing, it doesn't need to preserved error positions
-            Return New TupleTypeSymbol(CType(Nothing, Location), Me._underlyingType, Nothing, newElementNames, Me._elementTypes, Nothing)
+            Dim result = New TupleTypeSymbol(CType(Nothing, Location), Me._underlyingType, Nothing, newElementNames, Me._elementTypes, Nothing)
+            CarryIdentityShapeAnnotations(Me, result)
+            Return result
         End Function
 
         Friend Shared Sub GetUnderlyingTypeChain(underlyingTupleType As NamedTypeSymbol, underlyingTupleTypeChain As ArrayBuilder(Of NamedTypeSymbol))
@@ -1194,6 +1298,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             Dim substitutedUnderlying = DirectCast(Me.TupleUnderlyingType.InternalSubstituteTypeParameters(substitution).Type, NamedTypeSymbol)
             Dim tupleType = TupleTypeSymbol.Create(Me._locations, substitutedUnderlying, Me._elementLocations,
                                                    Me._providedElementNames, Me._errorPositions)
+            If substitutedUnderlying Is Me._underlyingType Then
+                CarryIdentityShapeAnnotations(Me, tupleType)
+            End If
 
             Return New TypeWithModifiers(tupleType, Nothing)
         End Function

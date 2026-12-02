@@ -3013,7 +3013,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             If Not annotations.IsDefault Then
-                TupleTypeSymbol.StampLogicalElementAnnotations(created.TupleUnderlyingType, annotations)
+                TupleTypeSymbol.StampLogicalElementAnnotations(created, annotations)
             End If
 
             If PublicTypeProjection.AnyIndependentState(elementTypes) Then
@@ -3066,7 +3066,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                                                  compilation:=Me,
                                                  shouldCheckConstraints:=False,
                                                  errorPositions:=Nothing)
-            TupleTypeSymbol.StampLogicalElementAnnotations(rebuilt.TupleUnderlyingType, elementNullableAnnotations)
+            TupleTypeSymbol.StampLogicalElementAnnotations(rebuilt, elementNullableAnnotations)
             Return rebuilt
         End Function
 

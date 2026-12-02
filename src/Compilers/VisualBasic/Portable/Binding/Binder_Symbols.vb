@@ -732,7 +732,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                                                 errorPositions:=Nothing,
                                                 syntax:=syntax,
                                                 diagnostics:=diagnostics)
-                TupleTypeSymbol.StampLogicalElementAnnotations(created.TupleUnderlyingType, elementAnnotations.ToImmutableAndFree())
+                TupleTypeSymbol.StampLogicalElementAnnotations(created, elementAnnotations.ToImmutableAndFree())
                 If binder._captureNullableAnnotations Then
                     binder._capturedNullableAnnotation = NullableAnnotation.None
                 End If

@@ -4,6 +4,7 @@
 
 Imports System.Collections.Immutable
 Imports System.Reflection.Metadata
+Imports Microsoft.CodeAnalysis.PooledObjects
 
 Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
 
@@ -83,8 +84,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                 Return New DecodedNullableType(metadataType, NullableAnnotation.None)
             End If
 
-            Commit(node)
-            Return New DecodedNullableType(metadataType, node.Annotation)
+            Return New DecodedNullableType(Commit(node), node.Annotation)
         End Function
 
         Private Shared Function TryBuild(
@@ -295,20 +295,31 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             Return True
         End Function
 
-        Private Shared Sub Commit(node As NullableTypeNode)
+        ''' <summary>
+        ''' Stores the decoded annotations and returns the type to use. The type is the one given, except where a
+        ''' System.ValueTuple shape decoded as its own shared generic definition (an identity tuple inside a ValueTuple
+        ''' member) carries annotations. A shared definition is never written (VB-030), so that occurrence is replaced by a
+        ''' tuple that owns its annotations, and the types containing it are rebuilt around it. CLR identity is unchanged.
+        ''' </summary>
+        Private Shared Function Commit(node As NullableTypeNode) As TypeSymbol
             If node Is Nothing Then
-                Return
+                Return Nothing
             End If
 
             If node.Containing IsNot Nothing Then
+                ' System.ValueTuple types are never nested, so a containing type is not rebuilt here.
                 Commit(node.Containing)
             End If
 
             Dim array = TryCast(node.Type, ArrayTypeSymbol)
             If array IsNot Nothing AndAlso node.Element IsNot Nothing Then
+                Dim element = Commit(node.Element)
+                If element IsNot Nothing AndAlso element IsNot array.ElementType Then
+                    array = array.WithElementType(element)
+                End If
+
                 array.SetElementNullableAnnotation(node.Element.Annotation)
-                Commit(node.Element)
-                Return
+                Return array
             End If
 
             If node.Element IsNot Nothing Then
@@ -316,31 +327,94 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
             End If
 
             If node.Arguments.IsDefault Then
-                Return
+                Return node.Type
             End If
 
             Dim named = TryCast(node.Type, NamedTypeSymbol)
             If named Is Nothing Then
-                Return
+                Return node.Type
             End If
 
+            Dim tuple As NamedTypeSymbol = Nothing
             If named.IsTupleType AndAlso named.TupleUnderlyingType IsNot Nothing Then
+                tuple = named
                 named = named.TupleUnderlyingType
             End If
 
-            If Not named.IsDefinition AndAlso node.Arguments.Length = named.Arity Then
-                Dim annotations(node.Arguments.Length - 1) As NullableAnnotation
-                For i = 0 To node.Arguments.Length - 1
-                    annotations(i) = node.Arguments(i).Annotation
-                Next
+            Dim committedArguments(node.Arguments.Length - 1) As TypeSymbol
+            Dim argumentsReplaced = False
+            For i = 0 To node.Arguments.Length - 1
+                committedArguments(i) = Commit(node.Arguments(i))
+                If committedArguments(i) IsNot Nothing AndAlso committedArguments(i) IsNot node.Arguments(i).Type Then
+                    argumentsReplaced = True
+                End If
+            Next
 
-                named.SetTypeArgumentNullableAnnotations(annotations.AsImmutable())
+            If node.Arguments.Length <> named.Arity Then
+                Return node.Type
             End If
 
-            For Each argument In node.Arguments
-                Commit(argument)
+            Dim annotations(node.Arguments.Length - 1) As NullableAnnotation
+            For i = 0 To node.Arguments.Length - 1
+                annotations(i) = node.Arguments(i).Annotation
             Next
-        End Sub
+
+            If argumentsReplaced AndAlso Not named.IsDefinition Then
+                Dim rebuilt = Rebuild(named, committedArguments)
+                If rebuilt IsNot Nothing Then
+                    named = rebuilt
+                    tuple = If(tuple Is Nothing, Nothing, TupleTypeSymbol.Create(named, tuple.TupleElementNames))
+                End If
+            End If
+
+            If Not named.IsDefinition Then
+                named.SetTypeArgumentNullableAnnotations(annotations.AsImmutable())
+                Return If(tuple, named)
+            End If
+
+            If tuple Is Nothing Then
+                If Not HasSignificantAnnotation(annotations) OrElse Not named.IsTupleCompatible() Then
+                    Return node.Type
+                End If
+
+                tuple = TupleTypeSymbol.Create(named)
+            End If
+
+            ' A shared definition is never written. The tuple this signature decoded owns its annotations.
+            TupleTypeSymbol.StampDecodedIdentityShapeAnnotations(tuple, annotations.AsImmutable())
+            Return tuple
+        End Function
+
+        Private Shared Function HasSignificantAnnotation(annotations As NullableAnnotation()) As Boolean
+            For Each annotation In annotations
+                If annotation <> NullableAnnotation.None Then
+                    Return True
+                End If
+            Next
+
+            Return False
+        End Function
+
+        ''' <summary>
+        ''' Rebuilds a constructed type around replaced type arguments. Returns Nothing when the type is nested in a
+        ''' generic type, which an identity ValueTuple shape cannot reach as a type argument through decoding here.
+        ''' </summary>
+        Private Shared Function Rebuild(named As NamedTypeSymbol, arguments As TypeSymbol()) As NamedTypeSymbol
+            If named.ContainingType IsNot Nothing AndAlso named.ContainingType.IsGenericType Then
+                Return Nothing
+            End If
+
+            Dim existing = named.TypeArgumentsNoUseSiteDiagnostics
+            Dim newArguments = ArrayBuilder(Of TypeWithModifiers).GetInstance(existing.Length)
+            For i = 0 To existing.Length - 1
+                Dim argument = If(arguments(i), existing(i))
+                newArguments.Add(New TypeWithModifiers(argument, If(named.HasTypeArgumentsCustomModifiers, named.GetTypeArgumentCustomModifiers(i), Nothing)))
+            Next
+
+            Dim definition = named.OriginalDefinition
+            Dim substitution = TypeSubstitution.Create(definition, definition.TypeParameters, newArguments.ToImmutableAndFree(), False)
+            Return definition.Construct(substitution)
+        End Function
 
         Private NotInheritable Class NullableTypeNode
             Public ReadOnly Type As TypeSymbol

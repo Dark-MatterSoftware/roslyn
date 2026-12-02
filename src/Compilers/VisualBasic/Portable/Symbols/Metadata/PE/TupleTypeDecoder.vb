@@ -155,9 +155,13 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                     ' flow up a SubstituteWith/Without tuple unification to the top level
                     ' of the type map and change DecodeOrThrow to call into the substitution
                     ' without unification instead.
-                    Return If(type.IsTupleType,
-                             DecodeNamedType(type.TupleUnderlyingType),
-                             DecodeNamedType(DirectCast(type, NamedTypeSymbol)))
+                    If type.IsTupleType Then
+                        Dim decodedTuple = DecodeNamedType(type.TupleUnderlyingType)
+                        TupleTypeSymbol.CarryIdentityShapeAnnotations(type, decodedTuple)
+                        Return decodedTuple
+                    End If
+
+                    Return DecodeNamedType(DirectCast(type, NamedTypeSymbol))
 
                 Case SymbolKind.ArrayType
                     Return DecodeArrayType(DirectCast(type, ArrayTypeSymbol))

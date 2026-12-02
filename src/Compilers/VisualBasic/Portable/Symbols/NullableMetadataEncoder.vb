@@ -139,9 +139,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 Else
                     Dim named = TryCast(type, NamedTypeSymbol)
                     If named IsNot Nothing Then
-                        Dim children = If(named.IsTupleType, named.TupleUnderlyingType, named)
-                        If children IsNot Nothing Then
-                            AddNamedChildren(children, builder, depth)
+                        If named.IsTupleType Then
+                            ' A tuple's element annotations are read through the tuple, which owns them when its
+                            ' ValueTuple shape is a shared generic definition.
+                            Dim shape = named.TupleUnderlyingType
+                            If shape IsNot Nothing Then
+                                AddNamedChildren(shape, builder, depth, TupleTypeSymbol.GetShapeAnnotations(named))
+                            End If
+                        Else
+                            AddNamedChildren(named, builder, depth)
                         End If
                     End If
                 End If
@@ -150,7 +156,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             depth -= 1
         End Sub
 
-        Private Sub AddNamedChildren(named As NamedTypeSymbol, builder As ArrayBuilder(Of Byte), ByRef depth As Integer)
+        Private Sub AddNamedChildren(named As NamedTypeSymbol, builder As ArrayBuilder(Of Byte), ByRef depth As Integer, Optional argumentAnnotations As ImmutableArray(Of NullableAnnotation) = Nothing)
             If named Is Nothing OrElse named.IsErrorType() OrElse named.IsUnboundGenericType Then
                 Return
             End If
@@ -165,7 +171,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
             End If
 
             Dim arguments = named.TypeArgumentsNoUseSiteDiagnostics
-            Dim annotations = named.GetTypeArgumentNullableAnnotations()
+            Dim annotations = If(argumentAnnotations.IsDefault, named.GetTypeArgumentNullableAnnotations(), argumentAnnotations)
             For i = 0 To arguments.Length - 1
                 Dim argumentAnnotation = NullableAnnotation.None
                 If Not annotations.IsDefault AndAlso i < annotations.Length Then
