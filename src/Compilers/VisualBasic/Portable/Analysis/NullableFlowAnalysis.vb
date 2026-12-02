@@ -5484,14 +5484,17 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 OverlayOurMembers(whenFalse)
             End If
 
-            If _applyInitializersAfterBase AndAlso IsConstructor(method) AndAlso Not IsSameTypeConstructor(method) Then
+            ' Only the chained base-constructor call ends the constructor prologue: an explicit or implicit MyBase.New binds a
+            ' MyBase receiver. Object creation has no instance receiver, including creation evaluated while the initializers
+            ' themselves are analyzed. Clearing the guard first applies the initializers exactly once.
+            If _applyInitializersAfterBase AndAlso IsConstructor(method) AndAlso Not IsSameTypeConstructor(method) AndAlso ReceiverIsInstance(receiver) Then
+                _applyInitializersAfterBase = False
                 SetSnapshot(MergeSnapshots(whenTrue, whenFalse))
                 ApplyInitializers(publish:=Not _summaryOnly AndAlso Not _captureOnly)
                 OverlayOurMembers(whenTrue)
                 OverlayOurMembers(whenFalse)
                 _initializerClock = _writeClock
                 _initializersApplied = True
-                _applyInitializersAfterBase = False
             End If
 
             If IsConstructor(_method) AndAlso IsSameTypeConstructor(method) AndAlso ReceiverIsInstance(receiver) Then
