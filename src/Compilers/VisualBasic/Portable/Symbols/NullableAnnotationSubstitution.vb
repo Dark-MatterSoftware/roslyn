@@ -47,6 +47,27 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols
                 PreserveCore(originalNamed.ContainingType, substitutedNamed.ContainingType, containing, method)
             End If
 
+            ' A tuple has no type arguments of its own: its element annotations are logical annotations on the tuple.
+            ' Carry them with the same member rule as type arguments. The stamp writes the substituted tuple and its
+            ' constructed shapes only, never a shared definition.
+            Dim originalTuple = TryCast(originalNamed, TupleTypeSymbol)
+            Dim substitutedTuple = TryCast(substitutedNamed, TupleTypeSymbol)
+            If originalTuple IsNot Nothing AndAlso substitutedTuple IsNot Nothing Then
+                Dim originalElements = originalTuple.TupleElementTypes
+                Dim substitutedElements = substitutedTuple.TupleElementTypes
+                If originalElements.Length = substitutedElements.Length Then
+                    Dim elementAnnotations(substitutedElements.Length - 1) As NullableAnnotation
+                    For i = 0 To substitutedElements.Length - 1
+                        elementAnnotations(i) = SubstituteMemberAnnotation(originalElements(i), substitutedElements(i), originalTuple.GetLogicalElementAnnotation(i), containing, method)
+                        PreserveCore(originalElements(i), substitutedElements(i), containing, method)
+                    Next
+
+                    TupleTypeSymbol.StampLogicalElementAnnotations(substitutedTuple, elementAnnotations.AsImmutableOrNull())
+                End If
+
+                Return
+            End If
+
             If originalNamed.Arity = 0 OrElse substitutedNamed.Arity <> originalNamed.Arity OrElse substitutedNamed.IsDefinition Then
                 Return
             End If
