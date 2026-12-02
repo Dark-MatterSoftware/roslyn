@@ -208,6 +208,36 @@ End Class
 
 The same `?` is accepted, when annotations are on, for parameters, returns, fields, properties, locals, array elements, generic type arguments, tuple elements, delegate returns, lambda parameters, and a multiline lambda return. A single-line lambda still does not bind an `As` clause. That form is deferred and is not implemented. Nested constructions use the same marker on the type that carries the annotation. An inferred local may keep declaration annotation `None` while flow state describes the initializer. An inferred field without an `As` clause stays oblivious.
 
+#### Expression type contexts (IDE-2O.3)
+
+Owner authorization t450u (IDE-2O, December 2, 2026) extends the accepted syntax to the expression type contexts below. The extension is bounded. No other context and no new spelling is approved.
+
+With `vbnext` and annotations on (`enable` or `annotations`), the existing `?` is also an annotation in these contexts, including positions nested inside them:
+
+- The element type of an array creation, including tuple elements: `New String?() {}`, `New String?(n - 1) {}`, `New (String?, Integer)() {}`, `New (T?, String)() {}`, `New List(Of String?)() {}`.
+- Generic type arguments inside the type of an object creation: `New List(Of String?)()`, `New Dictionary(Of String, List(Of String?))()`.
+- The target type of `CType`, `DirectCast` and `TryCast`: `CType(value, String?)`, `DirectCast(value, List(Of String?))`, `TryCast(value, Customer?)`.
+
+Type parameters follow the declaration rules:
+- A reference-constrained or unconstrained `T?` is an annotation.
+- A `Structure`-constrained `T?`, and a value type such as `Integer?`, remain `Nullable(Of T)` in every context.
+
+Semantics:
+- **Array creation.** The resulting compile-time array type keeps the element annotation. `New String?() {}` has type `String?()`.
+- **Object creation.** The constructed type keeps nested type-argument annotations. A successfully created reference object is not `Nothing`, by the existing flow rules.
+- **Casts.** A cast target annotation is a compile-time type contract. It does not change the CLR cast operation.
+  - The result's flow state follows the existing cast rules. The annotation never makes a result non-`Nothing`.
+  - `TryCast` keeps accounting for a failed conversion and for `Nothing`.
+- Conversion classification and overload resolution are unchanged. The annotation information affects only nullable analysis.
+
+Excluded contexts keep their existing behavior and diagnostics:
+- **The instantiated type itself.** `?` directly on the reference type being instantiated is not an annotation. `New Customer?()` is still rejected with BC33101.
+  - Nullable value-type construction such as `New Integer?()` is unchanged.
+  - The nullable array element types above are unaffected.
+- **Runtime type tests.** `GetType(…)` and `TypeOf … Is …` are not annotation contexts, including any reference annotation nested in them. They keep BC33101.
+- **Method-call type arguments.** They keep their existing accepted support.
+- **Annotations off, and older language versions.** With annotations off (`warnings`, `disable`) and in Visual Basic 17.13, `default` and `latest`, these contexts keep their existing diagnostics: BC33101, as at any other reference position. `default` and `latest` are Visual Basic 17.13.
+
 ### Declaration annotations and flow state
 
 A declared annotation is part of the signature the author wrote or the metadata that was imported. Flow state is a fact about one use. A variable declared `String?` may be flow-proven non-`Nothing` after `If name IsNot Nothing`. That refinement does not change the declaration symbol and does not change the CLR type. A declared non-nullable reference (`String` with annotations on) is `NotAnnotated`. An oblivious reference is `None`: nullable analysis does not treat it as a promise. Flow-proven non-`Nothing` and potentially `Nothing` are states of the nullable flow analysis. The analysis is conservative. It does not prove that every value is non-`Nothing`.
@@ -368,7 +398,7 @@ On December 2, 2026, the owner formally accepted IDE-2M.1a, the IDE-2M.1b correc
 - Interrupted body proofs (IDE-2N.3, `a186bc52b06`, tests `7d23735c332`). A nested body proof that ended with an exception recorded an empty proof for its method, and later analysis of the same compilation reused it, so warnings inside an unguarded cycle could disappear. An interrupted computation now records nothing and is computed again. A method with no body to walk still records the empty proof. This does not reopen residual risk C.
 - Open obligations. The shared generic definition defect (IDE-2M.3) must be corrected before Preview 4. The quadratic cost of cycle-dependent proofs (IDE-2M.1b) is open. Neither correction is authorized yet.
 - Proof recursion depth. Body proofs are computed by nested recursion along call chains. With nullable warnings enabled, an acyclic chain of 1,000 calls between source methods overflows the stack of a default 1 MB thread, including on the command line. The defect predates IDE-2M. With nullable analysis disabled the same source compiles. It is open, and its correction needs an owner decision.
-- Type syntax in expressions. With annotations on, `?` on a reference type or a non-`Structure` type parameter reports BC33101 in array creation (`New String?() {}`, `New (T?, String)() {}`), in object creation type arguments (`New List(Of String?)()`), and in `CType`, `DirectCast`, and `GetType`. Tuple and non-tuple element types behave the same. The positions listed under [Syntax](#syntax) do not name these contexts, so no binding change was made. Whether they are annotation contexts is an open specification decision.
+- Type syntax in expressions. With annotations on, `?` on a reference type or a non-`Structure` type parameter reports BC33101 in array creation (`New String?() {}`, `New (T?, String)() {}`), in object creation type arguments (`New List(Of String?)()`), and in `CType`, `DirectCast`, and `GetType`. Tuple and non-tuple element types behave the same. The positions listed under [Syntax](#syntax) do not name these contexts, so no binding change was made. Whether they are annotation contexts was an open specification decision. The owner decided it in IDE-2O; see [Expression type contexts](#expression-type-contexts-ide-2o3).
 
 ### Deferred items and completion
 
