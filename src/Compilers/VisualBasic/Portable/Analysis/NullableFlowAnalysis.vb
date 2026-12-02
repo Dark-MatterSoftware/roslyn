@@ -223,7 +223,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Private _returnPreserved As HashSet(Of Symbol)
         Private _hasReturnPreserved As Boolean
         Private _sawCycle As Boolean
-        Private _cycleMembers As HashSet(Of MethodSymbol)
+        Private _cancellationToken As CancellationToken
+        Private _proofResult As BodyProof
         Private _activeHandler As LabelSymbol
         Private _resumeNext As Boolean
         Private ReadOnly _handlerNulls As New HashSet(Of Symbol)()
@@ -308,15 +309,6 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End Function
 
             ''' <summary>
-            ''' The calling thread's chain, outermost body first, or Nothing when this thread analyzes no body.
-            ''' Call while holding the lock.
-            ''' </summary>
-            Friend Function ChainOnThisThread() As List(Of MethodSymbol)
-                Dim chain As BodyChain = Nothing
-                Return If(_bodyChains.TryGetValue(Environment.CurrentManagedThreadId, chain), chain.Stack, Nothing)
-            End Function
-
-            ''' <summary>
             ''' Leaves a body that <see cref="TryEnterBody"/> entered on the calling thread. Call while holding the lock.
             ''' </summary>
             Friend Sub LeaveBody(key As MethodSymbol)
@@ -338,34 +330,22 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End Sub
 
             ''' <summary>
-            ''' The proof of <paramref name="key"/> visible to the calling thread: an acyclic proof shared by every thread,
-            ''' or a proof that reaches a recursion cycle and was computed in this thread's current chain. Call while
-            ''' holding the lock.
+            ''' Tests only: the number of proof schedulings that started while an evaluation of the same compilation was in
+            ''' progress on the calling thread, meaning that dependency discovery did not anticipate a dependency. Every
+            ''' access holds the lock on this object.
             ''' </summary>
-            Friend Function TryGetProof(key As MethodSymbol, ByRef proof As BodyProof) As Boolean
-                If BodyProofs.TryGetValue(key, proof) Then
-                    Return True
-                End If
-
-                Dim chain As BodyChain = Nothing
-                Return _bodyChains.TryGetValue(Environment.CurrentManagedThreadId, chain) AndAlso chain.CyclicProofs.TryGetValue(key, proof)
-            End Function
+            Friend NestedSchedulingsForTesting As Integer
 
             ''' <summary>
-            ''' Records a proof. A proof that reaches a recursion cycle depends on which bodies were in progress when it
-            ''' was computed, so it is kept only for the calling thread's current chain and is discarded when that
-            ''' chain ends. Only an acyclic proof is shared. Call while holding the lock.
+            ''' Publishes the proofs of one completed component at once. A proof that another analysis published first is
+            ''' kept: a component's proofs do not depend on which analysis computed them. Call while holding the lock.
             ''' </summary>
-            Friend Sub RecordProof(key As MethodSymbol, proof As BodyProof)
-                If Not proof.ReachesCycle Then
-                    BodyProofs(key) = proof
-                    Return
-                End If
-
-                Dim chain As BodyChain = Nothing
-                If _bodyChains.TryGetValue(Environment.CurrentManagedThreadId, chain) Then
-                    chain.CyclicProofs(key) = proof
-                End If
+            Friend Sub PublishProofs(proofs As List(Of KeyValuePair(Of MethodSymbol, BodyProof)))
+                For Each pair In proofs
+                    If Not BodyProofs.ContainsKey(pair.Key) Then
+                        BodyProofs.Add(pair.Key, pair.Value)
+                    End If
+                Next
             End Sub
 
             ''' <summary>
@@ -417,16 +397,562 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Private NotInheritable Class BodyChain
             Friend ReadOnly InProgress As New HashSet(Of MethodSymbol)()
             Friend ReadOnly Stack As New List(Of MethodSymbol)()
-            Friend ReadOnly CyclicProofs As New Dictionary(Of MethodSymbol, BodyProof)()
         End Class
 
+        ''' <summary>
+        ''' What a method body proves about every execution of the method: it never completes normally, every normal
+        ''' return yields a non-Nothing reference, and the listed ByRef parameters are non-Nothing at every normal exit.
+        ''' The empty proof claims nothing. A proof of a member of a recursive component carries that component; only
+        ''' another member of the same component reads its facts instead of the declared contract.
+        ''' </summary>
         Private NotInheritable Class BodyProof
+            ''' <summary>Claims nothing; reaches a cycle without belonging to the caller's component.</summary>
             Friend Shared ReadOnly Cyclic As New BodyProof() With {.ReachesCycle = True}
             Friend NoNormalExit As Boolean
             Friend ReturnNotNull As Boolean
             Friend ReachesCycle As Boolean
             Friend NotNullParameters As HashSet(Of Integer)
-            Friend CycleMembers As HashSet(Of MethodSymbol)
+            Friend Component As ProofComponent
+
+            ''' <summary>The union of two fact sets. Each fact of either set holds, so every fact of the union holds.</summary>
+            Friend Shared Function Join(left As BodyProof, right As BodyProof, component As ProofComponent) As BodyProof
+                Dim parameters As New HashSet(Of Integer)()
+                If left.NotNullParameters IsNot Nothing Then
+                    parameters.UnionWith(left.NotNullParameters)
+                End If
+
+                If right.NotNullParameters IsNot Nothing Then
+                    parameters.UnionWith(right.NotNullParameters)
+                End If
+
+                Return New BodyProof With {
+                    .NoNormalExit = left.NoNormalExit OrElse right.NoNormalExit,
+                    .ReturnNotNull = left.ReturnNotNull OrElse right.ReturnNotNull,
+                    .ReachesCycle = True,
+                    .NotNullParameters = parameters,
+                    .Component = component
+                }
+            End Function
+
+            Friend Function SameFacts(other As BodyProof) As Boolean
+                Return NoNormalExit = other.NoNormalExit AndAlso
+                    ReturnNotNull = other.ReturnNotNull AndAlso
+                    Count(NotNullParameters) = Count(other.NotNullParameters) AndAlso
+                    (NotNullParameters Is Nothing OrElse other.NotNullParameters Is Nothing OrElse NotNullParameters.SetEquals(other.NotNullParameters))
+            End Function
+
+            Private Shared Function Count(parameters As HashSet(Of Integer)) As Integer
+                Return If(parameters Is Nothing, 0, parameters.Count)
+            End Function
+        End Class
+
+        ''' <summary>The members of one recursive component whose proofs were evaluated together.</summary>
+        Private NotInheritable Class ProofComponent
+            Friend ReadOnly Members As HashSet(Of MethodSymbol)
+
+            Friend Sub New(members As HashSet(Of MethodSymbol))
+                Me.Members = members
+            End Sub
+        End Class
+
+        ''' <summary>
+        ''' Collects the source methods a body can call: every call and object-creation constructor, including those in
+        ''' unreachable code. This is a superset of the calls the flow walker reaches.
+        ''' </summary>
+        Private NotInheritable Class ProofDependencyWalker
+            Inherits BoundTreeWalkerWithStackGuard
+
+            Private ReadOnly _compilation As VisualBasicCompilation
+            Private ReadOnly _self As MethodSymbol
+            Private ReadOnly _seen As New HashSet(Of MethodSymbol)()
+            Friend ReadOnly Callees As New List(Of MethodSymbol)()
+
+            Friend Sub New(compilation As VisualBasicCompilation, self As MethodSymbol)
+                _compilation = compilation
+                _self = self
+            End Sub
+
+            Private Sub Add(method As MethodSymbol)
+                If method Is Nothing Then
+                    Return
+                End If
+
+                Dim key = method.OriginalDefinition
+                If TypeOf key Is SourceMethodSymbol AndAlso key.DeclaringCompilation Is _compilation AndAlso Not key.Equals(_self) AndAlso _seen.Add(key) Then
+                    Callees.Add(key)
+                End If
+            End Sub
+
+            Public Overrides Function VisitCall(node As BoundCall) As BoundNode
+                Add(node.Method)
+                Return MyBase.VisitCall(node)
+            End Function
+
+            Public Overrides Function VisitObjectCreationExpression(node As BoundObjectCreationExpression) As BoundNode
+                Add(node.ConstructorOpt)
+                Return MyBase.VisitObjectCreationExpression(node)
+            End Function
+        End Class
+
+        ''' <summary>
+        ''' The component evaluation in progress on the calling thread: the current approximation of each member of the
+        ''' part being evaluated, and the methods whose proofs are not complete yet.
+        ''' </summary>
+        Private NotInheritable Class ProofEvaluation
+            Friend ReadOnly Compilation As VisualBasicCompilation
+            Friend ReadOnly Outer As ProofEvaluation
+            Friend ReadOnly Scheduler As ProofScheduler
+            Friend Values As Dictionary(Of MethodSymbol, BodyProof)
+            Friend Reached As HashSet(Of MethodSymbol)
+            Friend CurrentMember As MethodSymbol
+
+            Friend Sub New(compilation As VisualBasicCompilation, outer As ProofEvaluation, scheduler As ProofScheduler)
+                Me.Compilation = compilation
+                Me.Outer = outer
+                Me.Scheduler = scheduler
+            End Sub
+
+            ''' <summary>
+            ''' The approximation of a member of the part being evaluated, which records the call as reached; the claim-
+            ''' nothing proof of a method whose proof is still incomplete; otherwise Nothing.
+            ''' </summary>
+            Friend Function TryRead(key As MethodSymbol) As BodyProof
+                Dim value As BodyProof = Nothing
+                If Values IsNot Nothing AndAlso Values.TryGetValue(key, value) Then
+                    Reached?.Add(key)
+                    Return value
+                End If
+
+                Return If(Scheduler.IsIncomplete(key), BodyProof.Cyclic, Nothing)
+            End Function
+        End Class
+
+        <ThreadStatic>
+        Private Shared s_activeEvaluation As ProofEvaluation
+
+        ''' <summary>
+        ''' Computes body proofs without recursion proportional to the call chain. Dependency discovery is an iterative
+        ''' Tarjan walk over the syntactic call graph, so each strongly connected component completes after every
+        ''' component it calls. A component of one method is walked once. A recursive component is evaluated by a
+        ''' worklist that starts from the empty proof and joins each new result into the member's value, so every value
+        ''' is derived from values that were already sound. When the calls actually reached in the converged evaluation do
+        ''' not connect the whole component, it is split along the reached calls and each part is evaluated again, so a
+        ''' cycle that closes only through unreachable code is not a cycle. All state is local to one scheduler; a
+        ''' component's proofs are published together only after the component converged.
+        ''' </summary>
+        Private NotInheritable Class ProofScheduler
+            Private NotInheritable Class Node
+                Friend ReadOnly Method As MethodSymbol
+                Friend ReadOnly Index As Integer
+                Friend LowLink As Integer
+                Friend OnStack As Boolean
+                Friend Done As Boolean
+                Friend Callees As List(Of MethodSymbol)
+                Friend NextCallee As Integer
+                Friend Body As BoundBlock
+                Friend Binding As BindingDiagnosticBag
+
+                Friend Sub New(method As MethodSymbol, index As Integer)
+                    Me.Method = method
+                    Me.Index = index
+                    LowLink = index
+                End Sub
+            End Class
+
+            Private ReadOnly _compilation As VisualBasicCompilation
+            Private ReadOnly _stored As ConstructorFacts
+            Private ReadOnly _project As NullableContextOptions
+            Private ReadOnly _cancellationToken As CancellationToken
+            Private ReadOnly _outer As ProofEvaluation
+            Private ReadOnly _nodes As New Dictionary(Of MethodSymbol, Node)()
+            Private ReadOnly _tarjan As New Stack(Of Node)()
+            Private ReadOnly _results As New Dictionary(Of MethodSymbol, BodyProof)()
+
+            Private Sub New(compilation As VisualBasicCompilation, stored As ConstructorFacts, project As NullableContextOptions, cancellationToken As CancellationToken)
+                _compilation = compilation
+                _stored = stored
+                _project = project
+                _cancellationToken = cancellationToken
+                _outer = s_activeEvaluation
+            End Sub
+
+            Friend Shared Function Compute(key As MethodSymbol, stored As ConstructorFacts, project As NullableContextOptions, cancellationToken As CancellationToken) As BodyProof
+                Dim scheduler As New ProofScheduler(key.DeclaringCompilation, stored, project, cancellationToken)
+                If scheduler.IsNestedInSameCompilation() Then
+                    SyncLock stored
+                        stored.NestedSchedulingsForTesting += 1
+                    End SyncLock
+                End If
+
+                Return scheduler.Run(key)
+            End Function
+
+            Private Function IsNestedInSameCompilation() As Boolean
+                Dim active = _outer
+                While active IsNot Nothing
+                    If active.Compilation Is _compilation Then
+                        Return True
+                    End If
+
+                    active = active.Outer
+                End While
+
+                Return False
+            End Function
+
+            ''' <summary>A method discovered by this scheduler whose proof is not complete.</summary>
+            Friend Function IsIncomplete(key As MethodSymbol) As Boolean
+                Dim node As Node = Nothing
+                Return _nodes.TryGetValue(key, node) AndAlso Not node.Done
+            End Function
+
+            Private Function IsIncompleteOutside(key As MethodSymbol) As Boolean
+                Dim active = _outer
+                While active IsNot Nothing
+                    If active.Compilation Is _compilation AndAlso active.Scheduler.IsIncomplete(key) Then
+                        Return True
+                    End If
+
+                    active = active.Outer
+                End While
+
+                Return False
+            End Function
+
+            Private Function TryGetPublished(key As MethodSymbol, ByRef proof As BodyProof) As Boolean
+                If _results.TryGetValue(key, proof) Then
+                    Return True
+                End If
+
+                SyncLock _stored
+                    Return _stored.BodyProofs.TryGetValue(key, proof)
+                End SyncLock
+            End Function
+
+            Private Function Run(root As MethodSymbol) As BodyProof
+                Dim result As BodyProof = Nothing
+                If TryGetPublished(root, result) Then
+                    Return result
+                End If
+
+                Try
+                    Dim frames As New Stack(Of Node)()
+                    frames.Push(Discover(root))
+                    While frames.Count > 0
+                        Dim frame = frames.Peek()
+                        If frame.NextCallee < frame.Callees.Count Then
+                            Dim callee = frame.Callees(frame.NextCallee)
+                            frame.NextCallee += 1
+                            Dim known As Node = Nothing
+                            Dim published As BodyProof = Nothing
+                            If _nodes.TryGetValue(callee, known) Then
+                                If known.OnStack Then
+                                    frame.LowLink = Math.Min(frame.LowLink, known.Index)
+                                End If
+                            ElseIf Not TryGetPublished(callee, published) AndAlso Not IsIncompleteOutside(callee) Then
+                                frames.Push(Discover(callee))
+                            End If
+
+                            Continue While
+                        End If
+
+                        frames.Pop()
+                        If frames.Count > 0 Then
+                            Dim parent = frames.Peek()
+                            parent.LowLink = Math.Min(parent.LowLink, frame.LowLink)
+                        End If
+
+                        If frame.LowLink = frame.Index Then
+                            Dim members As New List(Of Node)()
+                            Dim member As Node
+                            Do
+                                member = _tarjan.Pop()
+                                member.OnStack = False
+                                members.Add(member)
+                            Loop Until member Is frame
+
+                            EvaluateComponent(members)
+                        End If
+                    End While
+                Finally
+                    For Each node In _nodes.Values
+                        node.Body = Nothing
+                        If node.Binding IsNot Nothing Then
+                            node.Binding.Free()
+                            node.Binding = Nothing
+                        End If
+                    Next
+                End Try
+
+                If Not TryGetPublished(root, result) Then
+                    result = New BodyProof()
+                End If
+
+                Return result
+            End Function
+
+            Private Function Discover(method As MethodSymbol) As Node
+                _cancellationToken.ThrowIfCancellationRequested()
+                Dim node As New Node(method, _nodes.Count)
+                _nodes.Add(method, node)
+                _tarjan.Push(node)
+                node.OnStack = True
+                node.Callees = New List(Of MethodSymbol)()
+
+                Dim sourceMethod = TryCast(method, SourceMethodSymbol)
+                If sourceMethod IsNot Nothing AndAlso sourceMethod.BlockSyntax IsNot Nothing Then
+                    node.Binding = BindingDiagnosticBag.GetInstance(withDiagnostics:=True, withDependencies:=False)
+                    node.Body = method.GetBoundMethodBody(Nothing, node.Binding)
+                    If node.Body IsNot Nothing Then
+                        Dim walker As New ProofDependencyWalker(_compilation, method)
+                        walker.Visit(node.Body)
+                        If method.MethodKind = MethodKind.Constructor OrElse method.MethodKind = MethodKind.SharedConstructor Then
+                            For Each initializer In BindInitializersForDiscovery(method, node.Binding)
+                                walker.Visit(initializer)
+                            Next
+                        End If
+
+                        node.Callees.AddRange(walker.Callees)
+                    End If
+                End If
+
+                Return node
+            End Function
+
+            Private Sub EvaluateComponent(members As List(Of Node))
+                Dim parts As New Stack(Of List(Of Node))()
+                parts.Push(Canonical(members))
+                While parts.Count > 0
+                    Dim part = parts.Pop()
+                    If part.Count = 1 Then
+                        Dim lone = part(0)
+                        Dim proof = Walk(lone, Nothing, Nothing)
+                        Complete(part, New Dictionary(Of MethodSymbol, BodyProof) From {{lone.Method, proof}})
+                        Continue While
+                    End If
+
+                    Dim reached As Dictionary(Of MethodSymbol, HashSet(Of MethodSymbol)) = Nothing
+                    Dim values = Converge(part, reached)
+                    Dim split = ReachedComponents(part, reached)
+                    If split.Count = 1 Then
+                        Complete(part, values)
+                    Else
+                        ' Tarjan lists sinks first; evaluate them first.
+                        For index = split.Count - 1 To 0 Step -1
+                            parts.Push(Canonical(split(index)))
+                        Next
+                    End If
+                End While
+            End Sub
+
+            Private Function Converge(part As List(Of Node), ByRef reached As Dictionary(Of MethodSymbol, HashSet(Of MethodSymbol))) As Dictionary(Of MethodSymbol, BodyProof)
+                Dim memberSet As New HashSet(Of MethodSymbol)(part.Select(Function(n) n.Method))
+                Dim component As New ProofComponent(memberSet)
+                Dim values As New Dictionary(Of MethodSymbol, BodyProof)()
+                Dim callers As New Dictionary(Of MethodSymbol, List(Of Node))()
+                For Each node In part
+                    values(node.Method) = New BodyProof With {.ReachesCycle = True, .NotNullParameters = New HashSet(Of Integer)(), .Component = component}
+                    callers(node.Method) = New List(Of Node)()
+                Next
+
+                For Each node In part
+                    For Each callee In node.Callees
+                        If memberSet.Contains(callee) Then
+                            callers(callee).Add(node)
+                        End If
+                    Next
+                Next
+
+                reached = New Dictionary(Of MethodSymbol, HashSet(Of MethodSymbol))()
+                Dim sawCycle As New Dictionary(Of MethodSymbol, Boolean)()
+                Dim queue As New Queue(Of Node)(part)
+                Dim queued As New HashSet(Of MethodSymbol)(memberSet)
+                While queue.Count > 0
+                    Dim node = queue.Dequeue()
+                    queued.Remove(node.Method)
+                    Dim calls As New HashSet(Of MethodSymbol)()
+                    Dim proof = Walk(node, values, calls)
+                    reached(node.Method) = calls
+                    sawCycle(node.Method) = proof.ReachesCycle
+                    Dim joined = BodyProof.Join(values(node.Method), proof, component)
+                    If Not joined.SameFacts(values(node.Method)) Then
+                        values(node.Method) = joined
+                        For Each caller In callers(node.Method)
+                            If queued.Add(caller.Method) Then
+                                queue.Enqueue(caller)
+                            End If
+                        Next
+                    End If
+                End While
+
+                Dim converged As New Dictionary(Of MethodSymbol, BodyProof)()
+                For Each node In part
+                    Dim value = values(node.Method)
+                    converged(node.Method) = New BodyProof With {
+                        .NoNormalExit = value.NoNormalExit,
+                        .ReturnNotNull = value.ReturnNotNull,
+                        .NotNullParameters = value.NotNullParameters,
+                        .ReachesCycle = sawCycle(node.Method),
+                        .Component = component
+                    }
+                Next
+
+                Return converged
+            End Function
+
+            ''' <summary>The strongly connected components of the calls reached between members of the part, sinks first.</summary>
+            Private Shared Function ReachedComponents(part As List(Of Node), reached As Dictionary(Of MethodSymbol, HashSet(Of MethodSymbol))) As List(Of List(Of Node))
+                Dim byMethod = part.ToDictionary(Function(n) n.Method)
+                Dim index As New Dictionary(Of MethodSymbol, Integer)()
+                Dim low As New Dictionary(Of MethodSymbol, Integer)()
+                Dim onStack As New HashSet(Of MethodSymbol)()
+                Dim stack As New Stack(Of Node)()
+                Dim result As New List(Of List(Of Node))()
+                For Each start In part
+                    If index.ContainsKey(start.Method) Then
+                        Continue For
+                    End If
+
+                    Dim frames As New Stack(Of KeyValuePair(Of Node, IEnumerator(Of MethodSymbol)))()
+                    index(start.Method) = index.Count
+                    low(start.Method) = index(start.Method)
+                    stack.Push(start)
+                    onStack.Add(start.Method)
+                    frames.Push(New KeyValuePair(Of Node, IEnumerator(Of MethodSymbol))(start, Successors(start, reached, byMethod).GetEnumerator()))
+                    While frames.Count > 0
+                        Dim frame = frames.Peek()
+                        If frame.Value.MoveNext() Then
+                            Dim target = frame.Value.Current
+                            If Not index.ContainsKey(target) Then
+                                index(target) = index.Count
+                                low(target) = index(target)
+                                Dim targetNode = byMethod(target)
+                                stack.Push(targetNode)
+                                onStack.Add(target)
+                                frames.Push(New KeyValuePair(Of Node, IEnumerator(Of MethodSymbol))(targetNode, Successors(targetNode, reached, byMethod).GetEnumerator()))
+                            ElseIf onStack.Contains(target) Then
+                                low(frame.Key.Method) = Math.Min(low(frame.Key.Method), index(target))
+                            End If
+
+                            Continue While
+                        End If
+
+                        frames.Pop()
+                        Dim method = frame.Key.Method
+                        If frames.Count > 0 Then
+                            Dim parent = frames.Peek().Key.Method
+                            low(parent) = Math.Min(low(parent), low(method))
+                        End If
+
+                        If low(method) = index(method) Then
+                            Dim members As New List(Of Node)()
+                            Dim member As Node
+                            Do
+                                member = stack.Pop()
+                                onStack.Remove(member.Method)
+                                members.Add(member)
+                            Loop Until member Is frame.Key
+
+                            result.Add(members)
+                        End If
+                    End While
+                Next
+
+                Return result
+            End Function
+
+            Private Shared Function Successors(node As Node, reached As Dictionary(Of MethodSymbol, HashSet(Of MethodSymbol)), byMethod As Dictionary(Of MethodSymbol, Node)) As IEnumerable(Of MethodSymbol)
+                Dim calls As HashSet(Of MethodSymbol) = Nothing
+                If Not reached.TryGetValue(node.Method, calls) Then
+                    Return Enumerable.Empty(Of MethodSymbol)()
+                End If
+
+                ' Discovery order keeps the walk deterministic.
+                Return node.Callees.Where(Function(callee) calls.Contains(callee) AndAlso byMethod.ContainsKey(callee)).ToArray()
+            End Function
+
+            ''' <summary>
+            ''' Walks one member with the existing flow walker and the same pass driver as <see cref="Analyze"/>. Members
+            ''' of <paramref name="values"/> read their current approximation.
+            ''' </summary>
+            Private Function Walk(node As Node, values As Dictionary(Of MethodSymbol, BodyProof), reached As HashSet(Of MethodSymbol)) As BodyProof
+                _cancellationToken.ThrowIfCancellationRequested()
+                Dim starting As Action(Of MethodSymbol)
+                SyncLock _stored
+                    starting = _stored.ProofStartingForTesting
+                End SyncLock
+
+                If starting IsNot Nothing Then
+                    starting(node.Method)
+                End If
+
+                If node.Body Is Nothing Then
+                    Return New BodyProof()
+                End If
+
+                Dim evaluation As New ProofEvaluation(_compilation, s_activeEvaluation, Me) With {
+                    .Values = values,
+                    .Reached = reached,
+                    .CurrentMember = node.Method
+                }
+                Dim previous = s_activeEvaluation
+                Dim diagnostics = DiagnosticBag.GetInstance()
+                s_activeEvaluation = evaluation
+                Try
+                    Dim walker = New NullableFlowAnalysis(node.Method, diagnostics, _project)
+                    walker._summaryOnly = True
+                    walker._bodyProof = True
+                    walker._cancellationToken = _cancellationToken
+                    walker.Prepare(node.Body)
+                    walker.RunPasses(node.Body)
+                    Return If(walker._proofResult, New BodyProof())
+                Finally
+                    s_activeEvaluation = previous
+                    diagnostics.Free()
+                End Try
+            End Function
+
+            Private Sub Complete(part As List(Of Node), proofs As Dictionary(Of MethodSymbol, BodyProof))
+                Dim published As New List(Of KeyValuePair(Of MethodSymbol, BodyProof))()
+                For Each node In part
+                    Dim proof = proofs(node.Method)
+                    published.Add(New KeyValuePair(Of MethodSymbol, BodyProof)(node.Method, proof))
+                Next
+
+                SyncLock _stored
+                    _stored.PublishProofs(published)
+                    For Each node In part
+                        _results(node.Method) = _stored.BodyProofs(node.Method)
+                    Next
+                End SyncLock
+
+                For Each node In part
+                    node.Done = True
+                    node.Body = Nothing
+                    If node.Binding IsNot Nothing Then
+                        node.Binding.Free()
+                        node.Binding = Nothing
+                    End If
+                Next
+            End Sub
+
+            ''' <summary>Members in source order, independent of the method that started the analysis.</summary>
+            Private Shared Function Canonical(members As List(Of Node)) As List(Of Node)
+                Return members.OrderBy(Function(n) SortPath(n.Method), StringComparer.Ordinal).
+                    ThenBy(Function(n) SortPosition(n.Method)).
+                    ThenBy(Function(n) n.Method.ToDisplayString(), StringComparer.Ordinal).
+                    ToList()
+            End Function
+
+            Private Shared Function SortPath(method As MethodSymbol) As String
+                Dim locations = method.Locations
+                Return If(locations.IsEmpty OrElse locations(0).SourceTree Is Nothing, String.Empty, locations(0).SourceTree.FilePath)
+            End Function
+
+            Private Shared Function SortPosition(method As MethodSymbol) As Integer
+                Dim locations = method.Locations
+                Return If(locations.IsEmpty, -1, locations(0).SourceSpan.Start)
+            End Function
         End Class
 
         Private NotInheritable Class ContractCalleeWalker
@@ -497,26 +1023,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End SyncLock
 
             Try
-                walker.BeginPass()
-                walker.Visit(body)
-                Dim pass = 1
-                While walker._needsRewalk AndAlso pass < MaxGotoPasses
-                    walker._needsRewalk = False
-                    walker.BeginPass()
-                    walker.Visit(body)
-                    pass += 1
-                End While
-
-                If walker._needsRewalk Then
-                    ' The backward edges did not converge. Drop non-null facts carried by those
-                    ' jumps and visit once more so the widened state is actually diagnosed.
-                    walker.WidenJumps()
-                    walker._needsRewalk = False
-                    walker.BeginPass()
-                    walker.Visit(body)
-                End If
-
-                walker.FinishPass()
+                walker.RunPasses(body)
             Finally
                 If entered OrElse walker._summaryEntered Then
                     SyncLock stored
@@ -533,6 +1040,44 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 End If
             End Try
         End Sub
+
+        ''' <summary>
+        ''' Visits <paramref name="body"/> until its backward jumps converge, widens them if they do not within
+        ''' <see cref="MaxGotoPasses"/>, and finishes the last pass.
+        ''' </summary>
+        Private Sub RunPasses(body As BoundBlock)
+            BeginPass()
+            Visit(body)
+            Dim pass = 1
+            While _needsRewalk AndAlso pass < MaxGotoPasses
+                _needsRewalk = False
+                BeginPass()
+                Visit(body)
+                pass += 1
+            End While
+
+            If _needsRewalk Then
+                ' The backward edges did not converge. Drop non-null facts carried by those
+                ' jumps and visit once more so the widened state is actually diagnosed.
+                WidenJumps()
+                _needsRewalk = False
+                BeginPass()
+                Visit(body)
+            End If
+
+            FinishPass()
+        End Sub
+
+        ''' <summary>
+        ''' Tests only: the number of proof schedulings of <paramref name="compilation"/> that started while an evaluation
+        ''' of the same compilation was in progress on the same thread.
+        ''' </summary>
+        Friend Shared Function NestedProofSchedulingsForTesting(compilation As VisualBasicCompilation) As Integer
+            Dim stored = Facts.GetOrCreateValue(compilation)
+            SyncLock stored
+                Return stored.NestedSchedulingsForTesting
+            End SyncLock
+        End Function
 
         ''' <summary>
         ''' Tests only: <paramref name="callback"/> is called with each method of <paramref name="compilation"/> just before
@@ -587,6 +1132,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Dim walker = New NullableFlowAnalysis(method, diagnostics, project)
                 walker._captureOnly = True
                 walker._expressions = results
+                walker._cancellationToken = cancellationToken
                 walker.Prepare(body)
                 walker.BeginPass()
                 walker.Visit(body)
@@ -645,7 +1191,6 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             _carriers = New Dictionary(Of Symbol, Symbol)()
             _stores = New Dictionary(Of MemberSlot, Symbol)()
             _sawCycle = False
-            _cycleMembers = Nothing
             _activeHandler = Nothing
             _resumeNext = False
             _hasReturnPreserved = False
@@ -3081,56 +3626,16 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Return wayOut.Snapshot IsNot Nothing AndAlso wayOut.Snapshot.Carriers IsNot Nothing AndAlso wayOut.Snapshot.Carriers.TryGetValue(output, carried) AndAlso carried IsNot Nothing AndAlso carried.Equals(input)
         End Function
 
+        ''' <summary>
+        ''' A recursive component's proof replaces the declared contract only for another member of that component.
+        ''' </summary>
         Private Function ParticipatesInCycle(observed As BodyProof) As Boolean
-            If _method Is Nothing OrElse observed Is Nothing Then
+            If _method Is Nothing OrElse observed Is Nothing OrElse observed.Component Is Nothing Then
                 Return False
             End If
 
-            Dim key = _method.OriginalDefinition
-            If _cycleMembers IsNot Nothing AndAlso _cycleMembers.Contains(key) Then
-                Return True
-            End If
-
-            If observed.CycleMembers IsNot Nothing AndAlso observed.CycleMembers.Contains(key) Then
-                AbsorbCycle(observed.CycleMembers)
-                Return True
-            End If
-
-            Return False
+            Return observed.Component.Members.Contains(_method.OriginalDefinition)
         End Function
-
-        Private Sub NoteCycle(stack As List(Of MethodSymbol), backEdge As MethodSymbol)
-            If _cycleMembers Is Nothing Then
-                _cycleMembers = New HashSet(Of MethodSymbol)()
-            End If
-
-            Dim start = If(stack Is Nothing OrElse backEdge Is Nothing, -1, stack.LastIndexOf(backEdge))
-            If start >= 0 Then
-                For index = start To stack.Count - 1
-                    _cycleMembers.Add(stack(index))
-                Next
-            ElseIf backEdge IsNot Nothing Then
-                _cycleMembers.Add(backEdge)
-            End If
-
-            If _method IsNot Nothing Then
-                _cycleMembers.Add(_method.OriginalDefinition)
-            End If
-        End Sub
-
-        Private Sub AbsorbCycle(members As HashSet(Of MethodSymbol))
-            If members Is Nothing Then
-                Return
-            End If
-
-            If _cycleMembers Is Nothing Then
-                _cycleMembers = New HashSet(Of MethodSymbol)()
-            End If
-
-            For Each item In members
-                _cycleMembers.Add(item)
-            Next
-        End Sub
 
         Private Function HandlerTaints(symbol As Symbol) As Boolean
             If symbol Is Nothing Then
@@ -3492,98 +3997,56 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             _sawCycle = True
-            If _method IsNot Nothing AndAlso proof.CycleMembers IsNot Nothing AndAlso proof.CycleMembers.Contains(_method.OriginalDefinition) Then
-                AbsorbCycle(proof.CycleMembers)
-            End If
-
             Return proof
         End Function
 
+        ''' <summary>
+        ''' The completed proof of <paramref name="method"/>, computed by <see cref="ProofScheduler"/> when no analysis
+        ''' has published it yet. During a component evaluation, a member of the part being evaluated reads its current
+        ''' approximation and a method whose proof is incomplete reads the proof that claims nothing.
+        ''' </summary>
         Private Function ReadBodyProof(method As MethodSymbol) As BodyProof
             If method Is Nothing OrElse method.DeclaringCompilation Is Nothing OrElse Not TypeOf method.OriginalDefinition Is SourceMethodSymbol Then
                 Return Nothing
             End If
 
             Dim key = method.OriginalDefinition
-            Dim stored = Facts.GetOrCreateValue(key.DeclaringCompilation)
-            Dim starting As Action(Of MethodSymbol)
+            Dim compilation = key.DeclaringCompilation
+            Dim active = s_activeEvaluation
+            While active IsNot Nothing
+                If active.Compilation Is compilation Then
+                    Dim current = active.TryRead(key)
+                    If current IsNot Nothing Then
+                        Return current
+                    End If
+                End If
+
+                active = active.Outer
+            End While
+
+            Dim stored = Facts.GetOrCreateValue(compilation)
+            Dim cached As BodyProof = Nothing
             SyncLock stored
-                Dim cached As BodyProof = Nothing
-                If stored.TryGetProof(key, cached) Then
+                If stored.BodyProofs.TryGetValue(key, cached) Then
                     Return cached
                 End If
-
-                If Not stored.TryEnterBody(key) Then
-                    ' Only this thread's own chain is a recursion cycle.
-                    _sawCycle = True
-                    NoteCycle(stored.ChainOnThisThread(), key)
-                    Return BodyProof.Cyclic
-                End If
-
-                starting = stored.ProofStartingForTesting
             End SyncLock
 
-            Dim result As BodyProof = Nothing
-            Dim completed = False
-            Dim binding = BindingDiagnosticBag.GetInstance(withDiagnostics:=True, withDependencies:=False)
-            Dim diagnostics = DiagnosticBag.GetInstance()
-            Try
-                If starting IsNot Nothing Then
-                    starting(key)
-                End If
-
-                Dim sourceMethod = TryCast(key, SourceMethodSymbol)
-                If sourceMethod IsNot Nothing AndAlso sourceMethod.BlockSyntax IsNot Nothing Then
-                    Dim body = key.GetBoundMethodBody(Nothing, binding)
-                    If body IsNot Nothing Then
-                        Dim walker = New NullableFlowAnalysis(key, diagnostics, _project)
-                        walker._summaryOnly = True
-                        walker._bodyProof = True
-                        walker.Prepare(body)
-                        walker.BeginPass()
-                        walker.Visit(body)
-                        walker.FinishPass()
-                    End If
-                End If
-
-                completed = True
-            Finally
-                SyncLock stored
-                    ' Read the proof before leaving: leaving the outermost body ends the chain and its cyclic proofs.
-                    ' A computation that ended with an exception proved nothing, so nothing is recorded for it and a later
-                    ' analysis computes the proof again. Only a completed computation that published no proof, because the
-                    ' method has no body to walk, records the empty proof.
-                    If Not stored.TryGetProof(key, result) AndAlso completed Then
-                        result = New BodyProof()
-                        stored.RecordProof(key, result)
-                    End If
-
-                    stored.LeaveBody(key)
-                End SyncLock
-
-                diagnostics.Free()
-                binding.Free()
-            End Try
-
-            Return result
+            Return ProofScheduler.Compute(key, stored, _project, _cancellationToken)
         End Function
 
         Private Sub PublishBodyProof()
-            If _method Is Nothing OrElse _method.DeclaringCompilation Is Nothing Then
+            If Not _bodyProof OrElse _method Is Nothing OrElse _method.DeclaringCompilation Is Nothing Then
                 Return
             End If
 
-            Dim proof As New BodyProof With {
+            ' The scheduler that runs this walker publishes the proof once its component has converged.
+            _proofResult = New BodyProof With {
                 .NoNormalExit = _normalExits.Count = 0,
                 .ReturnNotNull = ExitsProveReturnNotNull(),
                 .ReachesCycle = _sawCycle,
-                .NotNullParameters = ParametersProvenNotNull(),
-                .CycleMembers = _cycleMembers
+                .NotNullParameters = ParametersProvenNotNull()
             }
-            Dim stored = Facts.GetOrCreateValue(_method.DeclaringCompilation)
-            SyncLock stored
-                stored.RecordProof(_method.OriginalDefinition, proof)
-            End SyncLock
         End Sub
 
         Private Function ExitsProveReturnNotNull() As Boolean
@@ -5405,6 +5868,25 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
         End Sub
 
+        ''' <summary>
+        ''' The initializers a constructor of <paramref name="method"/>'s type runs, bound for dependency discovery only.
+        ''' The shared initializer cache is neither read nor written, so discovery cannot change which bound initializers
+        ''' an analysis observes.
+        ''' </summary>
+        Private Shared Function BindInitializersForDiscovery(method As MethodSymbol, bag As BindingDiagnosticBag) As ImmutableArray(Of BoundInitializer)
+            Dim source = TryCast(method.ContainingType, SourceMemberContainerTypeSymbol)
+            If source Is Nothing OrElse source.IsScriptClass Then
+                Return ImmutableArray(Of BoundInitializer).Empty
+            End If
+
+            Dim syntax = If(method.IsShared, source.StaticInitializers, source.InstanceInitializers)
+            If syntax.IsDefaultOrEmpty Then
+                Return ImmutableArray(Of BoundInitializer).Empty
+            End If
+
+            Return Binder.BindFieldAndPropertyInitializers(source, syntax, Nothing, bag)
+        End Function
+
         Private Function BindInitializers() As ImmutableArray(Of BoundInitializer)
             Dim source = TryCast(_method.ContainingType, SourceMemberContainerTypeSymbol)
             If source Is Nothing OrElse source.IsScriptClass Then
@@ -5549,6 +6031,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 If body IsNot Nothing Then
                     Dim walker = New NullableFlowAnalysis(method, diagnostics, _project)
                     walker._summaryOnly = True
+                    walker._cancellationToken = _cancellationToken
                     walker.Prepare(body)
                     walker.BeginPass()
                     walker.Visit(body)
