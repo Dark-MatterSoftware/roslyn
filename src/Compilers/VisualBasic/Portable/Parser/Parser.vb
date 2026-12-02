@@ -32,6 +32,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Syntax.InternalSyntax
         Private _recursionDepth As Integer
         Private _evaluatingConditionCompilationExpression As Boolean
         Private _allowQuestionEqualsAfterTerm As Boolean
+        Private _nullableArraySuffixMayPrecedeInitializer As Boolean
         Private ReadOnly _scanner As Scanner
         Private ReadOnly _cancellationToken As CancellationToken
         Friend ReadOnly _pool As New SyntaxListPool
@@ -2710,7 +2711,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Syntax.InternalSyntax
                         attributesNode = ParseAttributeLists(False).Node
                     End If
 
-                    typeName = ParseGeneralType()
+                    typeName = ParseDeclarationAsClauseType()
 
                     If typeName.ContainsDiagnostics Then
                         typeName = ResyncAt(typeName, SyntaxKind.CommaToken, SyntaxKind.EqualsToken)
@@ -3564,8 +3565,23 @@ checkNullable:
                 Return False
             End If
 
+            ' ?. is a null-conditional access and ?= a Nothing-coalescing assignment after an expression term. In the As
+            ' clause of a declaration, = starts the initializer or default value instead, so the ? annotates the array.
             Dim nextKind = PeekToken(1).Kind
-            Return nextKind <> SyntaxKind.DotToken AndAlso nextKind <> SyntaxKind.EqualsToken
+            Return nextKind <> SyntaxKind.DotToken AndAlso
+                (nextKind <> SyntaxKind.EqualsToken OrElse _nullableArraySuffixMayPrecedeInitializer)
+        End Function
+
+        ''' <summary>
+        ''' The type of a declaration As clause that an initializer or a default value may follow: locals, fields, Const,
+        ''' Static, auto-properties and parameters. VB-030 approves Dim words As String()? = Nothing (IDE-2P, t454u).
+        ''' </summary>
+        Private Function ParseDeclarationAsClauseType() As TypeSyntax
+            Dim saved = _nullableArraySuffixMayPrecedeInitializer
+            _nullableArraySuffixMayPrecedeInitializer = True
+            Dim result = ParseGeneralType()
+            _nullableArraySuffixMayPrecedeInitializer = saved
+            Return result
         End Function
 
         ' [in] the start token of the statement or expression containing the generic arguments
@@ -5301,7 +5317,7 @@ checkNullable:
             Dim asKeyword As KeywordSyntax = Nothing
 
             If TryGetToken(SyntaxKind.AsKeyword, asKeyword) Then
-                Dim typeName = ParseGeneralType()
+                Dim typeName = ParseDeclarationAsClauseType()
 
                 optionalAsClause = SyntaxFactory.SimpleAsClause(asKeyword, Nothing, typeName)
 
