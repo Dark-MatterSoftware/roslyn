@@ -204,7 +204,7 @@ End Class
 
 `String?` is still `String`. The `?` is an annotation. It does not create `Nullable(Of String)` and it does not change CLR type identity. `Function Id(Of T)(value As T?) As T?` is the unconstrained form covered by `NullableAnnotationTests`. A `Structure` constraint still means `Nullable(Of T)`.
 
-`String?()` is an array of nullable strings. `String()?` is an array reference that may be `Nothing`. A `?` before an array rank annotates the element. A `?` after an array rank annotates that array. `Public A()? As String` does not parse; the permanent test is `NullableDeclarationTests`. Write `As String()?`. `List(Of String?)` annotates the type argument. `List(Of String)?` annotates the list.
+`String?()` is an array of nullable strings. `String()?` is an array reference that may be `Nothing`. A `?` before an array rank annotates the element. A `?` after an array rank annotates that array. `Public A()? As String` does not parse; the permanent test is `NullableDeclarationTests`. Write `As String()?`. `List(Of String?)` annotates the type argument. `List(Of String)?` annotates the list. In a declaration `As` clause the array `?` may be followed by an initializer or a default value, as in `Dim words As String()? = Nothing`, `Public F As String()? = Nothing` and `Optional p As String()? = Nothing`; there `=` always starts the initializer. After an expression, `?=` and `?.` keep their meaning (IDE-2P).
 
 The same `?` is accepted, when annotations are on, for parameters, returns, fields, properties, locals, array elements, generic type arguments, tuple elements, delegate returns, lambda parameters, and a multiline lambda return. A single-line lambda still does not bind an `As` clause. That form is deferred and is not implemented. Nested constructions use the same marker on the type that carries the annotation. An inferred local may keep declaration annotation `None` while flow state describes the initializer. An inferred field without an `As` clause stays oblivious.
 
@@ -223,7 +223,7 @@ Type parameters follow the declaration rules:
 - A `Structure`-constrained `T?`, and a value type such as `Integer?`, remain `Nullable(Of T)` in every context.
 
 Semantics:
-- **Array creation.** The resulting compile-time array type keeps the element annotation. `New String?() {}` has type `String?()`.
+- **Array creation.** The resulting compile-time array type keeps the element annotation. `New String?() {}` has type `String?()`. A successfully evaluated array creation, including a converted array literal, has flow state `NotNull`. The element annotation is unchanged, and no element is inferred non-`Nothing` (IDE-2P).
 - **Object creation.** The constructed type keeps nested type-argument annotations. A successfully created reference object is not `Nothing`, by the existing flow rules.
 - **Casts.** A cast target annotation is a compile-time type contract. It does not change the CLR cast operation.
   - The result's flow state follows the existing cast rules. The annotation never makes a result non-`Nothing`.
@@ -421,17 +421,35 @@ On December 2, 2026, by owner authorization t450u, the owner formally accepted I
     - A result that depends on a backward `GoTo` inside a cycle now warns (`BC42511`, `BC42510`), where the earlier single pass missed it.
 - **Expression type contexts** (IDE-2O.3, specification `e4556fc8d49`, production `ca3acc62db6`, tests `2e43c8d5389`). These are implemented as described in [Expression type contexts](#expression-type-contexts-ide-2o3). With annotations off, and in 17.13, `default` and `latest`, the diagnostics are unchanged. The annotated and unannotated programs emit byte-identical deterministic images.
 - **Limitations recorded by IDE-2O:**
-  - An array-creation expression has no flow state of its own, and its type information reports `MaybeNull`. This predates IDE-2O.
-  - For the same reason, Extract Method on an array-creation expression throws in the type generator, even for `New String() {"x"}`. Statement extraction keeps `String?()`. This predates IDE-2O and is not corrected. A bounded generator correction would need an owner decision.
-  - The published Preview 3 compiler has the proof recursion depth defect. A proposed known-issue addition awaits owner review, and the public notice is unchanged.
+  - An array-creation expression has no flow state of its own, and its type information reports `MaybeNull`. This predates IDE-2O. IDE-2P corrects it; see [IDE-2P decisions and corrections](#ide-2p-decisions-and-corrections).
+  - For the same reason, Extract Method on an array-creation expression throws in the type generator, even for `New String() {"x"}`. Statement extraction keeps `String?()`. This predates IDE-2O and is not corrected. A bounded generator correction would need an owner decision. The owner authorized that correction in IDE-2P, which also found that the throwing call was introduced by VB.Next `5fe4bcd873a`; see [IDE-2P decisions and corrections](#ide-2p-decisions-and-corrections).
+  - The published Preview 3 compiler has the proof recursion depth defect. A proposed known-issue addition awaits owner review, and the public notice is unchanged. The owner authorized the addition in IDE-2P, and it is published.
     - Through the compiler API on a default 1 MB thread, a 750-method chain overflows the stack, while 500 compiles.
     - With `_MYTYPE=Empty`, `vbc.exe` compiles 2,000 and overflows at 4,000. With `/parallel-`, it overflows at 1,000.
     - With nullable analysis disabled, 4,000 compiles.
     - With the default `My` template, Preview 3 overflows even on a trivial file. That is the constructor defect of issue #1, which IDE-2H corrects.
-- **Remaining before owner review:**
+- **Remaining before owner review** (as of IDE-2O; the owner decisions are recorded in [IDE-2P decisions and corrections](#ide-2p-decisions-and-corrections), and only the live editor session stays pending):
   - The live editor session for the IDE-2O deployment (`2e43c8d5389`) is pending.
   - The proposed Preview 3 notice addition needs an owner decision.
   - Owner acceptance of IDE-2O.1 to IDE-2O.3 is pending.
+
+### IDE-2P decisions and corrections
+
+On December 2, 2026, by owner authorizations t452u, t453u and t454u, the owner formally accepted, within their stated scopes, IDE-2O.1 generic annotation ownership, including nested generic identity constructions; IDE-2O.2 stack-safe body-proof scheduling and its demonstrated performance correction; the two documented backward `GoTo` soundness corrections; the guarded-cycle precision improvement; the IDE-2O.3 expression type context specification and implementation; the IDE-2O.4 Preview 3 reproduction evidence; the IDE-2O.5 verification as executed; and the IDE-2O.6 guarded experimental deployment as executed. IDE-2M.3 and the IDE-2M.1b performance obligation are closed within their demonstrated scopes, and so is the demonstrated deep body-proof stack overflow. IDE-2N.3 and residual risk C stay accepted and closed within their existing scopes. Residual risks A and B are unchanged. The Extract Method array-expression exception was not accepted as a permanent limitation. IDE-2 remains open, and Preview 4 is not constructed. The mission and the versioning policy are unchanged.
+
+IDE-2P makes five bounded corrections. None adds a spelling or changes CLR identity.
+
+- **Array type syntax generation** (workspace `7d60a7b7e1f`). The type syntax generator built `String()?` with `SyntaxFactory.NullableType`, which rejects an array element type, so Extract Method on an array expression threw `ArgumentException` (`elementType`) with `vbnext` and nullable `enable`. With `annotations`, `warnings`, `disable` or 17.13 it did not throw. The throwing call was introduced by VB.Next `5fe4bcd873a`; it is not inherited from upstream Roslyn (source history; no upstream binary was run). The generator now produces the parser's shape for `String()?` and keeps `String()`, `String?()`, `String()?` and `String?()?` and nested, jagged, multidimensional, generic and tuple element annotations.
+- **Array-creation flow state** (compiler `34a713562cb`). A successfully evaluated array creation, including a converted array literal, is `NotNull`. Elements stay governed by the element annotation and are never inferred non-`Nothing`. Proof scheduling, component evaluation, generic ownership and other flow rules are unchanged. The intentional diagnostic difference: `BC42512` is no longer reported on a dereference of an annotated array variable whose value is a new array or an array literal. An element dereference, `Nothing`, a `String()?` parameter, `If(flag, New String() {}, Nothing)` and `If(flag, New String() {}, maybe)` still warn. `If(maybe, New String() {})` is now `NotNull`.
+- **ParameterGenerator annotation preservation** (workspace `7d60a7b7e1f`). Generating a parameter for an annotated array no longer moves the ranks to the name and drops the top-level `?`. With `vbnext` and annotations on, a `String()?` parameter stays `As String()?`. Other cases keep the legacy `words() As String` shape.
+- **Extract Method fixture naming** (tests `933de77b17d`). The original expression-selection fixture is restored. Its expected method name is `GetCells`, the established name for `Dim cells = [|...|]`. This is an expected-output correction only. The statement-selection test (`NewMethod`) is kept separately.
+- **Initialized nullable array declarations** (compiler `16fa79ff2a0`). Under `vbnext`, `Dim words As String()? = Nothing`, `Public F As String()? = Nothing`, `Static` locals, auto-property initializers and `Optional p As String()? = Nothing` reported `BC30205`. LC-1D (`8779d586`) refused the array `?` before `=` to protect a `?=` Nothing-coalescing assignment, which the parser composes only after an expression term from `?` and `=` without trivia; the scanner has no `?=` token. In a declaration `As` clause `=` always starts the initializer or default value, so the parser now accepts the suffix there only. Lexical rules, `?=`, `?.`, array ranks, recovery elsewhere, and 17.13, `default` and `latest` are unchanged. This implements approved syntax; it is not a specification extension. A query `Let` with an `As` clause is not a VB-030 annotation context and is unchanged.
+
+Extract Method on an array expression now generates valid, compiling signatures that keep the element annotations and the non-`Nothing` result, and a genuinely nullable array keeps its top-level `?`. Observed and unchanged: with `annotations` only, extracting a use of a declared `String()?` parameter generates `words() As String`, because the type information carries no annotation in that context.
+
+On December 2, 2026, the authorized known-issue addition for the proof recursion stack overflow was published in the Preview 3 release notes and in issue #1. The owner accepted its Markdown formatting. The tag, assets and package are unchanged.
+
+The RoslynDev extensions were redeployed once from `933de77b17d0`. The owner-supervised live editor session for that deployment is pending.
 
 ### Deferred items and completion
 
