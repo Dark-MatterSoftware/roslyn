@@ -697,7 +697,17 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End Function
 
             Protected Overrides Function MatchTypeToTypeId(type As TypeSymbol, typeId As Integer) As Boolean
-                Return CInt(type.ExtendedSpecialType) = typeId
+                Return CInt(DefinitionOfAnnotatedIdentity(type).ExtendedSpecialType) = typeId
+            End Function
+
+            ''' <summary>
+            ''' A type handle in a member descriptor names a type definition. A construction equal to its definition that owns the
+            ''' nullable annotations of one identity use (VB-030), such as the type of EqualityComparer(Of T).Default decoded from
+            ''' annotated metadata, is that definition, so it is matched as the definition.
+            ''' </summary>
+            Protected Shared Function DefinitionOfAnnotatedIdentity(type As TypeSymbol) As TypeSymbol
+                Dim named = TryCast(type, NamedTypeSymbol)
+                Return If(NullableAnnotationSubstitution.IsAnnotatedIdentity(named), named.OriginalDefinition, type)
             End Function
         End Class
 
@@ -713,7 +723,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Protected Overrides Function MatchTypeToTypeId(type As TypeSymbol, typeId As Integer) As Boolean
                 Dim wellKnownId = CType(typeId, WellKnownType)
                 If wellKnownId.IsWellKnownType() Then
-                    Return type Is _compilation.GetWellKnownType(wellKnownId)
+                    Return DefinitionOfAnnotatedIdentity(type) Is _compilation.GetWellKnownType(wellKnownId)
                 End If
 
                 Return MyBase.MatchTypeToTypeId(type, typeId)
