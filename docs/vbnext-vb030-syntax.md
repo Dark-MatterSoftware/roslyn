@@ -428,7 +428,7 @@ On December 2, 2026, by owner authorization t450u, the owner formally accepted I
     - With `_MYTYPE=Empty`, `vbc.exe` compiles 2,000 and overflows at 4,000. With `/parallel-`, it overflows at 1,000.
     - With nullable analysis disabled, 4,000 compiles.
     - With the default `My` template, Preview 3 overflows even on a trivial file. That is the constructor defect of issue #1, which IDE-2H corrects.
-- **Remaining before owner review** (as of IDE-2O; the owner decisions are recorded in [IDE-2P decisions and corrections](#ide-2p-decisions-and-corrections), and only the live editor session stays pending):
+- **Remaining before owner review** (as of IDE-2O; the owner decisions are recorded in [IDE-2P decisions and corrections](#ide-2p-decisions-and-corrections), and the live editor session has since been completed, see the IDE-2 formal closure section):
   - The live editor session for the IDE-2O deployment (`2e43c8d5389`) is pending.
   - The proposed Preview 3 notice addition needs an owner decision.
   - Owner acceptance of IDE-2O.1 to IDE-2O.3 is pending.
@@ -449,7 +449,40 @@ Extract Method on an array expression now generates valid, compiling signatures 
 
 On December 2, 2026, the authorized known-issue addition for the proof recursion stack overflow was published in the Preview 3 release notes and in issue #1. The owner accepted its Markdown formatting. The tag, assets and package are unchanged.
 
-The RoslynDev extensions were redeployed once from `933de77b17d0`. The owner-supervised live editor session for that deployment is pending.
+The RoslynDev extensions were redeployed once from `933de77b17d0`. The owner-supervised live editor session for that deployment was completed afterwards and is recorded in [IDE-2 formal closure](#ide-2-formal-closure-t455u).
+
+### IDE-2 formal closure (t455u)
+
+On December 2, 2026, by owner authorization t455u, the owner formally accepted the IDE-2P production corrections and the owner-supervised Visual Studio acceptance session, and closed IDE-2 within its approved scope. This is a documentation record. It changes no production code, test, syntax, framework dependency, release asset, tag or policy. The mission and versioning policy are unchanged. The next authorized planning boundary is Preview 4 corrective release preparation, subject to a separate owner authorization. Preview 4 is not constructed, packaged or published, and IDE-3 is not started.
+
+Accepted baseline: `vbnext/main` at `da46069683898bf4ca04ad9106e41af245df7a6f` before this record. The experimental deployment is the IDE-2P deployment from `933de77b17d` into Visual Studio 2026 Insiders `e34b10de`, hive `18.0_e34b10deRoslynDev`. Only documents changed after that deployment.
+
+**Evidence provenance.** The twelve observations below are owner-supervised observations. The owner and ChatGPT conducted the session on December 2, 2026, from about 7:48 to 8:22 PM CST. They were verified through owner-provided screenshots, PowerShell output and direct owner confirmation. The agent that wrote this record did not perform the editor operations, and the screenshots and raw output were not supplied to it, so it retains none of them. Automated verification (IDE-2P, 21 runs, 0 failed), owner-supervised editor observations, file-holder evidence and direct managed-module enumeration are separate kinds of evidence, and this record does not merge them.
+
+- **LIVE-01, launch (PASS).** The experimental Insiders instance opened `IDE2MSmoke.sln`. Both `IDE2MSmoke` and `LegacyIsolation` loaded. The initial Error List showed zero errors, warnings and messages.
+- **LIVE-02, deployment fingerprints (PASS within the prescribed evidence scope).** Visual Studio PID 10144, DevHub PID 17744. `Get-LoadedHolders-K7.ps1` identified 57 held files. The first invocation omitted the required `Out` argument and saved nothing; the corrected invocation succeeded. All four complete SHA-256 fingerprints of the Visual Basic compiler and Visual Basic Workspaces assemblies, across the Visual Studio and ServiceHub hosts, matched the IDE-2P checklist, and the files were held from the RoslynDev hive. Restart Manager file-holder evidence is not direct managed-module enumeration, and it is not upgraded here. The script's hardcoded IDE-2K heading was historical labeling, not the deployed baseline.
+- **LIVE-03, reopening (PASS).** The owner closed and reopened the solution. Both projects loaded and the Error List stayed clean.
+- **LIVE-04, tuple Quick Info (PASS).** `pair As (String?, String)`; `named As (First As String?, Second As String)`; `Function Holder(Of String).Pair() As (String?, String)`.
+- **LIVE-05, generic annotation ownership (PASS).** `Function Box(Of T).Self() As Box(Of T?)`; `Function Box(Of T).Plain() As Box(Of T)`; `a As IDE2MSmoke.Box(Of String?)`; `b As IDE2MSmoke.Box(Of String)`. The declaration hovers were repeated in reverse order (Plain, then Self) and both kept their annotations. No contamination was observed. A first hover over the wrong target showed a class-definition tooltip; the correct local-variable hover was verified afterwards.
+- **LIVE-06, expression-context annotations (PASS).** `names As List(Of String?)`; `cells As String?()`; `text As String`; `maybe As String`; `known As String`. The last three are consistent with the accepted inferred-local policy. IDE0059 informational suggestions appeared and are not compiler defects.
+- **LIVE-07, nullable diagnostics and legacy isolation (PASS).** Four live controls: (A) `Dim n = maybe.Length` after `TryCast` gave BC42512; (B) guarding with `If maybe IsNot Nothing Then` removed it; (C) `New Expressions?()` gave the expected BC33101; (D) `Dim t As String? = Nothing` in `LegacyIsolation` gave BC33101 while the existing `Integer?` declaration stayed valid. Not every nullable configuration mode was independently toggled in this session.
+- **LIVE-08, Extract Method on an array expression (PASS).** Selecting `New String?() {Nothing}` in `Arrays.vb`, `CountCells`, produced the call site `Dim cells = GetCells()` and `Private Shared Function GetCells() As String?()` returning `New String?() {Nothing}`. Quick Info confirmed `String?()`. The Error List showed zero errors and warnings, and no exception occurred. The first keyboard shortcut entered a pending chord; the owner then invoked the refactoring. This verifies the IDE-2P array-expression correction in the live editor.
+- **LIVE-09, Extract Method on a statement (PASS).** Selecting `Dim cells = New String?() {Nothing}` in `Expressions.vb` produced `Dim cells As String?() = NewMethod()` and `Private Shared Function NewMethod() As String?()`. Zero errors and warnings, no exception. `NewMethod` is acceptable for statement extraction.
+- **LIVE-10, initialized nullable array declarations (PASS).** `words As String()?`; `both As String?()?`; `names As String?()`; `created As String()?`; field `F As String()?`; optional parameter `input As String()? = Nothing`. The whole-solution diagnostics then showed zero errors and warnings.
+- **LIVE-11, deep-chain responsiveness (PASS).** The owner opened `Chain.vb`, went to line 5001, and Quick Info showed `Function C997.M(k As Integer) As String`. Zero errors and warnings; the single IDE0060 message was acceptable. The owner confirmed smooth scrolling and normal responsiveness. No crash, freeze or feature-disabled notification was reported. ServiceHub process continuity was not independently verified.
+- **LIVE-12, shutdown (PASS).** The owner closed Visual Studio normally. `Get-Process -Id 10144,17744 -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, StartTime` returned no output. That shows neither original process remained at that check. It does not show that no other Visual Studio or ServiceHub process exists.
+
+Result: 12 of 12 stages passed within their documented evidence scope, with no newly discovered defect, no reported editor crash, and zero final errors and warnings.
+
+**Limitations preserved.**
+
+1. Annotations-only Extract Method of a declared nullable array parameter yields `words() As String`. It remains outstanding, is accepted for deferral during Preview 4, and must be reassessed before stable VB.Next 1.0.
+2. Direct managed-module enumeration was not performed. The prescribed file-holder and fingerprint checks passed.
+3. ServiceHub process continuity throughout the session was not independently verified.
+4. Live acceptance of the debugger, designers, Watch and Immediate, Edit and Continue and Hot Reload remains with the later IDE phases.
+5. Public Visual Studio distribution identity, installation, update and rollback readiness are outside IDE-2 closure.
+
+Every earlier accepted limitation and residual risk stays in force, including the query `Let` annotation context, the annotations-off BC30311 pairing, the limitations recorded in the earlier sections of this document, and the published Preview 3 known issues. The feature-service matrix keeps its 90 PASS classifications with their original meaning; that count is not a universal production-readiness verdict, and IDE-2 closure does not authorize Preview 4, packaging, publication or IDE-3.
 
 ### Deferred items and completion
 
