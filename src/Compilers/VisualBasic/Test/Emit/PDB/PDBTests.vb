@@ -276,7 +276,7 @@ End Class
                 <entry offset="0x0" startLine="128" startColumn="26" endLine="128" endColumn="97" document="1"/>
                 <entry offset="0xa" startLine="139" startColumn="26" endLine="139" endColumn="95" document="1"/>
                 <entry offset="0x14" startLine="150" startColumn="26" endLine="150" endColumn="136" document="1"/>
-                <entry offset="0x1e" startLine="286" startColumn="26" endLine="286" endColumn="105" document="1"/>
+                <entry offset="0x1e" startLine="297" startColumn="26" endLine="297" endColumn="105" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x29">
                 <importsforward declaringType="My.MyComputer" methodName=".ctor"/>
@@ -337,9 +337,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="239" startColumn="14" endLine="239" endColumn="17" document="1"/>
-                <entry offset="0x1" startLine="240" startColumn="17" endLine="240" endColumn="67" document="1"/>
-                <entry offset="0xe" startLine="241" startColumn="13" endLine="241" endColumn="20" document="1"/>
+                <entry offset="0x0" startLine="250" startColumn="14" endLine="250" endColumn="17" document="1"/>
+                <entry offset="0x1" startLine="251" startColumn="17" endLine="251" endColumn="67" document="1"/>
+                <entry offset="0xe" startLine="252" startColumn="13" endLine="252" endColumn="20" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x10">
                 <importsforward declaringType="My.MyComputer" methodName=".ctor"/>
@@ -363,9 +363,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="249" startColumn="13" endLine="249" endColumn="75" document="1"/>
-                <entry offset="0x1" startLine="250" startColumn="17" endLine="250" endColumn="40" document="1"/>
-                <entry offset="0x10" startLine="251" startColumn="13" endLine="251" endColumn="25" document="1"/>
+                <entry offset="0x0" startLine="260" startColumn="13" endLine="260" endColumn="75" document="1"/>
+                <entry offset="0x1" startLine="261" startColumn="17" endLine="261" endColumn="40" document="1"/>
+                <entry offset="0x10" startLine="262" startColumn="13" endLine="262" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x12">
                 <currentnamespace name="My"/>
@@ -379,9 +379,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="253" startColumn="13" endLine="253" endColumn="63" document="1"/>
-                <entry offset="0x1" startLine="254" startColumn="17" endLine="254" endColumn="42" document="1"/>
-                <entry offset="0xa" startLine="255" startColumn="13" endLine="255" endColumn="25" document="1"/>
+                <entry offset="0x0" startLine="264" startColumn="13" endLine="264" endColumn="63" document="1"/>
+                <entry offset="0x1" startLine="265" startColumn="17" endLine="265" endColumn="42" document="1"/>
+                <entry offset="0xa" startLine="266" startColumn="13" endLine="266" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0xc">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -395,9 +395,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="257" startColumn="13" endLine="257" endColumn="72" document="1"/>
-                <entry offset="0x1" startLine="258" startColumn="17" endLine="258" endColumn="46" document="1"/>
-                <entry offset="0xe" startLine="259" startColumn="13" endLine="259" endColumn="25" document="1"/>
+                <entry offset="0x0" startLine="268" startColumn="13" endLine="268" endColumn="72" document="1"/>
+                <entry offset="0x1" startLine="269" startColumn="17" endLine="269" endColumn="46" document="1"/>
+                <entry offset="0xe" startLine="270" startColumn="13" endLine="270" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x10">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -411,9 +411,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="261" startColumn="13" endLine="261" endColumn="59" document="1"/>
-                <entry offset="0x1" startLine="262" startColumn="17" endLine="262" endColumn="39" document="1"/>
-                <entry offset="0xa" startLine="263" startColumn="13" endLine="263" endColumn="25" document="1"/>
+                <entry offset="0x0" startLine="272" startColumn="13" endLine="272" endColumn="59" document="1"/>
+                <entry offset="0x1" startLine="273" startColumn="17" endLine="273" endColumn="39" document="1"/>
+                <entry offset="0xa" startLine="274" startColumn="13" endLine="274" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0xc">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -428,13 +428,13 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="266" startColumn="12" endLine="266" endColumn="95" document="1"/>
-                <entry offset="0x1" startLine="267" startColumn="17" endLine="267" endColumn="44" document="1"/>
+                <entry offset="0x0" startLine="277" startColumn="12" endLine="277" endColumn="95" document="1"/>
+                <entry offset="0x1" startLine="278" startColumn="17" endLine="278" endColumn="44" document="1"/>
                 <entry offset="0xb" hidden="true" document="1"/>
-                <entry offset="0xe" startLine="268" startColumn="21" endLine="268" endColumn="35" document="1"/>
-                <entry offset="0x16" startLine="269" startColumn="17" endLine="269" endColumn="21" document="1"/>
-                <entry offset="0x17" startLine="270" startColumn="21" endLine="270" endColumn="36" document="1"/>
-                <entry offset="0x1b" startLine="272" startColumn="13" endLine="272" endColumn="25" document="1"/>
+                <entry offset="0xe" startLine="279" startColumn="21" endLine="279" endColumn="35" document="1"/>
+                <entry offset="0x16" startLine="280" startColumn="17" endLine="280" endColumn="21" document="1"/>
+                <entry offset="0x17" startLine="281" startColumn="21" endLine="281" endColumn="36" document="1"/>
+                <entry offset="0x1b" startLine="283" startColumn="13" endLine="283" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x1d">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -443,9 +443,9 @@ End Class
         </method>
         <method containingType="My.MyProject+MyWebServices" name="Dispose__Instance__" parameterNames="instance">
             <sequencePoints>
-                <entry offset="0x0" startLine="275" startColumn="13" endLine="275" endColumn="71" document="1"/>
-                <entry offset="0x1" startLine="276" startColumn="17" endLine="276" endColumn="35" document="1"/>
-                <entry offset="0x8" startLine="277" startColumn="13" endLine="277" endColumn="20" document="1"/>
+                <entry offset="0x0" startLine="286" startColumn="13" endLine="286" endColumn="71" document="1"/>
+                <entry offset="0x1" startLine="287" startColumn="17" endLine="287" endColumn="35" document="1"/>
+                <entry offset="0x8" startLine="288" startColumn="13" endLine="288" endColumn="20" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x9">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -453,9 +453,9 @@ End Class
         </method>
         <method containingType="My.MyProject+MyWebServices" name=".ctor">
             <sequencePoints>
-                <entry offset="0x0" startLine="281" startColumn="13" endLine="281" endColumn="29" document="1"/>
-                <entry offset="0x1" startLine="282" startColumn="16" endLine="282" endColumn="28" document="1"/>
-                <entry offset="0x8" startLine="283" startColumn="13" endLine="283" endColumn="20" document="1"/>
+                <entry offset="0x0" startLine="292" startColumn="13" endLine="292" endColumn="29" document="1"/>
+                <entry offset="0x1" startLine="293" startColumn="16" endLine="293" endColumn="28" document="1"/>
+                <entry offset="0x8" startLine="294" startColumn="13" endLine="294" endColumn="20" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x9">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -469,12 +469,12 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="343" startColumn="17" endLine="343" endColumn="20" document="1"/>
-                <entry offset="0x1" startLine="344" startColumn="21" endLine="344" endColumn="59" document="1"/>
+                <entry offset="0x0" startLine="364" startColumn="17" endLine="364" endColumn="20" document="1"/>
+                <entry offset="0x1" startLine="365" startColumn="21" endLine="365" endColumn="59" document="1"/>
                 <entry offset="0xf" hidden="true" document="1"/>
-                <entry offset="0x12" startLine="344" startColumn="60" endLine="344" endColumn="87" document="1"/>
-                <entry offset="0x1c" startLine="345" startColumn="21" endLine="345" endColumn="47" document="1"/>
-                <entry offset="0x24" startLine="346" startColumn="17" endLine="346" endColumn="24" document="1"/>
+                <entry offset="0x12" startLine="365" startColumn="60" endLine="365" endColumn="87" document="1"/>
+                <entry offset="0x1c" startLine="366" startColumn="21" endLine="366" endColumn="47" document="1"/>
+                <entry offset="0x24" startLine="367" startColumn="17" endLine="367" endColumn="24" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x26">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -483,9 +483,9 @@ End Class
         </method>
         <method containingType="My.MyProject+ThreadSafeObjectProvider`1" name=".ctor">
             <sequencePoints>
-                <entry offset="0x0" startLine="352" startColumn="13" endLine="352" endColumn="29" document="1"/>
-                <entry offset="0x1" startLine="353" startColumn="17" endLine="353" endColumn="29" document="1"/>
-                <entry offset="0x8" startLine="354" startColumn="13" endLine="354" endColumn="20" document="1"/>
+                <entry offset="0x0" startLine="373" startColumn="13" endLine="373" endColumn="29" document="1"/>
+                <entry offset="0x1" startLine="374" startColumn="17" endLine="374" endColumn="29" document="1"/>
+                <entry offset="0x8" startLine="375" startColumn="13" endLine="375" endColumn="20" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x9">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -4083,7 +4083,7 @@ End Class
                 <entry offset="0x0" startLine="128" startColumn="26" endLine="128" endColumn="97" document="1"/>
                 <entry offset="0xa" startLine="139" startColumn="26" endLine="139" endColumn="95" document="1"/>
                 <entry offset="0x14" startLine="150" startColumn="26" endLine="150" endColumn="136" document="1"/>
-                <entry offset="0x1e" startLine="286" startColumn="26" endLine="286" endColumn="105" document="1"/>
+                <entry offset="0x1e" startLine="297" startColumn="26" endLine="297" endColumn="105" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x29">
                 <importsforward declaringType="My.MyComputer" methodName=".ctor"/>
@@ -4144,9 +4144,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="239" startColumn="14" endLine="239" endColumn="17" document="1"/>
-                <entry offset="0x1" startLine="240" startColumn="17" endLine="240" endColumn="67" document="1"/>
-                <entry offset="0xe" startLine="241" startColumn="13" endLine="241" endColumn="20" document="1"/>
+                <entry offset="0x0" startLine="250" startColumn="14" endLine="250" endColumn="17" document="1"/>
+                <entry offset="0x1" startLine="251" startColumn="17" endLine="251" endColumn="67" document="1"/>
+                <entry offset="0xe" startLine="252" startColumn="13" endLine="252" endColumn="20" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x10">
                 <importsforward declaringType="My.MyComputer" methodName=".ctor"/>
@@ -4180,9 +4180,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="249" startColumn="13" endLine="249" endColumn="75" document="1"/>
-                <entry offset="0x1" startLine="250" startColumn="17" endLine="250" endColumn="40" document="1"/>
-                <entry offset="0x10" startLine="251" startColumn="13" endLine="251" endColumn="25" document="1"/>
+                <entry offset="0x0" startLine="260" startColumn="13" endLine="260" endColumn="75" document="1"/>
+                <entry offset="0x1" startLine="261" startColumn="17" endLine="261" endColumn="40" document="1"/>
+                <entry offset="0x10" startLine="262" startColumn="13" endLine="262" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x12">
                 <currentnamespace name="My"/>
@@ -4196,9 +4196,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="253" startColumn="13" endLine="253" endColumn="63" document="1"/>
-                <entry offset="0x1" startLine="254" startColumn="17" endLine="254" endColumn="42" document="1"/>
-                <entry offset="0xa" startLine="255" startColumn="13" endLine="255" endColumn="25" document="1"/>
+                <entry offset="0x0" startLine="264" startColumn="13" endLine="264" endColumn="63" document="1"/>
+                <entry offset="0x1" startLine="265" startColumn="17" endLine="265" endColumn="42" document="1"/>
+                <entry offset="0xa" startLine="266" startColumn="13" endLine="266" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0xc">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -4212,9 +4212,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="257" startColumn="13" endLine="257" endColumn="72" document="1"/>
-                <entry offset="0x1" startLine="258" startColumn="17" endLine="258" endColumn="46" document="1"/>
-                <entry offset="0xe" startLine="259" startColumn="13" endLine="259" endColumn="25" document="1"/>
+                <entry offset="0x0" startLine="268" startColumn="13" endLine="268" endColumn="72" document="1"/>
+                <entry offset="0x1" startLine="269" startColumn="17" endLine="269" endColumn="46" document="1"/>
+                <entry offset="0xe" startLine="270" startColumn="13" endLine="270" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x10">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -4228,9 +4228,9 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="261" startColumn="13" endLine="261" endColumn="59" document="1"/>
-                <entry offset="0x1" startLine="262" startColumn="17" endLine="262" endColumn="39" document="1"/>
-                <entry offset="0xa" startLine="263" startColumn="13" endLine="263" endColumn="25" document="1"/>
+                <entry offset="0x0" startLine="272" startColumn="13" endLine="272" endColumn="59" document="1"/>
+                <entry offset="0x1" startLine="273" startColumn="17" endLine="273" endColumn="39" document="1"/>
+                <entry offset="0xa" startLine="274" startColumn="13" endLine="274" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0xc">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -4245,13 +4245,13 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="266" startColumn="12" endLine="266" endColumn="95" document="1"/>
-                <entry offset="0x1" startLine="267" startColumn="17" endLine="267" endColumn="44" document="1"/>
+                <entry offset="0x0" startLine="277" startColumn="12" endLine="277" endColumn="95" document="1"/>
+                <entry offset="0x1" startLine="278" startColumn="17" endLine="278" endColumn="44" document="1"/>
                 <entry offset="0xb" hidden="true" document="1"/>
-                <entry offset="0xe" startLine="268" startColumn="21" endLine="268" endColumn="35" document="1"/>
-                <entry offset="0x16" startLine="269" startColumn="17" endLine="269" endColumn="21" document="1"/>
-                <entry offset="0x17" startLine="270" startColumn="21" endLine="270" endColumn="36" document="1"/>
-                <entry offset="0x1b" startLine="272" startColumn="13" endLine="272" endColumn="25" document="1"/>
+                <entry offset="0xe" startLine="279" startColumn="21" endLine="279" endColumn="35" document="1"/>
+                <entry offset="0x16" startLine="280" startColumn="17" endLine="280" endColumn="21" document="1"/>
+                <entry offset="0x17" startLine="281" startColumn="21" endLine="281" endColumn="36" document="1"/>
+                <entry offset="0x1b" startLine="283" startColumn="13" endLine="283" endColumn="25" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x1d">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -4260,9 +4260,9 @@ End Class
         </method>
         <method containingType="My.MyProject+MyWebServices" name="Dispose__Instance__" parameterNames="instance">
             <sequencePoints>
-                <entry offset="0x0" startLine="275" startColumn="13" endLine="275" endColumn="71" document="1"/>
-                <entry offset="0x1" startLine="276" startColumn="17" endLine="276" endColumn="35" document="1"/>
-                <entry offset="0x8" startLine="277" startColumn="13" endLine="277" endColumn="20" document="1"/>
+                <entry offset="0x0" startLine="286" startColumn="13" endLine="286" endColumn="71" document="1"/>
+                <entry offset="0x1" startLine="287" startColumn="17" endLine="287" endColumn="35" document="1"/>
+                <entry offset="0x8" startLine="288" startColumn="13" endLine="288" endColumn="20" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x9">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -4270,9 +4270,9 @@ End Class
         </method>
         <method containingType="My.MyProject+MyWebServices" name=".ctor">
             <sequencePoints>
-                <entry offset="0x0" startLine="281" startColumn="13" endLine="281" endColumn="29" document="1"/>
-                <entry offset="0x1" startLine="282" startColumn="16" endLine="282" endColumn="28" document="1"/>
-                <entry offset="0x8" startLine="283" startColumn="13" endLine="283" endColumn="20" document="1"/>
+                <entry offset="0x0" startLine="292" startColumn="13" endLine="292" endColumn="29" document="1"/>
+                <entry offset="0x1" startLine="293" startColumn="16" endLine="293" endColumn="28" document="1"/>
+                <entry offset="0x8" startLine="294" startColumn="13" endLine="294" endColumn="20" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x9">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -4286,12 +4286,12 @@ End Class
                 </encLocalSlotMap>
             </customDebugInfo>
             <sequencePoints>
-                <entry offset="0x0" startLine="343" startColumn="17" endLine="343" endColumn="20" document="1"/>
-                <entry offset="0x1" startLine="344" startColumn="21" endLine="344" endColumn="59" document="1"/>
+                <entry offset="0x0" startLine="364" startColumn="17" endLine="364" endColumn="20" document="1"/>
+                <entry offset="0x1" startLine="365" startColumn="21" endLine="365" endColumn="59" document="1"/>
                 <entry offset="0xf" hidden="true" document="1"/>
-                <entry offset="0x12" startLine="344" startColumn="60" endLine="344" endColumn="87" document="1"/>
-                <entry offset="0x1c" startLine="345" startColumn="21" endLine="345" endColumn="47" document="1"/>
-                <entry offset="0x24" startLine="346" startColumn="17" endLine="346" endColumn="24" document="1"/>
+                <entry offset="0x12" startLine="365" startColumn="60" endLine="365" endColumn="87" document="1"/>
+                <entry offset="0x1c" startLine="366" startColumn="21" endLine="366" endColumn="47" document="1"/>
+                <entry offset="0x24" startLine="367" startColumn="17" endLine="367" endColumn="24" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x26">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
@@ -4300,9 +4300,9 @@ End Class
         </method>
         <method containingType="My.MyProject+ThreadSafeObjectProvider`1" name=".ctor">
             <sequencePoints>
-                <entry offset="0x0" startLine="352" startColumn="13" endLine="352" endColumn="29" document="1"/>
-                <entry offset="0x1" startLine="353" startColumn="17" endLine="353" endColumn="29" document="1"/>
-                <entry offset="0x8" startLine="354" startColumn="13" endLine="354" endColumn="20" document="1"/>
+                <entry offset="0x0" startLine="373" startColumn="13" endLine="373" endColumn="29" document="1"/>
+                <entry offset="0x1" startLine="374" startColumn="17" endLine="374" endColumn="29" document="1"/>
+                <entry offset="0x8" startLine="375" startColumn="13" endLine="375" endColumn="20" document="1"/>
             </sequencePoints>
             <scope startOffset="0x0" endOffset="0x9">
                 <importsforward declaringType="My.MyProject+MyWebServices" methodName="Equals" parameterNames="o"/>
