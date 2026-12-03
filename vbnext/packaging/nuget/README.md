@@ -18,7 +18,7 @@ The package was tested with `dotnet build` and .NET SDK 10.0.400, for console, W
 
 ## Use
 
-Reference the package with `PrivateAssets="all"`, so that it does not flow to projects that reference yours, and set the language version. The examples use version 1.0.0-preview.3.
+Reference the package with `PrivateAssets="all"`, so that it does not flow to projects that reference yours, and set the language version. The examples use version 1.0.0-preview.4.
 
 NuGet restores the package from any feed that has it, such as nuget.org or a local folder feed listed in a `NuGet.config` file.
 
@@ -31,7 +31,7 @@ NuGet restores the package from any feed that has it, such as nuget.org or a loc
     <LangVersion>vbnext</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="VbNext.Compilers.Toolset" Version="1.0.0-preview.3" PrivateAssets="all" />
+    <PackageReference Include="VbNext.Compilers.Toolset" Version="1.0.0-preview.4" PrivateAssets="all" />
   </ItemGroup>
 </Project>
 ```
@@ -45,7 +45,7 @@ With Central Package Management, put the version in `Directory.Packages.props` a
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="VbNext.Compilers.Toolset" Version="1.0.0-preview.3" />
+    <PackageVersion Include="VbNext.Compilers.Toolset" Version="1.0.0-preview.4" />
   </ItemGroup>
 </Project>
 ```
@@ -78,6 +78,6 @@ Delete the `PackageReference` (and the `PackageVersion`, with Central Package Ma
 
 `Integer?` is `Nullable(Of Integer)` on either language version. `String?` is a nullable reference annotation only when `LangVersion` is `vbnext` and a response file passed with `CompilerResponseFile` contains `/nullable:enable`. The stock SDK property `<Nullable>enable</Nullable>` is not given to `vbc`.
 
-This package is unsigned. Its checksum is `VbNext.Compilers.Toolset.1.0.0-preview.3.nupkg.sha256` beside the nupkg. The compiler bytes match the ZIP of the same version. A strong-name token is not an Authenticode signature.
+This package is unsigned. Its checksum is `VbNext.Compilers.Toolset.1.0.0-preview.4.nupkg.sha256` beside the nupkg. The compiler bytes match the ZIP of the same version. A strong-name token is not an Authenticode signature.
 
 Vb.Next is an independent fork. It is not affiliated with, endorsed by, or supported by Microsoft. This package does not include a Visual Studio extension. An ordinary Visual Studio editor can show squiggles for `vbnext` syntax even when this compiler builds the project. Razor, VBHTML, and MAUI are not part of this package.
