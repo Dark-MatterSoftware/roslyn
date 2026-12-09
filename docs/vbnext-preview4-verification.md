@@ -11,7 +11,7 @@ This independent fork is not affiliated with, endorsed by, or supported by Micro
 | Record regression tests | `2498117029b920623990da688717d6e43270daae` |
 | PDB test correction | `5f9495b5676cb58c7f52c58fe58ca7e46da2cc28` |
 | Compiler informational version | `1.0.0-preview.4+1654e94a2d56cba858ded683ee8f2e944540c11f` (tied to the construction commit) |
-| Publication commit and tag target | the commit that adds this page; tag `vbnext-v1.0.0-preview.4` (not yet created when this page was written) |
+| Publication commit and tag target | `49058b0f84baca446f72154c9b19a0f9b9324528` (documentation only); annotated tag `vbnext-v1.0.0-preview.4`, object `5b76d93ef943fce61f5f89ce753a5d317772f85b` |
 | Rejected candidate | `32878a0f75e3d5084524f1cdf759e9329762b0a8`, permanently non-distributable |
 
 The publication commit changes documentation only. Production source, `eng/`, `global.json`, `vbnext/`, templates and build and packaging inputs are identical to `1654e94a2d5`.
@@ -39,3 +39,12 @@ The harness's host-side validation ran 2 seconds after launch, because `WindowsS
 ## Boundaries
 
 The ZIP and `VbNext.Compilers.Toolset` are command-line compiler distributions. They do not install or update Visual Studio language services. The experimental RoslynDev deployment has not been updated with the record equality correction `95164405f72`; the accepted IDE-2 live session is evidence for its tested deployment only. IDE-3 is not started. The annotations-only Extract Method deferral stays for reassessment before stable 1.0. Preview 4 is not a stable or production release.
+## Publication
+
+Published on December 8, 2026 (CST) and formally closed.
+
+- Tag `vbnext-v1.0.0-preview.4`: annotated, object `5b76d93ef943fce61f5f89ce753a5d317772f85b`, target `49058b0f84baca446f72154c9b19a0f9b9324528`, pushed once. The Preview 3 tag `f59db49f2b60fce563c420c891eb412df03fbbdc` still points at `25469cfc69718129514c605d1c6b26a9449a82f6`.
+- GitHub prerelease: https://github.com/Dark-MatterSoftware/roslyn/releases/tag/vbnext-v1.0.0-preview.4, release id 474499261, published 2026-12-09T00:10:21Z (6:10 PM CST). Assets `VbNext-1.0.0-preview.4-win-net472.zip` and `VbNext-1.0.0-preview.4-SHA256SUMS.txt`; anonymous downloads are byte-identical to the frozen files. The extracted ZIP verifies MANIFEST 88/88 and the 47 compiler files against the candidate manifest. The release body is [vbnext-preview4-release-notes.md](vbnext-preview4-release-notes.md) without its final newline.
+- NuGet.org: https://www.nuget.org/packages/VbNext.Compilers.Toolset/1.0.0-preview.4, pushed by the owner at about 6:17 PM CST, published 2026-12-09T00:18:03Z, listed, prerelease. The served package is 10,142,832 bytes, SHA-256 `7CD1A74CA058FF87ADA04688FA9F8A616D96293D88614D90CF5E6C81D62AF6C2`. It differs from the frozen upload only by the added `.signature.p7s`; all 60 other entries are identical and the 47 compiler files match the candidate manifest. `dotnet nuget verify --all` succeeds with a NuGet.org repository signature (CN=NuGet.org Repository by Microsoft, DigiCert timestamp 6:23:52 PM CST). The package is not author-signed and the compiler is not Authenticode-signed.
+- Public restore on the development machine (not a clean-machine check): a fresh folder restoring only from nuget.org with an isolated package cache passed 21 of 21 checks: HelloVbNext byte-identical including `greet 2`, record equality with 0 failures in three configurations, the constructor and initializer reproductions and method-call chains of depth 500 and 4,000 without overflow, selection of the packaged `vbc.exe`, `vbnext` opt-in with `17.13`, `default` and `latest` isolation, and no compiler files in application output. The published Preview 3 compiler still overflowed on the constructor reproducer and the depth-500 chain.
+- Issue #1 follow-up: https://github.com/Dark-MatterSoftware/roslyn/issues/1#issuecomment-7536189868. The issue stays open.
