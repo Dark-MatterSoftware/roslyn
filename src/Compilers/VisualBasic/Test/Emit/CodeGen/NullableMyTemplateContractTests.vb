@@ -99,7 +99,8 @@ End Class
             Dim plainFirst = WindowsFormsMy("vbnext", "Disable")
             Dim annotated = WindowsFormsMy("vbnext", "Enable")
             Dim plainAgain = WindowsFormsMy("vbnext", "Disable")
-            Dim annotatedAgain = WindowsFormsMy("vbnext", "Annotations")
+            ' Enable and Annotations select different template trees since WF-3b (Enable also defines _MYNULLABLEWARNINGS).
+            Dim annotatedAgain = WindowsFormsMy("vbnext", "Enable")
 
             Assert.Equal("None", DisposeParameterAnnotation(plainFirst))
             Assert.Equal("Annotated", DisposeParameterAnnotation(annotated))
@@ -193,7 +194,7 @@ Public Module Program
 End Module
 "
             Dim expected = "True True" & vbCrLf & "System.NullReferenceException: Object reference not set to an instance of an object. True" & vbCrLf
-            For Each [case] In {("17.13", "omitted"), ("vbnext", "Enable")}
+            For Each [case] In {("17.13", "omitted"), ("vbnext", "Enable"), ("vbnext", "Warnings"), ("vbnext", "Annotations"), ("vbnext", "Disable")}
                 Dim compilation = WindowsFormsMy([case].Item1, [case].Item2, source, OutputKind.ConsoleApplication, "WindowsFormsWithCustomSubMain")
                 Assert.Empty(compilation.GetDiagnostics().Where(Function(d) d.Severity = DiagnosticSeverity.Error))
                 CompileAndVerify(compilation, expectedOutput:=expected)
@@ -253,16 +254,11 @@ namespace Microsoft.VisualBasic.Devices
             ' TargetInvocationException.InnerException. Each of these reported a location-less warning before the
             ' annotated text stated the real contracts. The disabled and legacy contexts are valid controls: the
             ' template keeps its original text and the user source has no nullable reference syntax.
+            ' WF-3b: Warnings without annotations reported a location-less BC42512 for InnerException from the original
+            ' handler text. The compiler-owned _MYNULLABLEWARNINGS symbol selects the flow-safe handler there, without
+            ' selecting any annotated declaration.
             Dim compilation = ModernWindowsFormsMy(version, nullable, myType)
-            If version = "vbnext" AndAlso nullable = "Warnings" Then
-                ' Warnings without annotations selects the original template text, as the compiler-owned
-                ' _MYNULLABLEANNOTATIONS rule requires, and that text dereferences the annotated InnerException in the
-                ' handler. Recorded for an owner decision in IDE-3B; changing the selection rule or the original text is
-                ' outside the approved D2 correction.
-                Assert.Equal({"BC42512 at none: 'InnerException' may be Nothing."}, Described(compilation))
-            Else
-                AssertNoDiagnostics(compilation)
-            End If
+            AssertNoDiagnostics(compilation)
             Assert.Equal(expected, DisposeParameterAnnotation(compilation))
         End Sub
 
@@ -312,7 +308,7 @@ Public Module Program
 End Module
 "
             Dim expected = "System.ApplicationException: broken form True" & vbCrLf
-            For Each [case] In {("17.13", "omitted"), ("vbnext", "Enable")}
+            For Each [case] In {("17.13", "omitted"), ("vbnext", "Enable"), ("vbnext", "Warnings"), ("vbnext", "Annotations"), ("vbnext", "Disable")}
                 Dim compilation = WindowsFormsMy([case].Item1, [case].Item2, source, OutputKind.ConsoleApplication, "WindowsFormsWithCustomSubMain")
                 Assert.Empty(compilation.GetDiagnostics().Where(Function(d) d.Severity = DiagnosticSeverity.Error))
                 CompileAndVerify(compilation, expectedOutput:=expected)
@@ -324,8 +320,88 @@ End Module
             ' Nullable annotations are metadata attributes; the CLR signatures of the annotated members stay identical.
             Dim legacy = WindowsFormsMy("17.13", "omitted").EmitToArray()
             Dim annotated = WindowsFormsMy("vbnext", "Enable").EmitToArray()
+            Dim warnings = WindowsFormsMy("vbnext", "Warnings").EmitToArray()
             For Each name In {"Equals", "ToString", "Create__Instance__", "Dispose__Instance__"}
                 Assert.Equal(MethodSignatures(legacy, name), MethodSignatures(annotated, name))
+                Assert.Equal(MethodSignatures(legacy, name), MethodSignatures(warnings, name))
+            Next
+        End Sub
+
+        <Theory>
+        <MemberData(NameOf(Contexts))>
+        Public Sub TemplateFlowSymbol_FollowsTheWarningsContext(version As String, nullable As String, expected As String)
+            ' The flow symbol is defined exactly when VB.Next reports nullable warnings (Enable, Warnings); it never
+            ' implies annotations, which stay selected by _MYNULLABLEANNOTATIONS alone.
+            Dim symbols = WindowsFormsMy(version, nullable).MyTemplate.Options.PreprocessorSymbolNames
+            Dim warns = version = "vbnext" AndAlso (nullable = "Enable" OrElse nullable = "Warnings")
+            Assert.Equal(warns, symbols.Contains("_MYNULLABLEWARNINGS"))
+            Assert.Equal(expected = "Annotated", symbols.Contains("_MYNULLABLEANNOTATIONS"))
+        End Sub
+
+        <Fact>
+        Public Sub TemplateCache_IsSeparatedByWarningsContext()
+            Dim disabled = WindowsFormsMy("vbnext", "Disable")
+            Dim warnings = WindowsFormsMy("vbnext", "Warnings")
+            Dim warningsAgain = WindowsFormsMy("vbnext", "Warnings")
+            Dim enabled = WindowsFormsMy("vbnext", "Enable")
+            Dim annotations = WindowsFormsMy("vbnext", "Annotations")
+            Assert.NotSame(disabled.MyTemplate, warnings.MyTemplate)
+            Assert.Same(warnings.MyTemplate, warningsAgain.MyTemplate)
+            Assert.NotSame(warnings.MyTemplate, enabled.MyTemplate)
+            Assert.NotSame(enabled.MyTemplate, annotations.MyTemplate)
+            Assert.Equal("None", DisposeParameterAnnotation(warnings))
+        End Sub
+
+        <Fact>
+        Public Sub UserDefinedFlowSymbol_IsNotPassedToTheTemplate()
+            ' A same-named project define can neither select the flow-safe handler for a legacy, disabled or
+            ' annotations-only compilation nor remove it from a Warnings one.
+            For Each [case] In {("17.13", "omitted"), ("vbnext", "Disable"), ("vbnext", "Annotations")}
+                Dim compilation = WindowsFormsMy([case].Item1, [case].Item2, extraDefine:=True, extraDefineName:="_MYNULLABLEWARNINGS")
+                compilation.AssertNoDiagnostics()
+                Assert.False(compilation.MyTemplate.Options.PreprocessorSymbolNames.Contains("_MYNULLABLEWARNINGS"), [case].ToString())
+            Next
+            Dim warnings = WindowsFormsMy("vbnext", "Warnings", extraDefine:=False, extraDefineValue:=False, extraDefineName:="_MYNULLABLEWARNINGS")
+            warnings.AssertNoDiagnostics()
+            Assert.True(warnings.MyTemplate.Options.PreprocessorSymbolNames.Contains("_MYNULLABLEWARNINGS"))
+        End Sub
+
+        <Fact>
+        Public Sub CompilerOwnedSymbols_AreNotVisibleToUserCode()
+            Dim source = FormSource & "
+#If _MYNULLABLEWARNINGS OrElse _MYNULLABLEANNOTATIONS Then
+This line is not valid Visual Basic.
+#End If
+"
+            For Each nullable In {"Enable", "Warnings", "Annotations"}
+                WindowsFormsMy("vbnext", nullable, source).AssertNoDiagnostics()
+                AssertNoDiagnostics(ModernWindowsFormsMy("vbnext", nullable, "WindowsForms", source))
+            Next
+        End Sub
+
+        <Theory>
+        <InlineData("Enable")>
+        <InlineData("Warnings")>
+        Public Sub UserCode_InnerExceptionInFilteredHandler_StillWarnsWithALocation(nullable As String)
+            ' The same shape in user code keeps its diagnostic: an exception filter's null test does not flow into the
+            ' handler (a general flow-analysis limitation, recorded separately), and the warning has a location.
+            Dim source = FormSource & "
+Public Module UserFilter
+    Public Function Describe(ex As System.Reflection.TargetInvocationException) As String
+        Try
+            Throw ex
+        Catch e As System.Reflection.TargetInvocationException When e.InnerException IsNot Nothing
+            Return e.InnerException.Message
+        End Try
+        Return """"
+    End Function
+End Module
+"
+            Dim compilation = ModernWindowsFormsMy("vbnext", nullable, "WindowsForms", source)
+            Assert.Equal({"BC42512 at 11: 'InnerException' may be Nothing."}, Described(compilation))
+
+            For Each [case] In {("vbnext", "Disable"), ("17.13", "omitted")}
+                AssertNoDiagnostics(ModernWindowsFormsMy([case].Item1, [case].Item2, "WindowsForms", source))
             Next
         End Sub
 
@@ -342,7 +418,7 @@ End Module
                 Return String.Join(";", methods)
             End Using
         End Function
-        Private Function ModernWindowsFormsMy(version As String, nullable As String, myType As String) As VisualBasicCompilation
+        Private Function ModernWindowsFormsMy(version As String, nullable As String, myType As String, Optional source As String = FormSource) As VisualBasicCompilation
             Dim standIns = CreateCSharpCompilation(ModernDesktopStandIns,
                                                    compilationOptions:=New CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions:=NullableContextOptions.Enable),
                                                    assemblyName:="ModernDesktopStandIns",
@@ -359,7 +435,7 @@ End Module
                 options = options.WithNullableContext(CType([Enum].Parse(GetType(NullableContextOptions), nullable), NullableContextOptions))
             End If
 
-            Return CreateCompilation(FormSource, references:={standIns.EmitToImageReference()}, options:=options, parseOptions:=parseOptions,
+            Return CreateCompilation(source, references:={standIns.EmitToImageReference()}, options:=options, parseOptions:=parseOptions,
                                      targetFramework:=TargetFramework.Net100)
         End Function
 
@@ -381,10 +457,11 @@ End Module
                                                Optional kind As OutputKind = OutputKind.DynamicallyLinkedLibrary,
                                                Optional myType As String = "WindowsForms",
                                                Optional extraDefine As Boolean = False,
-                                               Optional extraDefineValue As Boolean = True) As VisualBasicCompilation
+                                               Optional extraDefineValue As Boolean = True,
+                                               Optional extraDefineName As String = "_MYNULLABLEANNOTATIONS") As VisualBasicCompilation
             Dim defines = PredefinedPreprocessorSymbols.AddPredefinedPreprocessorSymbols(kind).Add(KeyValuePair.Create("_MyType", CObj(myType)))
             If extraDefine OrElse Not extraDefineValue Then
-                defines = defines.Add(KeyValuePair.Create("_MYNULLABLEANNOTATIONS", CObj(extraDefineValue)))
+                defines = defines.Add(KeyValuePair.Create(extraDefineName, CObj(extraDefineValue)))
             End If
 
             Dim languageVersion As LanguageVersion

@@ -188,12 +188,16 @@ Namespace My
                     Try
                         Return New T()
                     Catch ex As Global.System.Reflection.TargetInvocationException When ex.InnerException IsNot Nothing
+#If _MYNULLABLEANNOTATIONS OrElse _MYNULLABLEWARNINGS Then
+                        ' VB.Next with nullable annotations or warnings: the filter's test does not flow into the handler,
+                        ' and Exception.InnerException may be Exception?. InnerException is non-virtual and returns the
+                        ' value set at construction, so one read is equivalent to the original two. The explicit throw
+                        ' keeps the NullReferenceException that a Nothing value would always have raised.
 #If _MYNULLABLEANNOTATIONS Then
-                        ' VB.Next with nullable annotations: the filter's test does not flow into the handler, and
-                        ' Exception.InnerException is Exception?. InnerException is non-virtual and returns the value set at
-                        ' construction, so one read is equivalent to the original two. The explicit throw keeps the
-                        ' NullReferenceException that a Nothing value would always have raised.
                         Dim InnerException As Global.System.Exception? = ex.InnerException
+#Else
+                        Dim InnerException As Global.System.Exception = ex.InnerException
+#End If
                         If InnerException Is Nothing Then Throw New Global.System.NullReferenceException()
                         Dim BetterMessage As String = Global.Microsoft.VisualBasic.CompilerServices.Utils.GetResourceString("WinForms_SeeInnerException", InnerException.Message)
                         Throw New Global.System.InvalidOperationException(BetterMessage, InnerException)

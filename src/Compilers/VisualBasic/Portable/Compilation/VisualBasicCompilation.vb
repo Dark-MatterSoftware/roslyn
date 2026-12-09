@@ -312,26 +312,42 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Friend Const MyTemplateNullableAnnotationsSymbol As String = "_MYNULLABLEANNOTATIONS"
 
         ''' <summary>
+        ''' Conditional compilation symbol, owned by the compiler, that selects flow-safe statement text in the My
+        ''' template where VB.Next reports nullable warnings. It selects no annotated declaration.
+        ''' </summary>
+        Friend Const MyTemplateNullableWarningsSymbol As String = "_MYNULLABLEWARNINGS"
+
+        ''' <summary>
         ''' Parse options for the My template. VB.Next compilations whose nullable context includes annotations
-        ''' define <see cref="MyTemplateNullableAnnotationsSymbol"/>; a symbol of that name supplied by the
-        ''' project is never passed to the template. Otherwise the options are returned unchanged.
+        ''' define <see cref="MyTemplateNullableAnnotationsSymbol"/>, and those whose nullable context includes
+        ''' warnings define <see cref="MyTemplateNullableWarningsSymbol"/>; symbols of those names supplied by the
+        ''' project are never passed to the template. Otherwise the options are returned unchanged.
         ''' </summary>
         Private Function GetMyTemplateParseOptions(parseOptions As VisualBasicParseOptions) As VisualBasicParseOptions
-            Dim annotate = Me.LanguageVersion >= LanguageVersion.VbNext AndAlso
-                           (Me.Options.NullableContext And NullableContextOptions.Annotations) <> 0
+            Dim isVbNext = Me.LanguageVersion >= LanguageVersion.VbNext
+            Dim annotate = isVbNext AndAlso (Me.Options.NullableContext And NullableContextOptions.Annotations) <> 0
+            Dim warn = isVbNext AndAlso (Me.Options.NullableContext And NullableContextOptions.Warnings) <> 0
             Dim symbols = parseOptions.PreprocessorSymbols
-            Dim projectDefined = symbols.Any(Function(symbol) IdentifierComparison.Equals(symbol.Key, MyTemplateNullableAnnotationsSymbol))
+            Dim projectDefined = symbols.Any(Function(symbol) IsMyTemplateSelectionSymbol(symbol.Key))
 
-            If Not annotate AndAlso Not projectDefined Then
+            If Not annotate AndAlso Not warn AndAlso Not projectDefined Then
                 Return parseOptions
             End If
 
-            Dim selected = symbols.WhereAsArray(Function(symbol) Not IdentifierComparison.Equals(symbol.Key, MyTemplateNullableAnnotationsSymbol))
+            Dim selected = symbols.WhereAsArray(Function(symbol) Not IsMyTemplateSelectionSymbol(symbol.Key))
             If annotate Then
                 selected = selected.Add(New KeyValuePair(Of String, Object)(MyTemplateNullableAnnotationsSymbol, True))
             End If
+            If warn Then
+                selected = selected.Add(New KeyValuePair(Of String, Object)(MyTemplateNullableWarningsSymbol, True))
+            End If
 
             Return parseOptions.WithPreprocessorSymbols(selected)
+        End Function
+
+        Private Shared Function IsMyTemplateSelectionSymbol(name As String) As Boolean
+            Return IdentifierComparison.Equals(name, MyTemplateNullableAnnotationsSymbol) OrElse
+                   IdentifierComparison.Equals(name, MyTemplateNullableWarningsSymbol)
         End Function
 
         Friend ReadOnly Property EmbeddedSymbolManager As EmbeddedSymbolManager
