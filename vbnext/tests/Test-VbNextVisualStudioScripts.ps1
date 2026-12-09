@@ -193,6 +193,14 @@ try {
         $p = Add-VbNextPinSession $pinPath $d $reason 'devenv /rootSuffix VbNextStable /log' $null
         Assert-True ($p.verification.status -ceq 'DiagnosticLaunched' -and @($p.sessions).Count -eq 1 -and $p.sessions[0].accepted -eq $false) 'session'
     }
+    Test-Case 'A recorded session keeps its ActivityLog file in sessionRecord and is not accepted (no automatic acceptance)' {
+        $d = Get-Decision (Read-VbNextPin $pinPath) 'Verification' $reason
+        $log = Join-Path $stateRoot 'logs\aaaa0001VbNextStable\ActivityLog-verification-20261209T120000000Z-0123456789ab.xml'
+        $p = Add-VbNextPinSession $pinPath $d $reason "`"devenv.exe`" /rootSuffix VbNextStable `"C:\Fixture\P.vbproj`" /log `"$log`"" $log
+        $last = @($p.sessions)[-1]
+        Assert-True (@($p.sessions).Count -eq 2 -and $last.sessionRecord -ceq $log -and $last.accepted -eq $false) 'session record'
+        Assert-True ($p.verification.status -ceq 'DiagnosticLaunched' -and -not (@($p.verification.history) | Where-Object { $_.status -ceq 'OwnerSmokeAccepted' })) 'status not accepted'
+    }
     Test-Case 'DiagnosticLaunched pin: ordinary launch still refused' { $d = Get-Decision (Read-VbNextPin $pinPath) 'Ordinary'; Assert-True (-not $d.Allowed) 'refused' }
     Test-Case 'Owner acceptance refuses a wrong confirmation' { $smoke = Join-Path $WorkRoot 'smoke.md'; [System.IO.File]::WriteAllText($smoke, 'smoke'); Set-VbNextHostOwnerSmokeAccepted -PinPath $pinPath -CurrentHostIdentity $hostIdentity -CurrentDeploymentIdentity $deploymentIdentity -AcceptedBy 'Owner' -SmokeResultsPath $smoke -Confirmation 'yes' } 'exact confirmation'
     Test-Case 'Owner acceptance refuses an Unverified pin' {
