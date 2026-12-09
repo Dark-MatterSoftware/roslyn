@@ -121,7 +121,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     End If
                 End If
 
-                If _nullableDisplayTree Is Nothing Then
+                If _nullableDisplayTree Is Nothing AndAlso OwnsNullableDeclarationSite(current, compilerSymbol) Then
                     For Each location In current.Locations
                         If location.IsInSource AndAlso location.SourceTree IsNot Nothing Then
                             _nullableDisplayTree = location.SourceTree
@@ -134,6 +134,25 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 current = current.ContainingSymbol
             End While
         End Sub
+
+        ''' <summary>
+        ''' Whether a symbol's own locations can identify the source declaration whose nullable context applies to it.
+        ''' A metadata symbol has only metadata locations. A type parameter is declared in the same statement as its
+        ''' containing type or method, so that container gives the same context. In both cases the walk continues with
+        ''' the containing symbol. Symbols that the expression evaluator creates over metadata or over the evaluated
+        ''' frame, such as captured-variable fields and type parameters of the evaluation method, do not expose locations.
+        ''' </summary>
+        Private Shared Function OwnsNullableDeclarationSite(symbol As ISymbol, compilerSymbol As Symbol) As Boolean
+            If symbol.Kind = SymbolKind.TypeParameter Then
+                Return False
+            End If
+
+            If compilerSymbol IsNot Nothing AndAlso TypeOf compilerSymbol.ContainingModule Is Symbols.Metadata.PE.PEModuleSymbol Then
+                Return False
+            End If
+
+            Return True
+        End Function
 
         Private Function NullableReferenceDisplayEnabled() As Boolean
             Dim compilation = _nullableDisplayCompilation
