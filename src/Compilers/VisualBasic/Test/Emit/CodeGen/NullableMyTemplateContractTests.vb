@@ -200,6 +200,183 @@ End Module
             Next
         End Sub
 
+        ''' <summary>
+        ''' Stand-ins for the Windows desktop types the template names: Form is annotated, as System.Windows.Forms is;
+        ''' the Microsoft.VisualBasic.Forms types are oblivious. The core types the template uses (Object, Exception and
+        ''' the rest) come from the annotated .NET 10 reference assemblies.
+        ''' </summary>
+        Private Const ModernDesktopStandIns As String = "
+#nullable enable
+namespace System.Windows.Forms
+{
+    public class Form : System.ComponentModel.Component
+    {
+        public bool IsDisposed => false;
+    }
+}
+// Microsoft.VisualBasic.Forms is written in Visual Basic and carries no nullable annotations.
+#nullable disable
+namespace Microsoft.VisualBasic.MyServices.Internal
+{
+    public class ContextValue<T>
+    {
+        public T Value { get; set; }
+    }
+}
+namespace Microsoft.VisualBasic.ApplicationServices
+{
+    public class ApplicationBase { }
+    public class ConsoleApplicationBase : ApplicationBase { }
+    public class WindowsFormsApplicationBase : ConsoleApplicationBase { }
+    public class User { }
+}
+namespace Microsoft.VisualBasic.Devices
+{
+    public class Computer { }
+}
+"
+
+        Public Shared ReadOnly Iterator Property ModernContexts As IEnumerable(Of Object())
+            Get
+                For Each myType In {"WindowsForms", "WindowsFormsWithCustomSubMain"}
+                    For Each [case] In Contexts
+                        Yield {myType, [case](0), [case](1), [case](2)}
+                    Next
+                Next
+            End Get
+        End Property
+
+        <Theory>
+        <MemberData(NameOf(ModernContexts))>
+        Public Sub ModernReferences_TemplateIsCleanInEveryContext(myType As String, version As String, nullable As String, expected As String)
+            ' Against annotated references the template overrides Object.Equals and Object.ToString and reads
+            ' TargetInvocationException.InnerException. Each of these reported a location-less warning before the
+            ' annotated text stated the real contracts. The disabled and legacy contexts are valid controls: the
+            ' template keeps its original text and the user source has no nullable reference syntax.
+            Dim compilation = ModernWindowsFormsMy(version, nullable, myType)
+            If version = "vbnext" AndAlso nullable = "Warnings" Then
+                ' Warnings without annotations selects the original template text, as the compiler-owned
+                ' _MYNULLABLEANNOTATIONS rule requires, and that text dereferences the annotated InnerException in the
+                ' handler. Recorded for an owner decision in IDE-3B; changing the selection rule or the original text is
+                ' outside the approved D2 correction.
+                Assert.Equal({"BC42512 at none: 'InnerException' may be Nothing."}, Described(compilation))
+            Else
+                AssertNoDiagnostics(compilation)
+            End If
+            Assert.Equal(expected, DisposeParameterAnnotation(compilation))
+        End Sub
+
+        <Theory>
+        <InlineData("WindowsForms")>
+        <InlineData("WindowsFormsWithCustomSubMain")>
+        Public Sub ModernReferences_OverridesStateTheOverriddenContracts(myType As String)
+            For Each [case] In {("vbnext", "Enable", "Annotated"), ("vbnext", "Annotations", "Annotated"), ("vbnext", "Disable", "None"), ("17.13", "omitted", "None")}
+                Dim compilation = ModernWindowsFormsMy([case].Item1, [case].Item2, myType)
+                For Each typeName In {"My.MyProject+MyForms", "My.MyProject+MyWebServices"}
+                    Dim type = compilation.GetTypeByMetadataName(typeName)
+                    Dim equalsParameter = DirectCast(type.GetMember(Of MethodSymbol)("Equals").Parameters(0), IParameterSymbol)
+                    Dim toStringMethod = DirectCast(type.GetMember(Of MethodSymbol)("ToString"), IMethodSymbol)
+                    Assert.Equal([case].Item3, equalsParameter.NullableAnnotation.ToString())
+                    Assert.Equal([case].Item3, toStringMethod.ReturnNullableAnnotation.ToString())
+                Next
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub DesktopReferences_CustomSubMainTemplateIsClean()
+            For Each [case] In Contexts
+                Dim compilation = WindowsFormsMy(CStr([case](0)), CStr([case](1)), myType:="WindowsFormsWithCustomSubMain")
+                AssertNoDiagnostics(compilation)
+                Assert.Equal(CStr([case](2)), DisposeParameterAnnotation(compilation))
+            Next
+        End Sub
+
+        <ConditionalFact(GetType(DesktopOnly))>
+        Public Sub CreateInstance_InnerExceptionBehaviorMatchesTheLegacyTemplate()
+            ' A form whose constructor throws is reported as InvalidOperationException wrapping the original exception.
+            Dim source = "
+Public Class Broken
+    Inherits System.Windows.Forms.Form
+    Public Sub New()
+        Throw New System.ApplicationException(""broken form"")
+    End Sub
+End Class
+Public Module Program
+    Public Sub Main()
+        Try
+            Dim f = My.Forms.Broken
+        Catch ex As System.InvalidOperationException
+            System.Console.WriteLine(ex.InnerException.GetType().FullName & "": "" & ex.InnerException.Message & "" "" & ex.Message.Contains(""broken form""))
+        End Try
+    End Sub
+End Module
+"
+            Dim expected = "System.ApplicationException: broken form True" & vbCrLf
+            For Each [case] In {("17.13", "omitted"), ("vbnext", "Enable")}
+                Dim compilation = WindowsFormsMy([case].Item1, [case].Item2, source, OutputKind.ConsoleApplication, "WindowsFormsWithCustomSubMain")
+                Assert.Empty(compilation.GetDiagnostics().Where(Function(d) d.Severity = DiagnosticSeverity.Error))
+                CompileAndVerify(compilation, expectedOutput:=expected)
+            Next
+        End Sub
+
+        <Fact>
+        Public Sub DesktopEmit_OverrideAndCreateSignaturesAreUnchanged()
+            ' Nullable annotations are metadata attributes; the CLR signatures of the annotated members stay identical.
+            Dim legacy = WindowsFormsMy("17.13", "omitted").EmitToArray()
+            Dim annotated = WindowsFormsMy("vbnext", "Enable").EmitToArray()
+            For Each name In {"Equals", "ToString", "Create__Instance__", "Dispose__Instance__"}
+                Assert.Equal(MethodSignatures(legacy, name), MethodSignatures(annotated, name))
+            Next
+        End Sub
+
+        Private Shared Function MethodSignatures(image As ImmutableArray(Of Byte), name As String) As String
+            Using reader = New PEReader(image)
+                Dim metadata = reader.GetMetadataReader()
+                Dim methods = metadata.MethodDefinitions.Select(Function(h) metadata.GetMethodDefinition(h)).
+                    Where(Function(m) metadata.GetString(m.Name) = name).
+                    Select(Function(m) metadata.GetString(metadata.GetTypeDefinition(m.GetDeclaringType()).Name) & "." &
+                                       BitConverter.ToString(metadata.GetBlobBytes(m.Signature)) & "/" & m.Attributes.ToString() & "/" &
+                                       m.ImplAttributes.ToString() & "/" & m.GetGenericParameters().Count).
+                    OrderBy(Function(s) s, StringComparer.Ordinal).ToArray()
+                Assert.NotEmpty(methods)
+                Return String.Join(";", methods)
+            End Using
+        End Function
+        Private Function ModernWindowsFormsMy(version As String, nullable As String, myType As String) As VisualBasicCompilation
+            Dim standIns = CreateCSharpCompilation(ModernDesktopStandIns,
+                                                   compilationOptions:=New CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions:=NullableContextOptions.Enable),
+                                                   assemblyName:="ModernDesktopStandIns",
+                                                   referencedAssemblies:=TargetFrameworkUtil.GetReferences(TargetFramework.Net100))
+            standIns.VerifyDiagnostics()
+
+            Dim kind = OutputKind.DynamicallyLinkedLibrary
+            Dim defines = PredefinedPreprocessorSymbols.AddPredefinedPreprocessorSymbols(kind).Add(KeyValuePair.Create("_MyType", CObj(myType)))
+            Dim languageVersion As LanguageVersion
+            Assert.True(LanguageVersionFacts.TryParse(version, languageVersion))
+            Dim parseOptions = New VisualBasicParseOptions(languageVersion:=languageVersion, preprocessorSymbols:=defines)
+            Dim options = New VisualBasicCompilationOptions(kind, optimizationLevel:=OptimizationLevel.Release, deterministic:=True).WithParseOptions(parseOptions)
+            If nullable <> "omitted" Then
+                options = options.WithNullableContext(CType([Enum].Parse(GetType(NullableContextOptions), nullable), NullableContextOptions))
+            End If
+
+            Return CreateCompilation(FormSource, references:={standIns.EmitToImageReference()}, options:=options, parseOptions:=parseOptions,
+                                     targetFramework:=TargetFramework.Net100)
+        End Function
+
+        Private Shared Sub AssertNoDiagnostics(compilation As VisualBasicCompilation)
+            Dim described = NullableMyTemplateContractTests.Described(compilation)
+            Assert.True(described.Length = 0, "Unexpected diagnostics:" & vbLf & String.Join(vbLf, described))
+        End Sub
+
+        Private Shared Function Described(compilation As VisualBasicCompilation) As String()
+            Return compilation.GetDiagnostics().Where(Function(d) d.Severity <> DiagnosticSeverity.Hidden).
+                Select(Function(d)
+                           Dim where = If(d.Location.IsInSource, (d.Location.GetLineSpan().StartLinePosition.Line + 1).ToString() & If(d.Location.SourceTree Is compilation.MyTemplate, " (My template: " & d.Location.SourceTree.GetText().Lines(d.Location.GetLineSpan().StartLinePosition.Line).ToString().Trim() & ")", ""), "none")
+                           Return d.Id & " at " & where & ": " & d.GetMessage()
+                       End Function).
+                OrderBy(Function(s) s, StringComparer.Ordinal).ToArray()
+        End Function
+
         Private Shared Function WindowsFormsMy(version As String, nullable As String, Optional source As String = FormSource,
                                                Optional kind As OutputKind = OutputKind.DynamicallyLinkedLibrary,
                                                Optional myType As String = "WindowsForms",

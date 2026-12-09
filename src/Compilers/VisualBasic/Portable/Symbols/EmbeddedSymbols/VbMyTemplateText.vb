@@ -188,8 +188,19 @@ Namespace My
                     Try
                         Return New T()
                     Catch ex As Global.System.Reflection.TargetInvocationException When ex.InnerException IsNot Nothing
+#If _MYNULLABLEANNOTATIONS Then
+                        ' VB.Next with nullable annotations: the filter's test does not flow into the handler, and
+                        ' Exception.InnerException is Exception?. InnerException is non-virtual and returns the value set at
+                        ' construction, so one read is equivalent to the original two. The explicit throw keeps the
+                        ' NullReferenceException that a Nothing value would always have raised.
+                        Dim InnerException As Global.System.Exception? = ex.InnerException
+                        If InnerException Is Nothing Then Throw New Global.System.NullReferenceException()
+                        Dim BetterMessage As String = Global.Microsoft.VisualBasic.CompilerServices.Utils.GetResourceString("WinForms_SeeInnerException", InnerException.Message)
+                        Throw New Global.System.InvalidOperationException(BetterMessage, InnerException)
+#Else
                         Dim BetterMessage As String = Global.Microsoft.VisualBasic.CompilerServices.Utils.GetResourceString("WinForms_SeeInnerException", ex.InnerException.Message)
                         Throw New Global.System.InvalidOperationException(BetterMessage, ex.InnerException)
+#End If
                     Finally
                         m_FormBeingCreated.Remove(GetType(T))
                     End Try
@@ -223,9 +234,16 @@ Namespace My
 
             <Global.System.ThreadStatic()> Private Shared m_FormBeingCreated As Global.System.Collections.Hashtable
 
+#If _MYNULLABLEANNOTATIONS Then
+            ' VB.Next with nullable annotations: the overrides state the contracts of Object.Equals and Object.ToString.
+            <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never)> Public Overrides Function Equals(ByVal o As Object?) As Boolean
+                Return MyBase.Equals(o)
+            End Function
+#Else
             <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never)> Public Overrides Function Equals(ByVal o As Object) As Boolean
                 Return MyBase.Equals(o)
             End Function
+#End If
             <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never)> Public Overrides Function GetHashCode() As Integer
                 Return MyBase.GetHashCode
             End Function
@@ -233,9 +251,15 @@ Namespace My
             Friend Overloads Function [GetType]() As Global.System.Type
                 Return GetType(MyForms)
             End Function
+#If _MYNULLABLEANNOTATIONS Then
+            <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never)> Public Overrides Function ToString() As String?
+                Return MyBase.ToString
+            End Function
+#Else
             <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never)> Public Overrides Function ToString() As String
                 Return MyBase.ToString
             End Function
+#End If
         End Class
 
         Private m_MyFormsObjectProvider As New ThreadSafeObjectProvider(Of MyForms)
@@ -256,10 +280,17 @@ Namespace My
         <Global.Microsoft.VisualBasic.MyGroupCollection("System.Web.Services.Protocols.SoapHttpClientProtocol", "Create__Instance__", "Dispose__Instance__", "")> _
         Friend NotInheritable Class MyWebServices
 
+#If _MYNULLABLEANNOTATIONS Then
+            <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never), Global.System.Diagnostics.DebuggerHidden()> _
+            Public Overrides Function Equals(ByVal o As Object?) As Boolean
+                Return MyBase.Equals(o)
+            End Function
+#Else
             <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never), Global.System.Diagnostics.DebuggerHidden()> _
             Public Overrides Function Equals(ByVal o As Object) As Boolean
                 Return MyBase.Equals(o)
             End Function
+#End If
             <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never), Global.System.Diagnostics.DebuggerHidden()> _
             Public Overrides Function GetHashCode() As Integer
                 Return MyBase.GetHashCode
@@ -268,10 +299,17 @@ Namespace My
             Friend Overloads Function [GetType]() As Global.System.Type
                 Return GetType(MyWebServices)
             End Function
+#If _MYNULLABLEANNOTATIONS Then
+            <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never), Global.System.Diagnostics.DebuggerHidden()> _
+            Public Overrides Function ToString() As String?
+                Return MyBase.ToString
+            End Function
+#Else
             <Global.System.ComponentModel.EditorBrowsable(Global.System.ComponentModel.EditorBrowsableState.Never), Global.System.Diagnostics.DebuggerHidden()> _
             Public Overrides Function ToString() As String
                 Return MyBase.ToString
             End Function
+#End If
 
            <Global.System.Diagnostics.DebuggerHidden()> _
            Private Shared Function Create__Instance__(Of T As {New})(ByVal instance As T) As T
