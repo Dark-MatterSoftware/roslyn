@@ -106,39 +106,65 @@ WinForms designers, WPF designers, debugger integration, Watch, Immediate, Edit 
 
 The expression evaluator extension is deployed with the other three so the experimental hive has one source baseline. Deploying it does not accept Watch or Immediate.
 
-### Which instance a deploy goes to
+### Host profiles
 
-The extension projects deploy into `%LOCALAPPDATA%\Microsoft\VisualStudio\18.0_<instance id><root suffix>`. `eng\build.ps1` does not check the channel. Use `vbnext\Deploy-VbNextExtensions.ps1` instead. It selects Insiders by channel ID `VisualStudio.18.Preview` and refuses a Release instance or another installation path. The approved experimental instance in the recorded verification is `e34b10de`, root suffix `RoslynDev`, hive `18.0_e34b10deRoslynDev`.
+The extension projects deploy into `%LOCALAPPDATA%\Microsoft\VisualStudio\18.0_<instance id><root suffix>`. `eng\build.ps1` does not check the channel. Use `vbnext\Deploy-VbNextExtensions.ps1` instead. The scripts select a host through a named profile in `vbnext\VbNext.VisualStudio.ps1`:
 
-The root suffix is one identifier such as `RoslynDev`. Both scripts reject an empty or whitespace suffix, a suffix that would select the normal hive, and a suffix containing a path separator, `.`, or another character that can escape the hive name. `RoslynDev` remains valid. The helper is `vbnext\VbNext.VisualStudio.ps1`.
+| Profile | Channel | Root suffix | Note |
+| --- | --- | --- | --- |
+| `Stable` | `VisualStudio.18.Release` | `VbNextStable` | Candidate host from IDE-3C-H2. |
+| `Insiders` | `VisualStudio.18.Preview` | `RoslynDev` | Host of IDE-1, IDE-2 and IDE-3B. Version 18.14 is marked known incompatible (FC-18.14): deployment and ordinary or verification launches are refused. |
+
+Every script call names the profile and the exact instance ID. Deployment also names the installation path, product ID and installation version. The instance must match all of them and the profile's channel. Nothing is chosen by newest version, there is no fallback to another instance, and `Stable` never falls back to `Insiders`. No machine-specific value is committed; it is passed as a parameter or read from the machine-local host pin.
+
+The root suffix is one identifier such as `VbNextStable` or `RoslynDev`, and it must equal the profile's suffix. The scripts reject an empty or whitespace suffix, a suffix that would select the normal hive, and a suffix containing a path separator, `.`, or another character that can escape the hive name.
+
+### Host pin
+
+A deployment writes a machine-local pin to `%LOCALAPPDATA%\VbNext\hosts\<instance id><root suffix>.pin.json`. It is not part of the repository. It records the profile, instance, channel, product, path and exact version; the identities and SHA-256 of the in-box Roslyn assemblies, the managed project system and the host `devenv.exe.config`; the root suffix and hive; the source commit; the deployed compiler, workspace, language service and expression evaluator identities; the deployment inventory digest; the verification status; evidence references; the rollback location; and timestamps. The pin is schema-validated and written atomically. A missing, malformed, incomplete or mismatched pin fails closed. There is no switch that accepts an unverified host.
+
+Verification status moves through `Unverified` (written by a deployment), `StaticChecked` (a static compatibility scan with no Blocking finding on a matching identity), `DiagnosticLaunched` (a verification or diagnostic launch on a matching identity) and `OwnerSmokeAccepted`. Only `Set-VbNextHostOwnerSmokeAccepted`, given the owner's explicit acceptance and the confirmation text `I ACCEPT OWNER SMOKE FOR <instance id><root suffix>`, records `OwnerSmokeAccepted`. No script records it automatically.
 
 ### Deploy
 
-The script checks that its MSBuild is inside the selected Insiders installation, pins `DeployTargetInstanceId`, and imports a guard through `CustomAfterMicrosoftCommonTargets`. The guard runs after the deployment folder is resolved and before files are copied. It fails unless the MSBuild, instance, installation directory, root suffix, and deployment folder all belong to the selected experimental hive, and it blocks `CopyVsixExtensionFiles`. Each extension build runs in its own process. The script restores that process environment afterwards.
+The script refuses a host version the profile marks known incompatible. It checks that its MSBuild is inside the selected installation, pins `DeployTargetInstanceId`, and imports a guard through `CustomAfterMicrosoftCommonTargets`. The guard runs after the deployment folder is resolved and before files are copied. It fails unless the MSBuild, instance, installation directory, root suffix, and deployment folder all belong to the selected experimental hive, and it blocks `CopyVsixExtensionFiles`. Each extension build runs in its own process. The script restores that process environment afterwards.
 
-Before and after each build it compares every Visual Studio hive except the selected experimental hive. That includes the Insiders normal hive, other Insiders experimental hives, and hives of other instances. For each of those hives it hashes the files under `Extensions\Microsoft` and records the total size of the other files under `Extensions`. It does not hash MEF caches, settings, or the rest of the hive, so this is not a byte-for-byte check of the whole hive. A change in the recorded stamp stops the deploy. The script does not delete or repair a hive. Activity in a normal Visual Studio instance can change that hive's extensions while a deploy is running; the script then stops, and the difference has to be read as a change, not automatically as deploy damage.
+`-ExpectNewHive` refuses an existing local or roaming target hive. An existing hive without a pin is refused, and an existing pin is refused unless `-SupersedePin` is given. A real deployment requires a clean working tree, because it records the source commit. The host identity is captured before the builds and compared after them. `-InitialSnapshotDirectory` copies the new `Extensions\Microsoft` folder to a new folder and verifies it against the deployment inventory. That snapshot is a verified copy of the initial deployment, not a rollback copy of an earlier state. The pin is then written with status `Unverified`.
 
-`-DryRun` prints the instance, guard, environment, protected hives, and commands. It does not build, deploy, or change the process environment.
+Before and after each build it compares every Visual Studio hive except the selected experimental hive. That includes normal hives, other experimental hives, and hives of other instances. For each of those hives it hashes the files under `Extensions\Microsoft` and records the total size of the other files under `Extensions`. It does not hash MEF caches, settings, or the rest of the hive, so this is not a byte-for-byte check of the whole hive. A change in the recorded stamp stops the deploy. The script does not delete or repair a hive.
+
+`-DryRun` makes the same checks and prints the instance, host identity, guard, environment, protected hives, and commands. It does not build, deploy, write a pin, or change the process environment. A refusal is a refusal in a dry run too.
 
 ```powershell
-.\vbnext\Deploy-VbNextExtensions.ps1 -DryRun
-.\vbnext\Deploy-VbNextExtensions.ps1
+.\vbnext\Deploy-VbNextExtensions.ps1 -HostProfile Stable -InstanceId <id> -InstallationPath <path> -ProductId <product> -InstallationVersion <version> -ExpectNewHive -DryRun
 ```
 
-The rollback copy taken before the experimental deployment remains the recovery point for the RoslynDev hive. These scripts do not restore it.
+The rollback copies taken before the earlier Insiders deployments remain the recovery points for the `18.0_e34b10deRoslynDev` hive. These scripts do not restore, remove or archive a deployment, and a recovery copy of one instance is never applied to another instance.
+
+### Static compatibility scan
+
+```powershell
+.\vbnext\Test-VbNextHostCompatibility.ps1 -HostProfile Stable -InstanceId <id> -OutputDirectory <new folder> [-RecordStaticChecked]
+```
+
+The scan compares the host installation with the deployment by metadata only: assembly identities, type identities including type forwarders, member signatures, binding redirects and codeBase targets, and MEF export contract types, in both directions. Findings are classified as Blocking, BoundedKnownLimitation:Razor, OutsideScanRoot, OutOfProcessComponent, Advisory or Advisory:BindingMergeUnknown, and every finding is reported. Before the first launch of a hive there is no merged `devenv.exe.config`, so shared-dependency retargets are reported as Advisory:BindingMergeUnknown and have to be checked again after that launch. A static scan does not establish runtime MEF composition or ServiceHub compatibility.
 
 ### Launch
 
 ```powershell
-.\vbnext\Start-VbNextVisualStudio.ps1 -DryRun
-.\vbnext\Start-VbNextVisualStudio.ps1
+.\vbnext\Start-VbNextVisualStudio.ps1 -HostProfile Stable -InstanceId <id> -DryRun
+.\vbnext\Start-VbNextVisualStudio.ps1 -HostProfile Stable -InstanceId <id> -VerificationLaunch -Reason '<why>'
 ```
 
-The launcher uses the same Insiders selection and root-suffix rule. For the child process it sets `DOTNET_ROOT`, `DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR`, `DOTNET_MULTILEVEL_LOOKUP`, `PATH`, and `RoslynHive`. `RoslynHive` is `VisualStudio.<major>.0_<instance id><root suffix>`, taken from the selected installation rather than a hardcoded instance. The calling PowerShell process gets the previous value of each of those five variables back after a successful launch, a failed launch, and a dry run. A variable that was absent stays absent. User and machine environment variables are not changed.
+An ordinary launch requires pin status `OwnerSmokeAccepted` and an exact match of the current host and deployment identity. `-VerificationLaunch` starts an unaccepted owner verification session: it requires a reason, recorded static compatibility evidence, and a matching identity, starts Visual Studio with `/log`, prints an unaccepted-session banner, and records the session in the pin. `-Diagnostic` is for investigating an unverified, changed or incompatible host: it requires a reason and the acknowledgement `DIAGNOSTIC <instance id><root suffix>`, prints and records every identity difference, and uses only the pinned experimental hive. It is not a general force-launch. `-DryRun` makes every check and starts nothing.
 
-`-DryRun` prints the instance and command and changes nothing. Pass `-Project` to open a project. The SDK directory is the repository build SDK in `%LOCALAPPDATA%\dotnet-vbnext`. It is not a product VB.Next SDK. No custom .NET SDK has been authorized.
+For the child process the launcher sets `DOTNET_ROOT`, `DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR`, `DOTNET_MULTILEVEL_LOOKUP`, `PATH`, and `RoslynHive`. `RoslynHive` is `VisualStudio.<major>.0_<instance id><root suffix>`, taken from the selected installation. The calling PowerShell process gets the previous value of each of those five variables back after a successful launch, a failed launch, and a dry run. A variable that was absent stays absent. User and machine environment variables are not changed. Pass `-Project` to open a project. The SDK directory is the repository build SDK in `%LOCALAPPDATA%\dotnet-vbnext`. It is not a product VB.Next SDK. No custom .NET SDK has been authorized.
 
-A normal Visual Studio instance, and any experimental hive other than the one just launched, is left alone. The launcher does not deploy.
+A normal Visual Studio instance, and any experimental hive other than the one launched, is left alone. The launcher does not deploy.
+
+### Script tests
+
+`vbnext\tests\Test-VbNextVisualStudioScripts.ps1` tests profile resolution, the root-suffix rule, pin validation and atomic writes, verification states and launch decisions with fixtures and mock instances. It points `LOCALAPPDATA` at a temporary folder for its pins and restores it afterwards. It does not launch Visual Studio or deploy.
 
 The four deployed extensions are the compiler extension, the out-of-process analysis host, the language service, and the expression evaluator. The packages this repo builds against are Visual Studio 18.12 (`VisualStudioEditorPackagesVersion` in `eng/Packages.props`). An older Visual Studio can fail to load those parts.
 
