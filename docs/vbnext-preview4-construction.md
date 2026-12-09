@@ -37,3 +37,7 @@ Expected informational version: `1.0.0-preview.4+<construction commit>`. Assembl
 ## Distribution boundary
 
 The ZIP and `VbNext.Compilers.Toolset` contain the command-line compiler only. They do not install or update Visual Studio language services, and they do not include a VSIX. The corrected editor services exist only in the experimental RoslynDev deployment.
+
+## Verification and publication status
+
+Recorded December 8, 2026. The frozen artifacts passed development-machine verification and the clean-machine check (row 45, Windows Sandbox run `20261208-134804`); the acceptance matrix is 52 PASS, 0 FAIL, 0 PENDING, 4 NOT APPLICABLE. See [vbnext-preview4-verification.md](vbnext-preview4-verification.md). The owner authorized publication conditionally. The documentation-only commit that adds the verification page and [vbnext-preview4-release-notes.md](vbnext-preview4-release-notes.md) is the tag target; the informational version stays tied to the construction commit. The tag, GitHub prerelease and NuGet upload follow only after the owner's authenticated check for an existing GitHub draft.

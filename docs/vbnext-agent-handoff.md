@@ -2,6 +2,10 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Preview 4 accepted for publication
+
+This section supersedes the older Preview 3 status sections below for what happens next. Preview 4 (`1.0.0-preview.4`) was constructed and packaged from `1654e94a2d56cba858ded683ee8f2e944540c11f`. Its frozen ZIP (SHA-256 `6FA2C6AC3CA31D22DF652E1E10303D472FB71DAC5B3DA896F1A4438691B8238C`) and nupkg (SHA-256 `839165C66BCA56A71239EAD03C0A945F66CF491B89D67E917B8DA8F54FAED526`) passed the clean-machine check (Windows Sandbox run `20261208-134804`), and the acceptance matrix is 52 PASS, 0 FAIL, 0 PENDING, 4 NOT APPLICABLE. The documentation-only commit that adds [vbnext-preview4-verification.md](vbnext-preview4-verification.md) and [vbnext-preview4-release-notes.md](vbnext-preview4-release-notes.md) is the tag target. Next: the owner's authenticated GitHub draft check, then the tag `vbnext-v1.0.0-preview.4`, the GitHub prerelease, the NuGet upload and public verification. The RoslynDev deployment does not have the record equality correction. Do not start IDE-3.
+
 ## Current status — Preview 3 P5 stopped before Sandbox
 
 This section supersedes the statement that the next assignment is to start P5 when memory allows. The frozen packages remain accepted. P5 did not run.

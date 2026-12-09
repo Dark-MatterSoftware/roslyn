@@ -8,6 +8,8 @@ VB-117 is accepted. The approved desktop language implementation reconciled on N
 
 Public compiler releases already exist: GitHub `1.0.0-preview.1` on 2026-11-04, then NuGet `VbNext.Compilers.Toolset` `1.0.0-preview.2-rc.2` on 2026-11-13 and `1.0.0-preview.2` on 2026-11-19. The November 30 ZIP, SHA-256 `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`, is an internal engineering artifact. It reuses the public Preview 1 version and it is not a second public release. The accepted compiler is in none of the three public distributions. The next public version is `1.0.0-preview.3`. The compiler was constructed at `05004873e854b2a09a7ed379a321a1c861cd8084`, and the seven Release `net472` suites match the accepted P1 counts. The ZIP and NuGet package were built from that frozen compiler at packaging-input commit `6c503a14abcc209c793b5476294e1bd501c94373`. P5 is accepted from clean-machine run `20261201-055836`. It is published. Tag `vbnext-v1.0.0-preview.3` points at `25469cfc69718129514c605d1c6b26a9449a82f6`, and P3 is accepted. The November 4 clean-machine result does not cover it. Details and the version rules are in [vbnext-release-plan.md](vbnext-release-plan.md) and [vbnext-versioning-policy.md](vbnext-versioning-policy.md).
 
+Preview 4 (`1.0.0-preview.4`) is the next public version: a corrective preview of one compiler in the ZIP and the NuGet package, constructed at `1654e94a2d56cba858ded683ee8f2e944540c11f`. Its clean-machine check passed on December 8, 2026 and it is accepted for publication as a prerelease. It is not stable 1.0. See [vbnext-preview4-verification.md](vbnext-preview4-verification.md).
+
 Release order from here:
 
 1. Desktop language implementation — complete.
