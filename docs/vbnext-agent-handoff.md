@@ -2,6 +2,35 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — IDE-3B formally closed; IDE-3C assessment authorized (December 8, 2026)
+
+This section supersedes the IDE-3B section below for what is current; that section and every earlier record are unchanged. On December 8, 2026 (t470u) the owner formally accepted IDE-3B and closed it. The accepted items:
+- D1 expression evaluator correction (`64991c83197`) and the D1 residual investigation (`6a96c712443`, tests only; `SynthesizedContextMethodSymbol.Locations` is not reachable from nullable display);
+- D2 annotated `My` template correction (`2f24af91222`);
+- the WF-3b Warnings-only `My` template correction and the compiler-owned `_MYNULLABLEWARNINGS` mechanism (`cbb0cce1fc3`);
+- the automated regression verification;
+- the final guarded experimental deployment;
+- the owner-run live smoke checks.
+
+Live results, as reported by the owner (OWNER-REPORTED; no screenshots or logs were collected by the agent): experimental launch, ordinary Visual Basic, ordinary C#, explicit VB.Next, Quick Info, nullable warning, index from end, record equality, the Warnings-only `My` template (supplementary W) and isolation. 10 PASS, 0 FAIL, 0 PENDING, no unexpected observations.
+
+Final experimental deployment: the RoslynDev hive of Visual Studio Insiders `e34b10de` (18.13.12412.241), built from `6a96c712443` on December 8, 2026 at 23:02 CST. Accepted limitations:
+- The binaries report `5.13.0-dev (<developer build>)` and carry no embedded commit identity; the source commit comes from the clean tree at deploy time.
+- The deployment is experimental, for this machine only.
+- Three rollback generations are kept outside the repository.
+
+The correction to the historical Visual Studio Insiders update statement (18.13.12412.241 was installed November 18; the December 8 activity was background staging of 18.14) stays in force.
+
+Carry-forward obligations:
+- the general exception-filter nullable-flow limitation (a filter's null test does not flow into the handler), for reassessment before stable 1.0;
+- the existing `SynthesizedContextMethodSymbol` accessibility-display exception, with no demonstrated product path;
+- the annotations-only Extract Method limitation, for reassessment before stable 1.0;
+- future genuine validation of the corrected Windows Sandbox launcher synchronization;
+- the Windows-format PDB language-version investigation, during IDE-3D;
+- public installation, publisher identity, update and rollback requirements, during IDE-4.
+
+IDE-3C (Windows Forms and WPF designer integration) is authorized as an assessment only: no production correction or new language behavior is authorized, and tracked compiler, workspace and test source are not changed during it. IDE-3D, IDE-3E and IDE-4 are not started.
+
 ## Current status — IDE-3B repository corrections (December 8, 2026)
 
 This section supersedes the IDE-3 sentence below; the Preview 4 publication record below is unchanged and stays closed. The owner authorized IDE-3B on December 8, 2026, after the IDE-3A baseline assessment. Two repository corrections were committed:
