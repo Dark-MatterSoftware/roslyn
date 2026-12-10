@@ -1,6 +1,6 @@
 # VB.Next IDE: RoslynHive in CPS design-time and real builds
 
-Status: implemented in IDE-3C-H3-D2-F1. Owner live verification (H3) is pending. This page does not record acceptance.
+Status: implemented in IDE-3C-H3-D2-F1; design-time response-file expansion added in IDE-3C-H3-D2-F2. Owner live verification (H3) is pending. This page does not record acceptance.
 
 ## Problem
 
@@ -55,7 +55,28 @@ There is no environment variable, machine-wide setting or global compiler substi
 
 - The compiler task emits `/nullable:<Nullable>` before the response files, so a response file's `/nullable:` wins over the property. Evaluation-time and design-time arguments follow the same order.
 - Response files given by `CompilerResponseFile` are resolved relative to the project directory. This is the base directory the workspace options processor uses.
-- `@file` arguments pass through the managed project system's command-line filter unchanged.
 - Response-file-only configuration remains supported.
 
-Known separate issue (not changed here; proposed for a later, separately authorized correction): the workspace reparses options only when the argument list changes. Editing the contents of a response file, without changing the arguments, does not update the workspace options until the project's arguments change or the project reloads. `ProjectSystemOptionsProcessorResponseFileTests` records the current behaviour.
+Correction (IDE-3C-H3-D2-F2): an earlier version of this page said that `@file` arguments pass through the managed project system's command-line filter unchanged. That was wrong. The filter that the installed managed project system applies to design-time `CommandLineArgs` before it calls `IWorkspaceProjectContext.SetOptions` removes every argument that is not an option, and `@file` is not an option. So without the correction below, options that come only from a response file reach the workspace at evaluation time but are lost at the first design-time update.
+
+### Design-time response-file expansion (IDE-3C-H3-D2-F2)
+
+The defect is in the external project-system filter (see above). This repository does not change the installed Microsoft binaries. It adds a local compatibility correction in the compiler MSBuild task:
+
+- `ManagedCompiler.ExpandResponseFilesInCommandLineArgs` (new task parameter, default `false`). When it is `true` and the task runs with both `ProvideCommandLineArgs` and `SkipCompilerExecution`, each `@file` argument in the `CommandLineArgs` output is replaced, in place, by the arguments the compiler reads from that file. Nothing else changes: the compiler command line, a build that runs the compiler, and `CommandLineArgs` of any other build keep the `@file` arguments.
+- `Microsoft.Managed.Core.targets` sets `ExpandResponseFilesInDesignTimeCommandLineArgs` to `true` only when it is empty and `RoslynHive` is set, which is the case only when these targets are used through the isolated Visual Studio integration. `Microsoft.VisualBasic.Core.targets` and `Microsoft.CSharp.Core.targets` pass it to `Vbc` and `Csc`. A project can set the property to `true` or `false` explicitly. It applies to VB and C# and is not tied to `vbnext`.
+- `DesignTimeResponseFileExpander` reads response files with the compiler's own code, now shared in `CommandLineUtilities`: the same line splitting, `#` comments, quote and backslash rules, `/noconfig` rule and file encoding detection. Paths resolve against the project directory, as the compiler resolves them, including nested response files.
+- `CommandLineParser` calls the same shared helpers. This is a move of existing code, not a change in what the compilers accept.
+
+Where the design-time result differs from the compiler, by design:
+
+- `/noconfig` inside a response file is dropped, as the compiler drops it, but the design-time arguments do not carry the compiler's warning (CS2023 / BC2025). The real build still reports it. A top-level `/noconfig` is kept.
+- A response file that cannot be resolved or read, or that includes itself, stays as the original `@file` argument and the task logs a message. The project system then discards it, as before. The compiler would report an error, or, for a cycle, fail.
+- For VB, the compiler adds each response file's directory to its reference search paths. The expanded arguments do not carry that. The project system delivers references separately, so workspace options are not affected.
+- The project system still removes sources, references, analyzers, additional files and analyzer config files, including those listed inside response files, because it delivers them separately.
+
+Tests: `src/Compilers/Core/MSBuildTaskTests/DesignTimeResponseFileExpansionTests.cs` compares the parsed result of the expanded arguments with the compiler's parse of the original arguments for both languages. `src/Workspaces/VisualBasicTest/ProjectSystem/DesignTimeResponseFileCompositionTests.vb` follows the failing sequence: task output, an emulation of the project-system filter (not the installed binary), the workspace options processor, and the resulting options and diagnostics.
+
+Deployment: the targets and the task must come from the same deployment, because the targets pass a parameter that only the updated task has. Owner live verification is pending. This page does not record acceptance.
+
+Known separate issue F1-RSP-1 (not changed here; proposed for a later, separately authorized correction): the workspace reparses options only when the argument list changes. Editing the contents of a response file, without changing the arguments, does not update the workspace options until the project's arguments change or the project reloads. With the expansion above, a design-time build that runs after such an edit now delivers changed arguments, but nothing makes a design-time build run when only a response file changes. `ProjectSystemOptionsProcessorResponseFileTests` records the current behaviour.
