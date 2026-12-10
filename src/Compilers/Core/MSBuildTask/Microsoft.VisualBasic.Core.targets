@@ -76,6 +76,7 @@
          EnvironmentVariables="$(VbcEnvironment)"
          ErrorLog="$(ErrorLog)"
          ErrorReport="$(ErrorReport)"
+         ExpandResponseFilesInCommandLineArgs="$(ExpandResponseFilesInDesignTimeCommandLineArgs)"
          Features="$(Features)"
          FileAlignment="$(FileAlignment)"
          GenerateDocumentation="$(GenerateDocumentation)"

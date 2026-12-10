@@ -596,55 +596,7 @@ namespace Microsoft.CodeAnalysis
                 {
                     Debug.Assert(PathUtilities.IsAbsolute(fullPath));
                     using TextReader reader = CreateTextFileReader(fullPath);
-                    Span<char> lineBuffer = stackalloc char[256];
-                    var lineBufferLength = 0;
-                    while (true)
-                    {
-                        var ch = reader.Read();
-                        if (ch == -1)
-                        {
-                            if (lineBufferLength > 0)
-                            {
-                                stringBuilder.Builder.Length = 0;
-                                CommandLineUtilities.SplitCommandLineIntoArguments(
-                                    lineBuffer.Slice(0, lineBufferLength),
-                                    removeHashComments: true,
-                                    stringBuilder.Builder,
-                                    splitList,
-                                    out _);
-                            }
-                            break;
-                        }
-
-                        if (ch is '\r' or '\n')
-                        {
-                            if (ch is '\r' && reader.Peek() == '\n')
-                            {
-                                reader.Read();
-                            }
-
-                            stringBuilder.Builder.Length = 0;
-                            CommandLineUtilities.SplitCommandLineIntoArguments(
-                                lineBuffer.Slice(0, lineBufferLength),
-                                removeHashComments: true,
-                                stringBuilder.Builder,
-                                splitList,
-                                out _);
-                            lineBufferLength = 0;
-                        }
-                        else
-                        {
-                            if (lineBufferLength >= lineBuffer.Length)
-                            {
-                                var temp = new char[lineBuffer.Length * 2];
-                                lineBuffer.CopyTo(temp.AsSpan());
-                                lineBuffer = temp;
-                            }
-
-                            lineBuffer[lineBufferLength] = (char)ch;
-                            lineBufferLength++;
-                        }
-                    }
+                    CommandLineUtilities.SplitResponseFileIntoArguments(reader, stringBuilder.Builder, splitList);
                 }
                 catch (Exception)
                 {
@@ -656,7 +608,7 @@ namespace Microsoft.CodeAnalysis
                 foreach (var newArg in splitList)
                 {
                     // Ignores /noconfig option specified in a response file
-                    if (!string.Equals(newArg, "/noconfig", StringComparison.OrdinalIgnoreCase) && !string.Equals(newArg, "-noconfig", StringComparison.OrdinalIgnoreCase))
+                    if (!CommandLineUtilities.IsNoConfigOption(newArg))
                     {
                         processArg(newArg);
                     }
@@ -945,114 +897,20 @@ namespace Microsoft.CodeAnalysis
 
         internal static ReadOnlyMemory<char> RemoveQuotesAndSlashesEx(ReadOnlyMemory<char> argMemory)
         {
-            if (removeFastPath(argMemory) is { } m)
-            {
-                return m;
-            }
-
-            var pool = PooledStringBuilder.GetInstance();
-            var builder = pool.Builder;
-            var arg = argMemory.Span;
-            var i = 0;
-            while (i < arg.Length)
-            {
-                var cur = arg[i];
-                switch (cur)
-                {
-                    case '\\':
-                        processSlashes(builder, arg, ref i);
-                        break;
-                    case '"':
-                        // Intentionally dropping quotes that don't have explicit escaping.
-                        i++;
-                        break;
-                    default:
-                        builder.Append(cur);
-                        i++;
-                        break;
-                }
-            }
-
-            return pool.ToStringAndFree().AsMemory();
-
-            // Mimic behavior of the native function by the same name.
-            static void processSlashes(StringBuilder builder, ReadOnlySpan<char> arg, ref int i)
-            {
-                RoslynDebug.Assert(arg != null);
-                Debug.Assert(i < arg.Length);
-
-                var slashCount = 0;
-                while (i < arg.Length && arg[i] == '\\')
-                {
-                    slashCount++;
-                    i++;
-                }
-
-                if (i < arg.Length && arg[i] == '"')
-                {
-                    // Before a quote slashes are interpretted as escape sequences for other slashes so
-                    // output one for every two.
-                    while (slashCount >= 2)
-                    {
-                        builder.Append('\\');
-                        slashCount -= 2;
-                    }
-
-                    Debug.Assert(slashCount >= 0);
-
-                    // If there is an odd number of slashes then the quote is escaped and hence a part
-                    // of the output.  Otherwise it is a normal quote and can be ignored. 
-                    if (slashCount == 1)
-                    {
-                        // The quote is escaped so eat it.
-                        builder.Append('"');
-                    }
-
-                    i++;
-                }
-                else
-                {
-                    // Slashes that aren't followed by quotes are simply slashes.
-                    while (slashCount > 0)
-                    {
-                        builder.Append('\\');
-                        slashCount--;
-                    }
-                }
-            }
-
             // The 99% case when using MSBuild is that at worst a path has quotes at the start and 
             // end of the string but no where else. When that happens there is no need to allocate 
             // a new string here and instead we can just do a simple Slice on the existing 
             // ReadOnlyMemory object.
             //
             // This removes one of the largest allocation paths during command line parsing
-            static ReadOnlyMemory<char>? removeFastPath(ReadOnlyMemory<char> arg)
+            if (CommandLineUtilities.TryGetRangeWithoutSurroundingQuotes(argMemory.Span, out var start, out var length))
             {
-                int start = 0;
-                int end = arg.Length;
-                var span = arg.Span;
-
-                while (end > 0 && span[end - 1] == '"')
-                {
-                    end--;
-                }
-
-                while (start < end && span[start] == '"')
-                {
-                    start++;
-                }
-
-                for (int i = start; i < end; i++)
-                {
-                    if (span[i] == '"')
-                    {
-                        return null;
-                    }
-                }
-
-                return arg.Slice(start, end - start);
+                return argMemory.Slice(start, length);
             }
+
+            var pool = PooledStringBuilder.GetInstance();
+            CommandLineUtilities.AppendWithoutQuotesAndSlashes(argMemory.Span, pool.Builder);
+            return pool.ToStringAndFree().AsMemory();
         }
 
         private static readonly char[] s_pathSeparators = { ';', ',' };

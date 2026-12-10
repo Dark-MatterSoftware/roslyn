@@ -32,6 +32,26 @@
         <target state="translated">MSB3052: 編譯器的參數無效，將忽略 '{0}{1}'。</target>
         <note>{StrBegin="MSB3052: "}</note>
       </trans-unit>
+      <trans-unit id="DesignTimeResponseFileExpansion_Cycle">
+        <source>The design-time command-line arguments keep "{0}" unexpanded because the response file "{1}" includes itself.</source>
+        <target state="new">The design-time command-line arguments keep "{0}" unexpanded because the response file "{1}" includes itself.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DesignTimeResponseFileExpansion_PathNotResolved">
+        <source>The design-time command-line arguments keep "{0}" unexpanded because the response file path "{1}" cannot be resolved.</source>
+        <target state="new">The design-time command-line arguments keep "{0}" unexpanded because the response file path "{1}" cannot be resolved.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DesignTimeResponseFileExpansion_TooDeep">
+        <source>The design-time command-line arguments keep "{0}" unexpanded because its response files are nested too deeply to expand.</source>
+        <target state="new">The design-time command-line arguments keep "{0}" unexpanded because its response files are nested too deeply to expand.</target>
+        <note />
+      </trans-unit>
+      <trans-unit id="DesignTimeResponseFileExpansion_Unreadable">
+        <source>The design-time command-line arguments keep "{0}" unexpanded because the response file "{1}" could not be read: {2}</source>
+        <target state="new">The design-time command-line arguments keep "{0}" unexpanded because the response file "{1}" could not be read: {2}</target>
+        <note />
+      </trans-unit>
       <trans-unit id="General_CannotConvertStringToBool">
         <source>The string "{0}" cannot be converted to a boolean (true/false) value.</source>
         <target state="translated">無法將字串 "{0}" 轉換成布林值 (true/false)。</target>

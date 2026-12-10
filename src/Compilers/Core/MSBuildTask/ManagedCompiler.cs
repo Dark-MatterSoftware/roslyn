@@ -309,6 +309,18 @@ namespace Microsoft.CodeAnalysis.BuildTasks
             get { return _store.GetOrDefault(nameof(ProvideCommandLineArgs), false); }
         }
 
+        /// <summary>
+        /// When true, and the task only provides its command-line arguments (<see cref="ProvideCommandLineArgs"/> and
+        /// <see cref="SkipCompilerExecution"/>), response file ('@file') arguments in <see cref="CommandLineArgs"/> are
+        /// replaced by the arguments the compiler reads from those files, in place. The compiler command line and the
+        /// arguments of a build that runs the compiler are unchanged. Off by default; design-time targets opt in.
+        /// </summary>
+        public bool ExpandResponseFilesInCommandLineArgs
+        {
+            set { _store[nameof(ExpandResponseFilesInCommandLineArgs)] = value; }
+            get { return _store.GetOrDefault(nameof(ExpandResponseFilesInCommandLineArgs), false); }
+        }
+
         public ITaskItem[]? References
         {
             set { _store[nameof(References)] = value; }
@@ -504,6 +516,18 @@ namespace Microsoft.CodeAnalysis.BuildTasks
             return GenerateFullPathToTool();
         }
 
+        /// <summary>
+        /// The command-line arguments with their response files expanded, for <see cref="ExpandResponseFilesInCommandLineArgs"/>.
+        /// </summary>
+        private List<string> GenerateDesignTimeCommandLineArgsList(string responseFileCommands)
+        {
+            var expander = new DesignTimeResponseFileExpander(
+                TaskEnvironment.ProjectDirectory,
+                DesignTimeResponseFileExpander.OpenResponseFile,
+                (resourceName, messageArgs) => Log.LogMessageFromResources(MessageImportance.Normal, resourceName, messageArgs));
+            return expander.Expand(GenerateCommandLineArgsList(responseFileCommands));
+        }
+
         protected override int ExecuteTool(string pathToTool, string responseFileCommands, string commandLineCommands)
         {
             using var innerLogger = new CompilerServerLogger($"MSBuild {Process.GetCurrentProcess().Id}", TaskEnvironment.BuildEnvironment);
@@ -515,7 +539,9 @@ namespace Microsoft.CodeAnalysis.BuildTasks
         {
             if (ProvideCommandLineArgs)
             {
-                CommandLineArgs = GenerateCommandLineArgsTaskItems(responseFileCommands);
+                CommandLineArgs = ExpandResponseFilesInCommandLineArgs && SkipCompilerExecution
+                    ? GenerateCommandLineArgsTaskItems(GenerateDesignTimeCommandLineArgsList(responseFileCommands))
+                    : GenerateCommandLineArgsTaskItems(responseFileCommands);
             }
 
             if (SkipCompilerExecution)

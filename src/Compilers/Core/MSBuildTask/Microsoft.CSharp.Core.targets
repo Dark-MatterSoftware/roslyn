@@ -120,6 +120,7 @@
          ErrorEndLocation="$(ErrorEndLocation)"
          ErrorLog="$(ErrorLog)"
          ErrorReport="$(ErrorReport)"
+         ExpandResponseFilesInCommandLineArgs="$(ExpandResponseFilesInDesignTimeCommandLineArgs)"
          Features="$(Features)"
          InterceptorsNamespaces="$(InterceptorsNamespaces)"
          InterceptorsPreviewNamespaces="$(InterceptorsPreviewNamespaces)"

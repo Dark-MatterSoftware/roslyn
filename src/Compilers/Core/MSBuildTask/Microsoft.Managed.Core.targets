@@ -9,6 +9,16 @@
   </PropertyGroup>
 
   <!--
+    Design-time builds only (ProvideCommandLineArgs and SkipCompilerExecution): replace response file arguments in
+    CommandLineArgs with the arguments the compiler reads from them, because the project system discards '@' arguments.
+    Opted in where these targets are used through the isolated Visual Studio integration, which sets RoslynHive.
+    A project can set ExpandResponseFilesInDesignTimeCommandLineArgs to true or false explicitly.
+  -->
+  <PropertyGroup>
+    <ExpandResponseFilesInDesignTimeCommandLineArgs Condition="'$(ExpandResponseFilesInDesignTimeCommandLineArgs)' == '' and '$(RoslynHive)' != ''">true</ExpandResponseFilesInDesignTimeCommandLineArgs>
+  </PropertyGroup>
+
+  <!--
     Common targets for managed compilers.
   -->
   <UsingTask TaskName="Microsoft.CodeAnalysis.BuildTasks.MapSourceRoots" AssemblyFile="$(_BuildTasksDirectory)$(_BuildTasksAssemblyName).dll" />

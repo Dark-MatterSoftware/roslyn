@@ -223,4 +223,16 @@
   <data name="ImplicitlySkipAnalyzersMessage" xml:space="preserve">
     <value>Skipping analyzers to speed up the build. You can execute 'Build' or 'Rebuild' command to run analyzers.</value>
   </data>
+  <data name="DesignTimeResponseFileExpansion_PathNotResolved" xml:space="preserve">
+    <value>The design-time command-line arguments keep "{0}" unexpanded because the response file path "{1}" cannot be resolved.</value>
+  </data>
+  <data name="DesignTimeResponseFileExpansion_Cycle" xml:space="preserve">
+    <value>The design-time command-line arguments keep "{0}" unexpanded because the response file "{1}" includes itself.</value>
+  </data>
+  <data name="DesignTimeResponseFileExpansion_Unreadable" xml:space="preserve">
+    <value>The design-time command-line arguments keep "{0}" unexpanded because the response file "{1}" could not be read: {2}</value>
+  </data>
+  <data name="DesignTimeResponseFileExpansion_TooDeep" xml:space="preserve">
+    <value>The design-time command-line arguments keep "{0}" unexpanded because its response files are nested too deeply to expand.</value>
+  </data>
 </root>

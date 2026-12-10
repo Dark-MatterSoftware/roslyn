@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text;
 
 namespace Roslyn.Utilities
@@ -151,6 +152,185 @@ namespace Roslyn.Utilities
                 if (builder.Length > 0)
                 {
                     list.Add(builder.ToString());
+                }
+            }
+        }
+
+        /// <summary>
+        /// Splits the contents of a response file into arguments, the way the compilers do: each line (ended by
+        /// CR, LF or CR LF) is split with <see cref="SplitCommandLineIntoArguments(ReadOnlySpan{char}, bool, StringBuilder, List{string}, out char?)"/>,
+        /// with '#' comments removed. Exceptions from <paramref name="reader"/> propagate to the caller.
+        /// </summary>
+        public static void SplitResponseFileIntoArguments(TextReader reader, StringBuilder builder, List<string> arguments)
+        {
+            Span<char> lineBuffer = stackalloc char[256];
+            var lineBufferLength = 0;
+            while (true)
+            {
+                var ch = reader.Read();
+                if (ch == -1)
+                {
+                    if (lineBufferLength > 0)
+                    {
+                        builder.Length = 0;
+                        SplitCommandLineIntoArguments(
+                            lineBuffer.Slice(0, lineBufferLength),
+                            removeHashComments: true,
+                            builder,
+                            arguments,
+                            out _);
+                    }
+                    break;
+                }
+
+                if (ch is '\r' or '\n')
+                {
+                    if (ch is '\r' && reader.Peek() == '\n')
+                    {
+                        reader.Read();
+                    }
+
+                    builder.Length = 0;
+                    SplitCommandLineIntoArguments(
+                        lineBuffer.Slice(0, lineBufferLength),
+                        removeHashComments: true,
+                        builder,
+                        arguments,
+                        out _);
+                    lineBufferLength = 0;
+                }
+                else
+                {
+                    if (lineBufferLength >= lineBuffer.Length)
+                    {
+                        var temp = new char[lineBuffer.Length * 2];
+                        lineBuffer.CopyTo(temp.AsSpan());
+                        lineBuffer = temp;
+                    }
+
+                    lineBuffer[lineBufferLength] = (char)ch;
+                    lineBufferLength++;
+                }
+            }
+        }
+
+        /// <summary>
+        /// True for the /noconfig option, which the compilers honor only on the command line and ignore, with a
+        /// warning, when a response file contains it.
+        /// </summary>
+        public static bool IsNoConfigOption(string argument)
+            => string.Equals(argument, "/noconfig", StringComparison.OrdinalIgnoreCase) || string.Equals(argument, "-noconfig", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The compilers' quote and backslash removal for an argument value (for example the path after '@').
+        /// </summary>
+        public static string RemoveQuotesAndSlashes(string argument, StringBuilder builder)
+        {
+            if (TryGetRangeWithoutSurroundingQuotes(argument.AsSpan(), out var start, out var length))
+            {
+                return argument.Substring(start, length);
+            }
+
+            builder.Length = 0;
+            AppendWithoutQuotesAndSlashes(argument.AsSpan(), builder);
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// The common case: quotes only at the start and the end. Returns false when there is an interior quote.
+        /// </summary>
+        public static bool TryGetRangeWithoutSurroundingQuotes(ReadOnlySpan<char> argument, out int start, out int length)
+        {
+            start = 0;
+            int end = argument.Length;
+
+            while (end > 0 && argument[end - 1] == '"')
+            {
+                end--;
+            }
+
+            while (start < end && argument[start] == '"')
+            {
+                start++;
+            }
+
+            for (int i = start; i < end; i++)
+            {
+                if (argument[i] == '"')
+                {
+                    length = 0;
+                    return false;
+                }
+            }
+
+            length = end - start;
+            return true;
+        }
+
+        /// <summary>
+        /// Appends <paramref name="argument"/> without the quotes that are not escaped, interpreting backslashes
+        /// before a quote as escapes. Mimics RemoveQuotes from the native C# compiler.
+        /// </summary>
+        public static void AppendWithoutQuotesAndSlashes(ReadOnlySpan<char> argument, StringBuilder builder)
+        {
+            var i = 0;
+            while (i < argument.Length)
+            {
+                var cur = argument[i];
+                switch (cur)
+                {
+                    case '\\':
+                        processSlashes(builder, argument, ref i);
+                        break;
+                    case '"':
+                        // Intentionally dropping quotes that don't have explicit escaping.
+                        i++;
+                        break;
+                    default:
+                        builder.Append(cur);
+                        i++;
+                        break;
+                }
+            }
+
+            // Mimic behavior of the native function by the same name.
+            static void processSlashes(StringBuilder builder, ReadOnlySpan<char> arg, ref int i)
+            {
+                var slashCount = 0;
+                while (i < arg.Length && arg[i] == '\\')
+                {
+                    slashCount++;
+                    i++;
+                }
+
+                if (i < arg.Length && arg[i] == '"')
+                {
+                    // Before a quote slashes are interpretted as escape sequences for other slashes so
+                    // output one for every two.
+                    while (slashCount >= 2)
+                    {
+                        builder.Append('\\');
+                        slashCount -= 2;
+                    }
+
+                    // If there is an odd number of slashes then the quote is escaped and hence a part
+                    // of the output.  Otherwise it is a normal quote and can be ignored. 
+                    if (slashCount == 1)
+                    {
+                        // The quote is escaped so eat it.
+                        builder.Append('"');
+                    }
+
+                    i++;
+                }
+                else
+                {
+                    // Slashes that aren't followed by quotes are simply slashes.
+                    while (slashCount > 0)
+                    {
+                        builder.Append('\\');
+                        slashCount--;
+                    }
                 }
             }
         }
