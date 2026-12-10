@@ -482,6 +482,107 @@ namespace Microsoft.CodeAnalysis.BuildTasks.UnitTests
             Assert.Equal("/define:END", expanded.Last());
         }
 
+        // ---- Response file directories (IDE-3C-H3-D2-F2 review) -----------------------------------------------------------
+
+        /// <summary>
+        /// For VB the compiler adds the directory of every response file it reads (top-level and nested) to ReferencePaths,
+        /// and resolves /reference, /link, /addmodule and /analyzer names through them; csc does not. Expansion keeps
+        /// every option, reference and analyzer argument, so the only difference is that search path.
+        /// </summary>
+        [Theory, CombinatorialData]
+        public void ResponseFileDirectoriesOnlyChangeTheReferenceSearchPath(Language language)
+        {
+            var shared = Temp.CreateDirectory().Path;
+            File.WriteAllText(Path.Combine(shared, "shared.rsp"), "/define:FROM_SHARED /reference:SharedLib.dll /link:SharedInterop.dll /addmodule:SharedModule.netmodule /analyzer:SharedAnalyzer.dll @" + Path.Combine("nested", "nested.rsp"));
+            foreach (var name in new[] { "SharedLib.dll", "SharedInterop.dll", "SharedModule.netmodule", "SharedAnalyzer.dll" })
+            {
+                File.WriteAllText(Path.Combine(shared, name), "not metadata");
+            }
+
+            WriteFile("local.rsp", "/define:FROM_LOCAL /link:LocalInterop.dll");
+            WriteFile("LocalInterop.dll", "not metadata");
+            WriteFile(Path.Combine("nested", "nested.rsp"), "/define:FROM_NESTED /addmodule:NestedModule.netmodule");
+            WriteFile(Path.Combine("nested", "NestedModule.netmodule"), "not metadata");
+            var responseFiles = new[] { "local.rsp", Path.Combine(shared, "shared.rsp") };
+
+            var (original, _) = Run(CreateTask(language, nullable: null, responseFiles), expand: false);
+            var (expanded, _) = Run(CreateTask(language, nullable: null, responseFiles), expand: true);
+            AssertEquivalent(language, original, expanded);
+
+            var before = Parse(language, original, _projectDirectory);
+            var after = Parse(language, expanded, _projectDirectory);
+            var responseFileDirectories = new[] { _projectDirectory, shared, Path.Combine(_projectDirectory, "nested") };
+            if (language == Language.VisualBasic)
+            {
+                Assert.All(responseFileDirectories, d => Assert.Contains(before.ReferencePaths, p => SameDirectory(p, d)));
+            }
+            else
+            {
+                AssertEx.Equal(before.ReferencePaths, after.ReferencePaths);
+            }
+
+            Assert.All(responseFileDirectories, d => Assert.DoesNotContain(after.ReferencePaths, p => SameDirectory(p, d)));
+
+            // Search order of FileUtilities.ResolveRelativePath for a simple file name: the base directory, then ReferencePaths.
+            var names = new[] { "LocalInterop.dll", "SharedLib.dll", "SharedInterop.dll", "SharedModule.netmodule", "SharedAnalyzer.dll", "NestedModule.netmodule" };
+            var resolvedBefore = names.Where(n => Resolves(before, n)).ToArray();
+            var resolvedAfter = names.Where(n => Resolves(after, n)).ToArray();
+            AssertEx.Equal(language == Language.VisualBasic ? names : new[] { "LocalInterop.dll" }, resolvedBefore);
+            AssertEx.Equal(new[] { "LocalInterop.dll" }, resolvedAfter);
+
+            static bool SameDirectory(string a, string b) =>
+                string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+
+            static bool Resolves(CommandLineArguments arguments, string name) =>
+                new[] { arguments.BaseDirectory! }.Concat(arguments.ReferencePaths).Any(d => File.Exists(Path.Combine(d, name)));
+        }
+
+        /// <summary>
+        /// Cyclic, missing, unreadable and malformed response files, and a fan-out the compiler would also flatten, in one
+        /// design-time run: the task succeeds without running a compiler (the tool path does not exist), reports no error
+        /// or warning, keeps the arguments it cannot expand, and expands the rest exactly as the compiler would.
+        /// </summary>
+        [Theory, CombinatorialData]
+        public void PathologicalResponseFilesNeverRunTheCompilerOrFailTheTask(Language language)
+        {
+            const int depth = 10;
+            WriteFile("self.rsp", "/define:SELF @self.rsp");
+            Directory.CreateDirectory(Path.Combine(_projectDirectory, "dir.rsp"));
+            WriteFile("bad.rsp", "/nullable:maybe /define:\"unterminated" + Environment.NewLine + "/out:");
+            for (var i = 0; i < depth; i++)
+            {
+                WriteFile($"fan{i}.rsp", $"@fan{i + 1}.rsp @fan{i + 1}.rsp");
+            }
+
+            WriteFile($"fan{depth}.rsp", "/define:LEAF");
+
+            var task = CreateTask(language, nullable: null, "self.rsp", "missing.rsp", "dir.rsp", "bad.rsp", "fan0.rsp");
+            var engine = new MockEngine();
+            task.BuildEngine = engine;
+            task.TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment(_projectDirectory);
+            task.ProvideCommandLineArgs = true;
+            task.SkipCompilerExecution = true;
+            task.ExpandResponseFilesInCommandLineArgs = true;
+            var exitCode = task.ExecuteTool(Path.Combine(_projectDirectory, "no-such-tool", "tool.exe"), task.GenerateResponseFileContents(), "", new TestableCompilerServerLogger());
+
+            Assert.Equal(0, exitCode);
+            Assert.DoesNotContain("ERROR", engine.Log);
+            Assert.DoesNotContain("WARNING", engine.Log);
+            Assert.False(File.Exists(Path.Combine(_projectDirectory, "obj", "P.dll")));
+            var arguments = task.CommandLineArgs!.Select(i => i.ItemSpec).ToArray();
+            Assert.Contains("@self.rsp", arguments);
+            Assert.Contains("@missing.rsp", arguments);
+            Assert.Contains("@dir.rsp", arguments);
+            Assert.DoesNotContain("@bad.rsp", arguments);
+            Assert.DoesNotContain("@fan0.rsp", arguments);
+            Assert.Equal(1 << depth, arguments.Count(a => a == "/define:LEAF"));
+
+            // The compiler's own flattening of the expandable files gives the same result (it cannot parse the cycle).
+            var original = new[] { "@bad.rsp", "@fan0.rsp", "Program.x" };
+            var expanded = CreateExpander(new List<string>()).Expand(original.ToList()).ToArray();
+            AssertEquivalent(language, original, expanded);
+        }
+
         [Theory]
         [InlineData(null, null, "")]
         [InlineData("VbNextStable", null, "true")]

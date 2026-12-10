@@ -141,6 +141,42 @@ End Module
         End Function
 
         ''' <summary>
+        ''' IDE-3C-H3-D2-F2 review: VB response files in the project directory, in another directory and nested, with
+        ''' /reference, /link, /addmodule and /analyzer names that the compiler resolves through the response file directories.
+        ''' Before the expansion (pre-F2) the filter removes the '@' arguments, so none of their contents reach the workspace.
+        ''' After it, the options and the /link and /addmodule arguments reach the workspace and /reference and /analyzer are
+        ''' removed. In both cases the options processor creates no metadata or analyzer references from the command line
+        ''' (CPS delivers them separately), so the compiler's response-file search path is never used by the workspace.
+        ''' </summary>
+        <ConditionalFact(GetType(CoreClrOnly))>
+        Public Async Function ResponseFileDirectoryReferencesAreNotUsedByTheWorkspaceBeforeOrAfterExpansion() As Task
+            Dim before = Await RunVisualBasicWithReferenceResponseFilesAsync("RspDirsBefore", expand:=False)
+            Dim after = Await RunVisualBasicWithReferenceResponseFilesAsync("RspDirsAfter", expand:=True)
+
+            Assert.Equal(2, before.DesignTimeArguments.Count(Function(a) a.StartsWith("@", StringComparison.Ordinal)))
+            Assert.DoesNotContain(before.FilteredArguments, Function(a) a.StartsWith("@", StringComparison.Ordinal) OrElse a.StartsWith("/link:", StringComparison.Ordinal) OrElse a.StartsWith("/addmodule:", StringComparison.Ordinal) OrElse a.Contains("FROM_"))
+            Assert.DoesNotContain("FROM_SHARED", before.FinalPreprocessorSymbols)
+
+            Assert.DoesNotContain(after.DesignTimeArguments, Function(a) a.StartsWith("@", StringComparison.Ordinal))
+            For Each expected In {"/link:LocalInterop.dll", "/link:SharedInterop.dll", "/addmodule:SharedModule.netmodule", "/addmodule:NestedModule.netmodule"}
+                Assert.Contains(expected, after.FilteredArguments)
+            Next
+            Assert.Contains("/reference:SharedLib.dll", after.DesignTimeArguments)
+            Assert.Contains("/analyzer:SharedAnalyzer.dll", after.DesignTimeArguments)
+            Assert.DoesNotContain("/reference:SharedLib.dll", after.FilteredArguments)
+            Assert.DoesNotContain("/analyzer:SharedAnalyzer.dll", after.FilteredArguments)
+            For Each symbol In {"FROM_LOCAL", "FROM_SHARED", "FROM_NESTED"}
+                Assert.Contains(symbol, after.FinalPreprocessorSymbols)
+            Next
+
+            For Each result In {before, after}
+                Assert.Equal(0, result.WorkspaceMetadataReferenceCount)
+                Assert.Equal(0, result.WorkspaceAnalyzerReferenceCount)
+                AssertErrors({}, result)
+            Next
+        End Function
+
+        ''' <summary>
         ''' Transcription of Microsoft.VisualStudio.ProjectSystem.LanguageServices.CommandLineArgumentFilter.IsRedundantArgument
         ''' (decompiled IL, ProjectSystem.Managed 18.13.32.61244). Emulation for contract tests only.
         ''' </summary>
@@ -175,6 +211,9 @@ End Module
             Public FinalNullable As NullableContextOptions
             Public CompilerNullable As NullableContextOptions
             Public Errors As String()
+            Public FinalPreprocessorSymbols As String()
+            Public WorkspaceMetadataReferenceCount As Integer
+            Public WorkspaceAnalyzerReferenceCount As Integer
             Public Warnings As String()
             Public Details As String
         End Class
@@ -220,6 +259,48 @@ End Module
                 If(responseFile.HasValue, " @""" & responseFile.Value.Name & """", "")
 
             Return Await DeliverAsync(LanguageNames.VisualBasic, projectDirectory, projectName & ".vbproj", evaluation, designTime, H3Program, "Program.vb")
+        End Function
+
+        Private Async Function RunVisualBasicWithReferenceResponseFilesAsync(projectName As String, expand As Boolean) As Task(Of CompositionResult)
+            Const program As String = "Module Program
+    Sub Main()
+#If FROM_LOCAL AndAlso FROM_SHARED AndAlso FROM_NESTED Then
+        Console.WriteLine(""all"")
+#End If
+    End Sub
+End Module
+"
+            Dim projectDirectory = Path.Combine(_root, projectName)
+            Dim otherDirectory = Path.Combine(_root, projectName & " shared")
+            System.IO.Directory.CreateDirectory(Path.Combine(projectDirectory, "nested"))
+            System.IO.Directory.CreateDirectory(otherDirectory)
+            File.WriteAllText(Path.Combine(projectDirectory, "Program.vb"), program)
+            File.WriteAllText(Path.Combine(projectDirectory, "local.rsp"), "/define:FROM_LOCAL=True /link:LocalInterop.dll" & Environment.NewLine)
+            File.WriteAllText(Path.Combine(otherDirectory, "shared.rsp"), "/define:FROM_SHARED=True /reference:SharedLib.dll /link:SharedInterop.dll /addmodule:SharedModule.netmodule /analyzer:SharedAnalyzer.dll @" & Path.Combine("nested", "nested.rsp") & Environment.NewLine)
+            File.WriteAllText(Path.Combine(projectDirectory, "nested", "nested.rsp"), "/define:FROM_NESTED=True /addmodule:NestedModule.netmodule" & Environment.NewLine)
+            Dim sharedResponseFile = Path.Combine(otherDirectory, "shared.rsp")
+
+            Dim engine = New RecordingBuildEngine()
+            Dim vbc = New Vbc() With {
+                .BuildEngine = engine,
+                .TaskEnvironment = TaskEnvironment.CreateWithProjectDirectoryAndEnvironment(projectDirectory),
+                .Sources = {New TaskItem("Program.vb")},
+                .ResponseFiles = {New TaskItem("local.rsp"), New TaskItem(sharedResponseFile)},
+                .LangVersion = "vbnext",
+                .TargetType = "exe",
+                .RootNamespace = projectName,
+                .DefineConstants = "CONFIG=""Debug"",DEBUG=-1,TRACE=-1,PLATFORM=""AnyCPU"",_MyType=""Empty"",NET=-1,NETCOREAPP=-1",
+                .Imports = {"Microsoft.VisualBasic", "System"}.Select(Function(n) DirectCast(New TaskItem(n), ITaskItem)).ToArray(),
+                .NoConfig = True,
+                .OptionInfer = True,
+                .OutputAssembly = New TaskItem(Path.Combine("obj", projectName & ".dll")),
+                .ProvideCommandLineArgs = True,
+                .SkipCompilerExecution = True}
+            vbc.ExpandResponseFilesInCommandLineArgs = expand
+            Assert.True(vbc.Execute(), String.Join(Environment.NewLine, engine.Messages))
+            Dim designTime = vbc.CommandLineArgs.Select(Function(i) i.ItemSpec).ToArray()
+            Dim evaluation = "-langversion:vbnext @""local.rsp"" @""" & sharedResponseFile & """"
+            Return Await DeliverAsync(LanguageNames.VisualBasic, projectDirectory, projectName & ".vbproj", evaluation, designTime, program, "Program.vb")
         End Function
 
         Private Async Function RunCSharpAsync(projectName As String, expand As Boolean) As Task(Of CompositionResult)
@@ -275,6 +356,9 @@ End Module
                     processor.SetCommandLine(ImmutableArray.Create(result.FilteredArguments))
                     Dim project = workspace.CurrentSolution.GetProject(created.Id)
                     result.FinalNullable = project.CompilationOptions.NullableContextOptions
+                    result.FinalPreprocessorSymbols = project.ParseOptions.PreprocessorSymbolNames.ToArray()
+                    result.WorkspaceMetadataReferenceCount = project.MetadataReferences.Count
+                    result.WorkspaceAnalyzerReferenceCount = project.AnalyzerReferences.Count
 
                     project = project.AddMetadataReferences(NetCoreApp.References).AddDocument(sourceName, source).Project
                     Dim compilation = Await project.GetCompilationAsync()
