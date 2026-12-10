@@ -12,7 +12,6 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using EnvDTE;
-using Microsoft;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 using Task = System.Threading.Tasks.Task;
@@ -24,38 +23,38 @@ namespace Roslyn.Compilers.Extension
     [Guid("31C0675E-87A4-4061-A0DD-A4E510FCCF97")]
     public sealed class CompilerPackage : AsyncPackage
     {
+        /// <summary>
+        /// The hive this package resolved during initialization, kept for compatibility. The CPS global properties
+        /// providers do not read it; they use <see cref="RoslynHiveResolver.Shared"/>.
+        /// </summary>
         public static string RoslynHive = null;
 
         protected override async Task InitializeAsync(CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
         {
             await base.InitializeAsync(cancellationToken, progress).ConfigureAwait(true);
 
+            // The hive identity is resolved by the same shared resolver the CPS global properties providers use, so a
+            // design-time or real build that starts before this background load sees the same value.
+            var hive = await RoslynHiveResolver.Shared.GetHiveAsync(
+                JoinableTaskFactory,
+                ct => RoslynHiveResolver.ReadLocalRegistryRootAsync(this, JoinableTaskFactory, ct),
+                cancellationToken).ConfigureAwait(true);
+
             await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
-
-            var reg = (ILocalRegistry2)await GetServiceAsync(typeof(SLocalRegistry)).ConfigureAwait(true);
-            cancellationToken.ThrowIfCancellationRequested();
-            Assumes.Present(reg);
-
-            var packagePath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-
-            string localRegistryRoot;
-            reg.GetLocalRegistryRoot(out localRegistryRoot);
-            var registryParts = localRegistryRoot.Split('\\');
 
             // Is it a valid Hive looks similar to:  
             //  'Software\Microsoft\VisualStudio\14.0'  'Software\Microsoft\VisualStudio\14.0Roslyn'  'Software\Microsoft\VSWinExpress\14.0'
-            if (registryParts.Length >= 4)
+            if (hive != null)
             {
-                var skuName = registryParts[2];
-                var hiveName = registryParts[3];
-                RoslynHive = string.Format(@"{0}.{1}", registryParts[2], registryParts[3]);
+                RoslynHive = hive;
 
+                var packagePath = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
                 await WriteMSBuildFilesAsync(packagePath, RoslynHive, cancellationToken).ConfigureAwait(true);
 
                 try
                 {
                     Microsoft.Build.Evaluation.ProjectCollection.GlobalProjectCollection.DisableMarkDirty = true;
-                    Microsoft.Build.Evaluation.ProjectCollection.GlobalProjectCollection.SetGlobalProperty("RoslynHive", RoslynHive);
+                    Microsoft.Build.Evaluation.ProjectCollection.GlobalProjectCollection.SetGlobalProperty(RoslynHiveResolver.PropertyName, RoslynHive);
                 }
                 finally
                 {

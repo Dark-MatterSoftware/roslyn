@@ -17,6 +17,9 @@
     <DeployExtension>true</DeployExtension>
 
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Roslyn.Compilers.Extension.UnitTests" />
+  </ItemGroup>
   <ItemGroup Label="PkgDef">
     <PkgDefBindingRedirect Include="$(TargetPath)" />
   </ItemGroup>
