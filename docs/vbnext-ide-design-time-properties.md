@@ -1,6 +1,6 @@
 # VB.Next IDE: RoslynHive in CPS design-time and real builds
 
-Status: implemented in IDE-3C-H3-D2-F1; design-time response-file expansion added in IDE-3C-H3-D2-F2. Owner live verification (H3) is pending. This page does not record acceptance.
+Status: implemented in IDE-3C-H3-D2-F1; design-time response-file expansion added in IDE-3C-H3-D2-F2. The owner formally accepted H3 (IDE-3C-H3-D2-F2 retry 3) on December 10, 2026 (t496u), after 12 owner-run live verification sessions on the Stable host. The acceptance record, with its evidence classifications and qualifications, is the IDE-3C H3 current-status section of [vbnext-agent-handoff.md](vbnext-agent-handoff.md). IDE-3C remains open.
 
 ## Problem
 
@@ -70,13 +70,13 @@ The defect is in the external project-system filter (see above). This repository
 
 Where the design-time result differs from the compiler, by design:
 
-- `/noconfig` inside a response file is dropped, as the compiler drops it, but the design-time arguments do not carry the compiler's warning (CS2023 / BC2025). The real build still reports it. A top-level `/noconfig` is kept.
+- `/noconfig` inside a response file is dropped, as the compiler drops it, but the design-time arguments do not carry the compiler's warning (CS2023 / BC2025). The real build still reports it. A top-level `/noconfig` is kept. This difference is an open obligation carried forward after H3.
 - A response file that cannot be resolved or read, or that includes itself, stays as the original `@file` argument and the task logs a message. The project system then discards it, as before. The compiler would report an error, or, for a cycle, fail.
-- For VB, the compiler adds each response file's directory to its reference search paths. The expanded arguments do not carry that. The project system delivers references separately, so workspace options are not affected.
+- For VB, the compiler adds each response file's directory to its reference search paths. The expanded arguments do not carry that. The project system delivers references separately, so workspace options are not affected. This is classification A: the owner accepted it on December 10, 2026 (t496u) as a pre-existing design-time limitation, not a regression introduced by D2-F2. It is not fixed, and the acceptance is not a general waiver of design-time and build-time parity.
 - The project system still removes sources, references, analyzers, additional files and analyzer config files, including those listed inside response files, because it delivers them separately.
 
 Tests: `src/Compilers/Core/MSBuildTaskTests/DesignTimeResponseFileExpansionTests.cs` compares the parsed result of the expanded arguments with the compiler's parse of the original arguments for both languages. `src/Workspaces/VisualBasicTest/ProjectSystem/DesignTimeResponseFileCompositionTests.vb` follows the failing sequence: task output, an emulation of the project-system filter (not the installed binary), the workspace options processor, and the resulting options and diagnostics.
 
-Deployment: the targets and the task must come from the same deployment, because the targets pass a parameter that only the updated task has. Owner live verification is pending. This page does not record acceptance.
+Deployment: the targets and the task must come from the same deployment, because the targets pass a parameter that only the updated task has. The owner-accepted H3 deployment is the Stable host `63d3154b` with root suffix `VbNextStable`, built from `3f84d5dc532` (1,221 files, inventory digest `E39448BE…49EF`); it is experimental and machine-local.
 
-Known separate issue F1-RSP-1 (not changed here; proposed for a later, separately authorized correction): the workspace reparses options only when the argument list changes. Editing the contents of a response file, without changing the arguments, does not update the workspace options until the project's arguments change or the project reloads. With the expansion above, a design-time build that runs after such an edit now delivers changed arguments, but nothing makes a design-time build run when only a response file changes. `ProjectSystemOptionsProcessorResponseFileTests` records the current behaviour.
+Known separate issue F1-RSP-1 (not changed here; still open after H3 and proposed for a later, separately authorized correction): the workspace reparses options only when the argument list changes. Editing the contents of a response file, without changing the arguments, does not update the workspace options until the project's arguments change or the project reloads. With the expansion above, a design-time build that runs after such an edit now delivers changed arguments, but nothing makes a design-time build run when only a response file changes. `ProjectSystemOptionsProcessorResponseFileTests` records the current behaviour.

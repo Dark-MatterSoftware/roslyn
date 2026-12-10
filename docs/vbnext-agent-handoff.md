@@ -2,6 +2,47 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — IDE-3C H1–H3 Stable host work formally closed; IDE-3C open (December 10, 2026)
+
+This section supersedes the IDE-3B closure section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release.
+
+H1 to H3 were the Stable host work inside IDE-3C. H1 (t472u) made stable Visual Studio 18.13 the primary development and acceptance host, kept the Roslyn 5.13 compiler baseline, and made Insiders 18.14 a forward-compatibility track. H2 added explicit host profiles, machine-local host pins, launch modes and the static compatibility scan (`dfc6f89823e`, documentation `10e1ba8302d`). H3 corrected the launcher command line and ActivityLog destination (F1, `3d82550008a`, `854b4af390c`), supplied `RoslynHive` to CPS design-time builds (D2-F1, `fbf7d4b0d3a`, `144bcf25fb5`) and expanded response files in design-time command-line arguments (D2-F2, `59c0afa69a8`, tests `ddbd994ce80`, documentation `3f84d5dc532`); see [vbnext-ide-design-time-properties.md](vbnext-ide-design-time-properties.md).
+
+On December 10, 2026 (t496u) the owner formally accepted IDE-3C-H3-D2-F2 retry 3 within its authorized scope, and with it closed the H1–H3 Stable host work. The acceptance was recorded at 12:11:38 PM CST by the documented mechanism, `Set-VbNextHostOwnerSmokeAccepted`, so the host pin of instance `63d3154b` (Visual Studio Community 18.13.12503.80, root suffix `VbNextStable`) is `OwnerSmokeAccepted`. Procedural qualification: the confirmation text passed to the mechanism was supplied by the agent from the documented constant, not typed by the owner. At 12:24 PM CST (t498u) the owner personally supplied the literal phrase and ratified the acceptance. That supplemental confirmation is a separate evidence record outside the repository; the mechanism was not rerun, and the qualification stays in the record. Future acceptance gates that need a literal phrase take it from the owner before they run.
+
+Accepted evidence, with its classifications unchanged by the acceptance:
+- 12 of 12 owner verification sessions PASS, from the reconstructed owner verification tables, which the owner accepted as the authoritative reconstructed record;
+- 47 of 47 owner screenshots reviewed;
+- 91 requirements: 67 independently verified, 15 partially verified, 4 owner-reported (valid owner observations, not promoted to verified), 5 not applicable, 0 missing;
+- final isolation, repository integrity and deployment integrity checks passed; both rollback snapshots verified against their recorded baselines; the 12 session records, the 12 ActivityLogs and the evidence manifests preserved.
+
+Accepted qualifications:
+- Session 1 F12 navigation reached the `FindName` declaration at line 5, not the expected line 17; Session 2 owner-reported navigation supports the expected behavior; the explanation is unproven;
+- column 27 was not visible, so IntelliSense column parity is not claimed as independently verified;
+- MSB4064/MSB4131 in Sessions 1–4 rests on Build Only showing zero errors and successful rebuilds, without direct Output-pane evidence;
+- an informational IntelliSense message stays unidentified (nonblocking in H3 scope);
+- Session 1 ActivityLog findings are nonblocking in H3 scope only. Corrected error counts: Session 1, 17; Sessions 2–12, 3 each; warning counts unchanged. The first-launch package-cache explanation is inferred, not proven.
+
+Classification A: the VB response-file directory reference search difference is accepted as a pre-existing design-time limitation, not a regression introduced by D2-F2. It is not fixed, and it is not a general waiver of design-time and build-time parity.
+
+Accepted deployment: built from `3f84d5dc532`, 1,221 files, inventory digest `E39448BE122BF9153FA996957034F5D849A7DC1073D163A35CCEBA18875B49EF`; experimental and machine-local. The binaries report a developer build version and carry no embedded commit identity. Two rollback generations are kept outside the repository (before D2-F1 and before D2-F2). The evidence is kept outside the repository and is not duplicated here.
+
+Outstanding obligations (none implemented or closed by this acceptance):
+- F1-RSP-1: editing a response file's contents does not update workspace options until the arguments change or the project reloads;
+- the design-time absence of CS2023/BC2025 for `/noconfig` inside response files;
+- the accepted classification A limitation;
+- the bounded Razor findings of the static compatibility scan;
+- FC-18.14, the Insiders 18.14 forward-compatibility work item;
+- publication of the upstream draft (not published);
+- six Visual Studio packages not verified healthy: MsixProjectExtensionsPackage, FormsPreviewerPackage, TypeScriptPackage, the Windows Forms Remote Designer Hosting Package, XamlLanguagePackage and CSharpVsInteractiveWindowPackage, for verification when those components enter an authorized scope;
+- the six IDE-3B carry-forward obligations in the section below;
+- the generated-code nullable context decision and the DesignerGenerated constructor asymmetry decision (IDE-3C owner decisions; neither implemented);
+- the incomplete IDE-3C Phase B designer assessment, stopped on December 9, 2026;
+- the four response-file characterization tests: not part of this documentation change; their consolidation is authorized as a separate, test-only change;
+- all historical faults and evidence qualifications, and both rollback snapshots.
+
+IDE-3C (Windows Forms and WPF designer integration) remains open and assessment-only. The next authorized assessment candidate is IDE-3C Phase B, the designer assessment, on the accepted Stable host; it is not started and needs a separate owner authorization. IDE-3D, IDE-3E and IDE-4 are not started.
+
 ## Current status — IDE-3B formally closed; IDE-3C assessment authorized (December 8, 2026)
 
 This section supersedes the IDE-3B section below for what is current; that section and every earlier record are unchanged. On December 8, 2026 (t470u) the owner formally accepted IDE-3B and closed it. The accepted items:
