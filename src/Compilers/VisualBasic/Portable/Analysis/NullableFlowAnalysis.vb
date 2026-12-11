@@ -477,8 +477,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                     Return
                 End If
 
-                Dim key = method.OriginalDefinition
-                If TypeOf key Is SourceMethodSymbol AndAlso key.DeclaringCompilation Is _compilation AndAlso Not key.Equals(_self) AndAlso _seen.Add(key) Then
+                ' X-1: a call to a partial method depends on its executable implementation part; a call to a partial
+                ' method without an implementation is removed by the compiler and has no body to depend on.
+                Dim key = ExecutableMethod(method.OriginalDefinition)
+                If key IsNot Nothing AndAlso TypeOf key Is SourceMethodSymbol AndAlso key.DeclaringCompilation Is _compilation AndAlso Not key.Equals(_self) AndAlso _seen.Add(key) Then
                     Callees.Add(key)
                 End If
             End Sub
@@ -961,7 +963,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             Friend ReadOnly Callees As New List(Of MethodSymbol)()
 
             Public Overrides Function VisitCall(node As BoundCall) As BoundNode
-                If node.Method IsNot Nothing AndAlso HasMemberContract(node.Method) Then
+                ' X1-S1: an erased partial-method call is removed by the compiler and contributes no executable dependency.
+                If node.Method IsNot Nothing AndAlso Not node.Method.IsPartialWithoutImplementation() AndAlso HasMemberContract(node.Method) Then
                     Callees.Add(node.Method)
                 End If
 
@@ -2302,10 +2305,39 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         End Function
 
         Private Function EvaluateCall(node As BoundCall) As FlowNullability
+            If IsErasedPartialCall(node) Then
+                Return EvaluateErasedPartialCall(node)
+            End If
+
             EvaluateReceiver(node.ReceiverOpt)
             Dim effect = AnalyzeInvocation(node.Method, node.Arguments, node.DefaultArguments, node.ReceiverOpt, node.WasCompilerGenerated)
             SetSnapshot(MergeSnapshots(effect.WhenTrue, effect.WhenFalse))
             Return ApplyExtensionReceiverAnnotation(effect.Result, ExtensionReturnAnnotation(node.Method, node.ReceiverOpt, node.Arguments), node.Method)
+        End Function
+
+        ''' <summary>
+        ''' X1-S1: whether <paramref name="node"/> calls a partial method without an implementation part. The compiler
+        ''' removes such a call together with its receiver and argument expressions (the existing omitted-call rule,
+        ''' <see cref="MethodSymbolExtensions.IsPartialWithoutImplementation"/>, also used by definite assignment).
+        ''' </summary>
+        Private Shared Function IsErasedPartialCall(node As BoundCall) As Boolean
+            Return node IsNot Nothing AndAlso node.Method IsNot Nothing AndAlso node.Method.IsPartialWithoutImplementation()
+        End Function
+
+        ''' <summary>
+        ''' X1-S1: an erased partial-method call executes nothing, so it has no runtime nullable-state effect. The receiver
+        ''' and arguments are still analyzed so that the diagnostics reported for them are unchanged, and then the state
+        ''' before the call is restored, as definite assignment does for an omitted call. No body proof, declared member
+        ''' or parameter postcondition, DoesNotReturn contract or argument effect of the call is kept.
+        ''' </summary>
+        Private Function EvaluateErasedPartialCall(node As BoundCall) As FlowNullability
+            Dim saved = Capture()
+            Dim savedMutated = _userMayHaveMutated
+            EvaluateReceiver(node.ReceiverOpt)
+            AnalyzeInvocation(node.Method, node.Arguments, node.DefaultArguments, node.ReceiverOpt, node.WasCompilerGenerated)
+            SetSnapshot(saved)
+            _userMayHaveMutated = savedMutated
+            Return FlowNullability.NotNull
         End Function
 
         Private Shared Function ReceiverAnnotation(expr As BoundExpression) As NullableAnnotation
@@ -2679,6 +2711,14 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         End Structure
 
         Private Function SplitCall(node As BoundCall) As ConditionSplit
+            If IsErasedPartialCall(node) Then
+                EvaluateErasedPartialCall(node)
+                Dim erased As New ConditionSplit()
+                erased.WhenTrue = Capture()
+                erased.WhenFalse = Capture()
+                Return erased
+            End If
+
             EvaluateReceiver(node.ReceiverOpt)
             Dim effect = AnalyzeInvocation(node.Method, node.Arguments, node.DefaultArguments, node.ReceiverOpt, node.WasCompilerGenerated)
             Dim split As New ConditionSplit()
@@ -4035,7 +4075,13 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Return Nothing
             End If
 
-            Dim key = method.OriginalDefinition
+            ' X-1: the proof of a partial method is the proof of its executable implementation part. A partial method
+            ' without an implementation has no executable body (its calls are removed), so it proves nothing.
+            Dim key = ExecutableMethod(method.OriginalDefinition)
+            If key Is Nothing Then
+                Return Nothing
+            End If
+
             Dim compilation = key.DeclaringCompilation
             Dim active = s_activeEvaluation
             While active IsNot Nothing
@@ -6135,9 +6181,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End SyncLock
 
             cached = ImmutableArray(Of MethodSymbol).Empty
+            ' X-1: bind the executable implementation part of a partial method, never its definition part.
+            Dim executable = ExecutableMethod(method)
             Dim binding = BindingDiagnosticBag.GetInstance(withDiagnostics:=True, withDependencies:=False)
             Try
-                Dim body = method.GetBoundMethodBody(Nothing, binding)
+                Dim body = If(executable Is Nothing, Nothing, executable.GetBoundMethodBody(Nothing, binding))
                 If body IsNot Nothing Then
                     Dim walker As New ContractCalleeWalker()
                     walker.Visit(body)
@@ -6715,6 +6763,21 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             Return True
+        End Function
+
+        ''' <summary>
+        ''' X-1: the method whose body executes for a call bound to <paramref name="method"/>. A call to a partial method
+        ''' binds to its definition part, whose empty block is never bound or emitted; the body that runs is the
+        ''' implementation part. A partial method without an implementation has no executable body, because the compiler
+        ''' removes its calls, so the result is Nothing. Any other method is returned unchanged.
+        ''' </summary>
+        Private Shared Function ExecutableMethod(method As MethodSymbol) As MethodSymbol
+            Dim source = TryCast(method, SourceMemberMethodSymbol)
+            If source IsNot Nothing AndAlso source.IsPartialDefinition Then
+                Return source.SourcePartialImplementation
+            End If
+
+            Return method
         End Function
 
         Private Shared Function SameMethod(left As MethodSymbol, right As MethodSymbol) As Boolean
