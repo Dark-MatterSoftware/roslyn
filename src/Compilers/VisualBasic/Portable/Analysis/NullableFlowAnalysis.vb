@@ -996,6 +996,35 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             _exceptionStates = New List(Of FlowSnapshot)()
         End Sub
 
+        ''' <summary>
+        ''' Whether the nullable walker runs for <paramref name="method"/>: the project enables warnings, or the tree of
+        ''' the body has a nullable directive. X-2: a synthesized instance or shared constructor has no syntax of its own;
+        ''' its body syntax is one arbitrary partial declaration of the containing type, while the member obligations it
+        ''' checks are declared in every partial declaration. It is therefore also eligible when any partial declaration
+        ''' of its containing type has a nullable directive. This only decides whether the walker runs; each diagnostic
+        ''' still applies only where the nullable context at its own location enables it.
+        ''' </summary>
+        Private Shared Function IsAnalysisEligible(method As MethodSymbol, bodyTree As SyntaxTree, project As NullableContextOptions) As Boolean
+            If (project And NullableContextOptions.Warnings) <> 0 OrElse NullableContextFacts.ForTree(bodyTree, project).HasDirective Then
+                Return True
+            End If
+
+            If Not method.IsImplicitlyDeclared OrElse
+                (method.MethodKind <> MethodKind.Constructor AndAlso method.MethodKind <> MethodKind.SharedConstructor) OrElse
+                method.ContainingType Is Nothing Then
+                Return False
+            End If
+
+            For Each reference In method.ContainingType.DeclaringSyntaxReferences
+                Dim tree = reference.SyntaxTree
+                If tree IsNot Nothing AndAlso tree IsNot bodyTree AndAlso NullableContextFacts.ForTree(tree, project).HasDirective Then
+                    Return True
+                End If
+            Next
+
+            Return False
+        End Function
+
         Public Shared Sub Analyze(method As MethodSymbol, body As BoundBlock, diagnostics As DiagnosticBag)
             Dim compilation = method.DeclaringCompilation
             If compilation Is Nothing OrElse compilation.LanguageVersion < LanguageVersion.VbNext Then
@@ -1007,8 +1036,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             Dim project = DirectCast(compilation.Options, VisualBasicCompilationOptions).NullableContext
-            Dim map = NullableContextFacts.ForTree(body.Syntax.SyntaxTree, project)
-            If (project And NullableContextOptions.Warnings) = 0 AndAlso Not map.HasDirective Then
+            If Not IsAnalysisEligible(method, body.Syntax.SyntaxTree, project) Then
                 Return
             End If
 
@@ -1124,8 +1152,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
             Dim compilation = method.DeclaringCompilation
             Dim project = DirectCast(compilation.Options, VisualBasicCompilationOptions).NullableContext
-            Dim contexts = NullableContextFacts.ForTree(body.Syntax.SyntaxTree, project)
-            If (project And NullableContextOptions.Warnings) = 0 AndAlso Not contexts.HasDirective Then
+            If Not IsAnalysisEligible(method, body.Syntax.SyntaxTree, project) Then
                 Return Nothing
             End If
 
