@@ -187,7 +187,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
         ''' Type parameters, arrays, pointers, and other generic types do.
         ''' </summary>
         Private Shared Function IsNonGenericValueType(type As TypeSymbol) As Boolean
-            If type Is Nothing OrElse TypeOf type Is PointerTypeSymbol OrElse type.TypeKind = TypeKind.Array OrElse type.IsTupleType Then
+            If type Is Nothing OrElse TypeOf type Is PointerTypeSymbol OrElse TypeOf type Is ArrayTypeSymbol OrElse type.IsTupleType Then
                 Return False
             End If
 
@@ -198,6 +198,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
 
             If named.IsGenericType Then
                 Return type.IsNullableType()
+            End If
+
+            ' A metadata type can be classified while its declared base is still being resolved (MI-1).
+            Dim peType = TryCast(type, PENamedTypeSymbol)
+            If peType IsNot Nothing Then
+                Return peType.IsValueTypeWithoutDeclaredBaseResolution()
             End If
 
             Return type.IsValueType

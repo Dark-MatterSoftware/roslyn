@@ -1262,30 +1262,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                         result = TypeKind.Interface
                     Else
                         Dim base As TypeSymbol = GetDeclaredBase(Nothing)
-
-                        result = TypeKind.Class
-
-                        If base IsNot Nothing Then
-                            ' Code is cloned from MetaImport::DoImportBaseAndImplements()
-                            Dim baseCorTypeId As SpecialType = base.SpecialType
-
-                            If baseCorTypeId = SpecialType.System_Enum Then
-                                ' Enum
-                                result = TypeKind.Enum
-                            ElseIf baseCorTypeId = SpecialType.System_MulticastDelegate OrElse
-                                   (baseCorTypeId = SpecialType.System_Delegate AndAlso Me.SpecialType <> SpecialType.System_MulticastDelegate) Then
-                                ' Delegate
-                                result = TypeKind.Delegate
-                            ElseIf (baseCorTypeId = SpecialType.System_ValueType AndAlso
-                                     Me.SpecialType <> SpecialType.System_Enum) Then
-                                ' Struct
-                                result = TypeKind.Structure
-                            ElseIf Me.Arity = 0 AndAlso
-                                Me.ContainingType Is Nothing AndAlso
-                                ContainingPEModule.Module.HasAttribute(Me._handle, AttributeDescription.StandardModuleAttribute) Then
-                                result = TypeKind.Module
-                            End If
-                        End If
+                        result = ClassifyNonInterfaceTypeKind(base IsNot Nothing, If(base Is Nothing, SpecialType.None, base.SpecialType))
                     End If
 
                     _lazyTypeKind = result
@@ -1294,6 +1271,74 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE
                 Return CType(_lazyTypeKind, TypeKind)
             End Get
         End Property
+
+        ''' <summary>
+        ''' Classifies a non-interface type from the special type of its base. Shared by <see cref="TypeKind"/> and
+        ''' <see cref="IsValueTypeWithoutDeclaredBaseResolution"/> so both use one policy.
+        ''' </summary>
+        Private Function ClassifyNonInterfaceTypeKind(hasBase As Boolean, baseCorTypeId As SpecialType) As TypeKind
+            Dim result As TypeKind = TypeKind.Class
+
+            If hasBase Then
+                ' Code is cloned from MetaImport::DoImportBaseAndImplements()
+                If baseCorTypeId = SpecialType.System_Enum Then
+                    ' Enum
+                    result = TypeKind.Enum
+                ElseIf baseCorTypeId = SpecialType.System_MulticastDelegate OrElse
+                       (baseCorTypeId = SpecialType.System_Delegate AndAlso Me.SpecialType <> SpecialType.System_MulticastDelegate) Then
+                    ' Delegate
+                    result = TypeKind.Delegate
+                ElseIf (baseCorTypeId = SpecialType.System_ValueType AndAlso
+                         Me.SpecialType <> SpecialType.System_Enum) Then
+                    ' Struct
+                    result = TypeKind.Structure
+                ElseIf Me.Arity = 0 AndAlso
+                    Me.ContainingType Is Nothing AndAlso
+                    ContainingPEModule.Module.HasAttribute(Me._handle, AttributeDescription.StandardModuleAttribute) Then
+                    result = TypeKind.Module
+                End If
+            End If
+
+            Return result
+        End Function
+
+        ''' <summary>
+        ''' Whether this type is a structure or an enum, without resolving its declared base. The nullable metadata
+        ''' decoder runs while the declared base is being resolved (MI-1), so it must not call <see cref="TypeKind"/>.
+        ''' The base token is read from metadata. A generic instantiation (TypeSpec) can never be System.Enum or
+        ''' System.ValueType, so it is not decoded. Other tokens are decoded without nullable or tuple transforms,
+        ''' which never change the special type. The classification itself is shared with <see cref="TypeKind"/>.
+        ''' </summary>
+        Friend Function IsValueTypeWithoutDeclaredBaseResolution() As Boolean
+            Dim kind As TypeKind = CType(_lazyTypeKind, TypeKind)
+
+            If kind = TypeKind.Unknown Then
+                If (_flags And TypeAttributes.Interface) <> 0 Then
+                    Return False
+                End If
+
+                Dim hasBase As Boolean = False
+                Dim baseCorTypeId As SpecialType = SpecialType.None
+                Dim moduleSymbol As PEModuleSymbol = Me.ContainingPEModule
+
+                Try
+                    Dim token As EntityHandle = moduleSymbol.Module.GetBaseTypeOfTypeOrThrow(Me._handle)
+                    If Not token.IsNil Then
+                        hasBase = True
+                        If token.Kind <> HandleKind.TypeSpecification Then
+                            baseCorTypeId = New MetadataDecoder(moduleSymbol, Me).GetTypeOfToken(token).SpecialType
+                        End If
+                    End If
+                Catch mrEx As BadImageFormatException
+                    ' MakeDeclaredBase returns an unsupported metadata type here, which has no special type.
+                    hasBase = True
+                End Try
+
+                kind = ClassifyNonInterfaceTypeKind(hasBase, baseCorTypeId)
+            End If
+
+            Return kind = TypeKind.Enum OrElse kind = TypeKind.Structure
+        End Function
 
         Friend Overrides ReadOnly Property IsInterface As Boolean
             Get
