@@ -47,7 +47,7 @@ The compiler switch is `/nullable:` followed by one of these words:
 
 The switch has no effect unless the language version is `vbnext`. `default` and `latest` stay on Visual Basic 17.13.
 
-A source directive `#Nullable Enable`, `#Nullable Disable`, `#Nullable Warnings`, `#Nullable Annotations`, or `#Nullable Restore` overrides the project switch for the rest of the file. `Restore` returns to the project switch. Slice 10c parses the directive and warns. Slice 10b stored annotations from the project switch only.
+A source directive `#Nullable Enable`, `#Nullable Disable`, `#Nullable Warnings`, `#Nullable Annotations`, or `#Nullable Restore` sets the context for the rest of the file. `Restore` returns to the project switch. Before the first directive, a file uses the project switch, except that on `vbnext/main` (IDE-3C G-1, not yet in published Preview 4) a recognized generated file starts disabled (see [Generated code (IDE-3C G-1)](#generated-code-ide-3c-g-1)). Slice 10c parses the directive and warns. Slice 10b stored annotations from the project switch only.
 
 ## Annotations off
 
@@ -175,7 +175,7 @@ On `LanguageVersion.VbNext`, a reference type written with `?` may be `Nothing`.
 
 `default` and `latest` stay on Visual Basic 17.13. Choosing `vbnext` does not turn nullable analysis on. The `/nullable:` values remain `disable`, `annotations`, `warnings`, and `enable`, and `disable` is the default on `vbnext`. The MSBuild property is `Nullable`, with the same four words. The switch is ignored unless the language version is `vbnext`. An unrecognized value is BC2014, `the value '{1}' is invalid for option '{0}'`.
 
-`#Nullable Enable`, `#Nullable Disable`, `#Nullable Warnings`, `#Nullable Annotations`, and `#Nullable Restore` override the project switch for the rest of the file. `Restore` returns to the project switch. A bad setting is BC37379, `#Nullable must be followed by Enable, Disable, Warnings, Annotations, or Restore.` Visual Basic 17.13 reports `#Nullable` as an unrecognized directive.
+`#Nullable Enable`, `#Nullable Disable`, `#Nullable Warnings`, `#Nullable Annotations`, and `#Nullable Restore` set the context for the rest of the file. `Restore` returns to the project switch. Before the first directive, a file uses the project switch, except that on `vbnext/main` (IDE-3C G-1, not yet in published Preview 4) a recognized generated file starts disabled (see [Generated code (IDE-3C G-1)](#generated-code-ide-3c-g-1)). A bad setting is BC37379, `#Nullable must be followed by Enable, Disable, Warnings, Annotations, or Restore.` Visual Basic 17.13 reports `#Nullable` as an unrecognized directive.
 
 There is no null-forgiving postfix. `!` remains the dictionary operator. `Nothing`, `Is Nothing`, and `IsNot Nothing` keep their existing meanings. `Integer?` remains `Nullable(Of Integer)` whether annotations are on or off.
 
@@ -270,6 +270,56 @@ Tuple-element flow refinement is deferred. The annotation lives in the accepted 
 ### Generated My namespace
 
 The generated `My` namespace follows the compilation's nullable annotation context. On `vbnext`, when `/nullable:enable` or `/nullable:annotations` turns annotations on, the template declares the parameter of the Windows Forms `MyForms.Dispose__Instance__` as `ByRef instance As T?`, because the method sets it to `Nothing`. It declares Web `My.Request` and `My.Response` as `HttpRequest?` and `HttpResponse?`, because they return `Nothing` when no `HttpContext` is current. The annotated `Dispose__Instance__` throws `NullReferenceException` for a `Nothing` argument, as the original did. The generated form setter never passes `Nothing`. With `/nullable:warnings`, `/nullable:disable`, an omitted option, or Visual Basic 17.13, `default`, or `latest`, the original template is used, and the output is byte-identical to the compiler before the correction. Warnings-only mode has annotations off, so the original declarations are oblivious and report nothing. The compiler selects the template with a compiler-owned conditional-compilation symbol that a project cannot define, and caches each template by its parse options, so compilations with different settings never share one. CLR signatures and runtime behavior are unchanged. User code that declares the same incorrect contracts still reports `BC42510` and `BC42511`. With warnings enabled, an unchecked use of `My.Request` or `My.Response` can now report that the value may be `Nothing`.
+
+### Designer-generated constructors
+
+This subsection is the accepted IDE-3C K-1+K-3 guidance. It applies to Preview 4 and to the integrated G-1 implementation on `vbnext/main`, except where a sentence names G-1. It changes no rule. The accepted LC-1F.4 boundary stays in force, the specification is unchanged, and no framework-specific rule is added.
+
+The terms below are kept apart:
+
+- A source constructor is a `Sub New` written in a project source file, such as the Visual Studio template constructor in `Form2.vb` or `Window2.xaml.vb`.
+- A synthesized constructor is the constructor the compiler supplies when the type has no source `Sub New`. For a designer-generated form or window, it contains a compiler-injected `InitializeComponent()` call.
+- Generated designer members are declared in designer-generated source, such as `components`, the `WithEvents` control fields, and `InitializeComponent` itself.
+- User fields are declared in the user's own file, such as a non-nullable `Private ReadOnly _stages As String()` with an initializer.
+- An `InitializeComponent()` call from a constructor is a call to an instance method of the same type.
+
+Under the accepted LC-1F.4 conservative rule, a call from a constructor to an instance method of the same type discards established member facts, and `InitializeComponent()` is such a call. A source `Sub New` that calls `InitializeComponent()` can therefore report BC42517 for a non-nullable member that was initialized before the call, including by its field initializer. A form or window without a source constructor uses the synthesized constructor. Its injected `InitializeComponent()` call is not treated that way, so it does not report BC42517 for members initialized by their initializers. This difference between source and synthesized constructors is accepted. The compiler gives `InitializeComponent` no special meaning. It does not assume that `InitializeComponent` establishes non-null state or initializes any particular member.
+
+For example, this Windows Forms code-behind, abridged from the IDE-3C fixtures, reports BC42517 at `End Sub` under `/nullable:enable`: `Non-nullable member '_stages' is not assigned a non-null value on every path out of this constructor.` The same form without the source `Sub New` reports no `_stages` warning.
+
+```vb
+Partial Class Form2
+    Private ReadOnly _stages As String() = {"vb", "vbnext"}
+
+    Public Sub New()
+
+        ' This call is required by the designer.
+        InitializeComponent()
+
+        ' Add any initialization after the InitializeComponent() call.
+
+    End Sub
+End Class
+```
+
+Workarounds. None of these is safe in every case. Do not weaken a correct contract to remove the warning.
+
+- Initialize the member at the constructor boundary. When the form or window has no source constructor, the field initializer is enough. In a source `Sub New`, assign the member after the `InitializeComponent()` call. Do this only when the assigned value is the intended value and the designer code does not depend on the member. Assigning before the call does not help.
+- Declare the member with a nullable reference annotation (`As T?`) only where `Nothing` is a valid state of the member. Flow analysis then tracks it, and a use where its state may be `Nothing` reports a nullable warning until a check or an assignment establishes a value. Do not annotate a member only to silence BC42517.
+- Omit an unnecessary source `Sub New`, one that only contains the template call. The form or window then uses the synthesized constructor. Its injected `InitializeComponent()` call is not modelled, so this is not proof that the members are non-null.
+- Disable BC42517 around the constructor. Suppressing BC42517 does not establish a non-null state. Constructor-wide suppression may also hide warnings for other members reported at the same location.
+- In Preview 4, as an interim measure only, add an explicit `#Nullable` directive in generated source. The limits on editing generated files below apply.
+
+Editing generated files. Designer tools may regenerate a file and overwrite any manual edit, including a `#Nullable` directive. Whether the Windows Forms designer keeps such a directive is unverified. Manual changes to WPF `obj\*.g.vb` files are not durable, because markup compilation regenerates them on every build. Visual Basic 17.13 rejects `#Nullable`. Under G-1, a directive placed in a generated file overrides its disabled starting context, so a directive written there can also bring nullable warnings back.
+
+Windows Forms and WPF differ:
+
+- Windows Forms. `InitializeComponent`, `components` and the control fields are in the form's `.Designer.vb` file, which is a project source file that the designer rewrites. Under G-1, unless an explicit `generated_code` setting says otherwise, the `.Designer.vb` file is recognized as generated, so `components` is oblivious and no longer reports BC42517.
+- WPF. `InitializeComponent` and the named-element fields are in `obj\*.g.vb` files that markup compilation writes on every build. The temporary markup-compile assembly also compiles `GeneratedInternalTypeHelper.g.vb`. The `.xaml.vb` code-behind is an ordinary file. Under G-1, unless an explicit `generated_code` setting says otherwise, the `.g.vb` files are recognized as generated, so BC42511 in `GeneratedInternalTypeHelper.g.vb` is no longer reported.
+- In both, a user field in the code-behind keeps its BC42517 obligation in a source constructor that calls `InitializeComponent()`. G-1 does not change constructor proof semantics.
+
+Evidence. The IDE-3C G-1 S4 fixture builds support this description. With and without G-1, `_stages` reported BC42517 at `Form2.vb(12,5)` and `Window2.xaml.vb(14,5)`, and `Form1` and `MainWindow`, which have no source constructor, reported no `_stages` warning. Under G-1, the `components` BC42517 and the `GeneratedInternalTypeHelper.g.vb` BC42511 warnings were no longer reported. Those S4 fixture runs were command-line builds outside Visual Studio. Subsequent G1-S6 live Visual Studio verification (8 of 8 Windows Forms and WPF sessions, Stable host 18.13.12503.80, deployment 72B74CF8) was formally accepted with qualifications (recommendation C17C1005, acceptance 2F613638). Together they are supporting evidence within their qualified scope, not a guarantee for every project, designer, or framework version, and not final G-1 publication acceptance. The workaround examples were not recompiled for this documentation. The optional `ReadOnly` refinement is deferred.
+
 ### Diagnostics
 
 Warnings are reported only on `vbnext` when the nullable context enables warnings. The accepted identifiers and messages are:
@@ -374,7 +424,7 @@ On December 2, 2026, the owner accepted and closed IDE-2K.1, reopened residual r
 
 - Identity tuple ownership (IDE-2L.1, `ef570d46222`). A tuple whose `ValueTuple` shape is its own generic definition, such as `(T1?, T2)` inside a source-defined `System.ValueTuple(Of T1, T2)`, or one created by either `CreateTupleTypeSymbol` overload over identity type arguments, wrote its element annotations into the shared definition. The tuple symbol now owns those annotations, and shared source and metadata definitions are never written. Reads, emitted `NullableAttribute` data, metadata import, retargeting, element-name changes, and identity substitution carry the tuple's own annotations. The public `TupleUnderlyingType` presents them through the immutable identity projection. CLR identity, default equality, and hashing are unchanged. An inferred tuple literal over an identity chain still contributes no annotation. A generic substitution that changes a tuple's type arguments still does not carry its element annotations; that existing gap applies to every tuple and is unchanged.
 - Tuple `IncludeNullability` (IDE-2L.2, `ba37e930b3e`). `SymbolEqualityComparer.IncludeNullability` compares each tuple element's annotation and, recursively, its element type, as C# does. Default equality, hashing, and comparisons that ignore nullability are unchanged. Unequal tuples can still share a nullable-aware hash code.
-- WPF constructors. Under the accepted LC-1F.4 conservative rule, a constructor call to a same-type instance method discards established member facts. The generated WPF `InitializeComponent()` is such a call, so a WPF window or user control with an instance field initializer reports BC42517 under `enable`. The specification is unchanged, and no framework-specific rule is added. Workarounds: assign the member after the `InitializeComponent()` call, declare the member with an annotated type, or disable BC42517 around the constructor. Assigning before the call does not help. The optional `ReadOnly` refinement is deferred.
+- WPF constructors (corrected by IDE-3C K-1+K-3). Under the accepted LC-1F.4 conservative rule, a constructor call to a same-type instance method discards established member facts. The generated WPF `InitializeComponent()` is such a call, so a WPF window or user control whose source `Sub New` calls `InitializeComponent()` can report BC42517 under `enable` for a member initialized before the call. A WPF window without a source constructor uses the synthesized constructor and does not report BC42517 for members initialized by their initializers. The earlier wording, that every WPF window or user control with an instance field initializer reports BC42517, was inaccurate. The specification is unchanged, and no framework-specific rule is added. The workarounds and their limits are in [Designer-generated constructors](#designer-generated-constructors). Assigning before the call does not help. The optional `ReadOnly` refinement is deferred.
 - Residual risk C is reopened as a demonstrated concurrency defect. It reproduces under concurrent compilation without any flow attribute. IDE-2L.3 established the cause: nullable flow analysis treated a method body that another thread was analyzing as a recursion cycle, so a call to it was treated as maybe-null. A correction is proposed and is not authorized. Residual risks A and B stay accepted and unchanged.
 
 ### IDE-2M corrections
@@ -506,3 +556,62 @@ On November 27, 2026, the owner formally accepted LC-4 and closed VB-030 within 
 - VB030-OD-CLOSURE-6. VB-030 is formally complete and closed within its approved VB.Next 1.0 feature scope, including the accepted semantic limitations, verification limitations, and residual verification risks. Nullable reference types are an accepted VB.Next 1.0 language feature. This closure does not complete VB.Next 1.0, does not claim C# nullable equivalence, and does not authorize a subsequent slice.
 
 The closure record is `LanguageCompletion/VB-030-FORMAL-OWNER-ACCEPTANCE-AND-CLOSURE-REPORT.md`.
+
+## IDE-3C G-1 integrated development
+
+This section records IDE-3C G-1 work integrated on `vbnext/main`. It is not in published Preview 4, adds no syntax, and changes no accepted language rule. G1-S6 live verification is formally accepted with qualifications; G-1 overall and IDE-3C remain open, and final G-1 publication acceptance is not recorded here.
+
+### Generated code (IDE-3C G-1)
+
+Status. This subsection records the IDE-3C generated-code decision (G-1) as integrated on `vbnext/main`. G1-S6 live verification (8 of 8 Windows Forms and WPF sessions on Stable host 18.13.12503.80, deployment 72B74CF8, host pin OwnerSmokeAccepted DEDC5037) is formally accepted with qualifications (recommendation C17C1005, formal acceptance 2F613638). G-1 is not in published Preview 4, Preview 5 is not authorized, and G-1 overall and IDE-3C remain open. Open obligations and preserved qualifications remain in force: Finding 1 (traditional VB project-system LangVersion validation) remains open and requires disposition before Preview 5; Finding 2 (traditional VB evaluated-option overlay) is closed with qualifications; F57-P1 remains unsatisfied; OBL-G1-WS and OBL-G1-SM remain open; PKG-1 remains unverified; loaded-provenance limitations, recorded forced-shutdown exceptions, unresolved discrepancies, and pending Visual Studio update 18.13.2 risk remain preserved; and historical VB-030 closure is unchanged. In Preview 4, and in any build without G-1, every file starts with the project switch, including generated files. The interim guidance in "Before G-1" at the end of this subsection applies to those builds.
+
+Starting context. On `vbnext` with G-1, an ordinary source file starts with the project's nullable context, and a source file that is recognized as generated starts with the nullable context disabled. A `#Nullable` directive in a generated file applies as in any other file and sets the context for the rest of the file. `#Nullable Restore` returns to the project switch, not to the disabled starting context. A project that leaves the switch at `disable` sees no difference, because every file already starts disabled. Visual Basic 17.13, `default`, and `latest` are unchanged. They gain no nullable behavior and no `vbnext` syntax, and 17.13 still reports `#Nullable` as an unrecognized directive.
+
+Recognition. The compiler uses the shared Roslyn generated-code mechanism. VB.Next defines no file-name list of its own, and the rules below describe the shared mechanism as it is implemented today. They are applied in this order:
+
+1. An explicit `generated_code` analyzer-configuration setting for the file takes precedence when the host supplies one. `generated_code = true` makes the file generated, and `generated_code = false` makes it ordinary, whatever its name or header.
+2. Otherwise, the file is generated when its file name starts with `TemporaryGeneratedFile_`, or when the file name has an extension and the name without that extension ends with `.designer`, `.generated`, `.g`, or `.g.i`. Both comparisons ignore case. `Form1.Designer.vb`, `Form1.designer.vb`, `MainWindow.g.vb`, `MainWindow.g.i.vb`, `Model.generated.vb`, and `TemporaryGeneratedFile_Model.vb` are generated. `Designer.vb`, `FormDesigner.vb`, `Model.gen.vb`, and `Model.vb` are not.
+3. Otherwise, the file is generated when a comment before the first token of the file, that is, before any `Option`, `Imports`, or declaration, contains `<auto-generated` or `<autogenerated`. That text comparison is case-sensitive. The forms covered by tests are `' <auto-generated>` and `' <autogenerated />`.
+
+Attributes such as `<DesignerGenerated>` do not take part in classification, and no framework receives a special rule.
+
+The compiler-owned `My` template and the embedded Visual Basic runtime are excluded by identity. They keep their established behavior and follow the project switch, as described in [Generated My namespace](#generated-my-namespace). Files that a project contains under `My Project`, such as `Settings.Designer.vb` or `Resources.Designer.vb`, are not compiler-owned. They are classified by the rules above like any other file, so their `.Designer.vb` names make them generated unless an explicit `generated_code = false` setting makes them ordinary.
+
+Effect. Before any directive, a recognized generated file behaves as if the project switch were `disable`:
+
+- Reference types declared there are oblivious. The symbol API reports `NullableAnnotation.None` for them, and a consumer that references the compiled assembly also sees them as oblivious.
+- No nullable warnings are reported for code in that part of the file.
+- A `?` on a reference type is BC33101, as in any file whose context has annotations off. A generator or tool that writes reference annotations must first write `#Nullable Enable` or `#Nullable Annotations`.
+
+A partial part of the same type in an ordinary file keeps the project context, and members declared there keep their annotations and warnings. For example, with `/nullable:enable`:
+
+```vb
+' <auto-generated>
+Partial Class Model
+    Public Name As String          ' oblivious: no annotation, no nullable warning
+End Class
+```
+
+Classification is not a general suppression mechanism. It sets only the starting nullable context of the file. It does not suppress other errors or warnings, it does not change diagnostics in ordinary files, and nullable warnings return wherever a directive enables them. Giving a hand-written file a generated name or header removes nullable annotations and checking from that file. It is not a substitute for correct annotations.
+
+Hosts and providers. Classification can differ between hosts:
+
+- On the command line, analyzer-configuration settings do not reach source-generator output, so `generated_code` does not apply to it. Generator output is classified by the name it is added under, which is the generator's output folder followed by its hint name, and by its header. In Visual Studio, the workspace looks up analyzer configuration by the generated file's path, so a `generated_code` section that matches that path can apply in the IDE but not in a command-line build. C# behaves the same way, and G-1 does not change it.
+- Generator output whose hint name has no recognized suffix, and whose text has no recognized header, is ordinary even though a generator produced it. Not all source-generator output is classified as generated under every host.
+- IDE code generation decides whether to write `?` from the project setting only. In a recognized generated file without a directive, it can insert a `?` that is BC33101. Add an explicit `#Nullable Enable` or `#Nullable Annotations` directive, or remove the `?`. This is an open obligation (OBL-G1-WS).
+- `SemanticModel.GetNullableContext` is unchanged. It returns `Disabled` combined with `ContextInherited` at every position, in ordinary and generated files alike. It does not report the effective nullable context, and it cannot be used to detect classification. This is an open obligation (OBL-G1-SM).
+- Symbol display shows `?` only for an annotation that a symbol carries. It never derives an annotation from the project setting alone. When the project switch enables annotations, display follows the symbol's own annotation, so an oblivious generated member is shown without `?`. Otherwise, display uses the context at the display position, which in a generated file includes the disabled start and any directive. The display text in a generated file was observed in tests, not asserted.
+
+Limitations of G-1, unchanged by this documentation:
+
+- IDE code generation can insert annotations into a generated file whose context is disabled, as described above.
+- An explicit `#Nullable` directive may be needed where a generated file must carry annotations or warnings.
+- Visual Basic 17.13 does not gain `vbnext` syntax.
+- Classification can differ between hosts and providers.
+- Warnings for user fields in a source constructor stay meaningful. See [Designer-generated constructors](#designer-generated-constructors).
+- G-1 is verified by compiler regression tests, command-line fixture builds, and G1-S6 live Visual Studio verification (8 of 8 Windows Forms and WPF sessions formally accepted with qualifications under C17C1005 / 2F613638). Qualified G1-S6 acceptance is not final G-1 publication acceptance; G-1 overall and IDE-3C remain open.
+
+Before G-1. In Preview 4, and in any build without G-1, a `vbnext` project with `/nullable:enable` can report nullable warnings in generated files. Examples are BC42517 for the Windows Forms designer `components` field and BC42511 in the WPF `GeneratedInternalTypeHelper.g.vb` of the temporary markup-compile assembly. None of the following workarounds is safe in every case:
+
+- An explicit `#Nullable Disable` at the top of a `*.Designer.vb` file stops these warnings for that file. The designer may regenerate the file and drop the directive, and whether the Windows Forms designer keeps it is unverified. Visual Basic 17.13 rejects `#Nullable`.
+- Manual changes to WPF `obj\*.g.vb` files are not durable, because markup compilation regenerates them on every build.
