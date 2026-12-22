@@ -14,7 +14,9 @@ Imports Microsoft.CodeAnalysis.ErrorReporting
 Imports Microsoft.VisualStudio.ComponentModelHost
 Imports Microsoft.VisualStudio.LanguageServices.Implementation.CodeModel
 Imports Microsoft.VisualStudio.LanguageServices.Implementation.ProjectSystem.Legacy
+Imports Microsoft.VisualStudio.LanguageServices.Implementation.ProjectSystem
 Imports Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim.Interop
+Imports Microsoft.VisualStudio.Shell
 Imports Microsoft.VisualStudio.Shell.Interop
 
 Namespace Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim
@@ -23,6 +25,8 @@ Namespace Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim
         Implements IVbCompilerProject
 
         Private ReadOnly _compilerHost As IVbCompilerHost
+        Private _evaluatedOptionsEventsCookie As UInteger
+        Private _evaluatedOptionsEventsSink As TraditionalVisualBasicEvaluatedOptionHierarchyEvents
 
         Private _runtimeLibraries As ImmutableArray(Of String) = ImmutableArray(Of String).Empty
 
@@ -46,7 +50,19 @@ Namespace Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim
             Dim componentModel = DirectCast(serviceProvider.GetService(GetType(SComponentModel)), IComponentModel)
 
             ProjectCodeModel = componentModel.GetService(Of IProjectCodeModelFactory).CreateProjectCodeModel(ProjectSystemProject.Id, New VisualBasicCodeModelInstanceFactory(Me))
-            VisualStudioProjectOptionsProcessor = New OptionsProcessor(ProjectSystemProject, Workspace.Services.SolutionServices)
+            Dim fileChangeWatcher = componentModel.GetService(Of FileChangeWatcherProvider)().Watcher
+            VisualStudioProjectOptionsProcessor = New OptionsProcessor(
+                ProjectSystemProject,
+                Workspace.Services.SolutionServices,
+                hierarchy,
+                ProjectSystemProject.FilePath,
+                threadingContext,
+                fileChangeWatcher)
+
+            _evaluatedOptionsEventsSink = New TraditionalVisualBasicEvaluatedOptionHierarchyEvents(VisualStudioProjectOptionsProcessor)
+            If ErrorHandler.Failed(hierarchy.AdviseHierarchyEvents(_evaluatedOptionsEventsSink, _evaluatedOptionsEventsCookie)) Then
+                _evaluatedOptionsEventsCookie = 0
+            End If
         End Sub
 
         Private Shadows Property VisualStudioProjectOptionsProcessor As OptionsProcessor
@@ -405,6 +421,13 @@ Namespace Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim
         End Sub
 
         Public Shadows Sub Disconnect() Implements IVbCompilerProject.Disconnect
+            If _evaluatedOptionsEventsCookie <> 0 Then
+                Hierarchy.UnadviseHierarchyEvents(_evaluatedOptionsEventsCookie)
+                _evaluatedOptionsEventsCookie = 0
+            End If
+
+            VisualStudioProjectOptionsProcessor?.DisposeEvaluatedOptions()
+            _evaluatedOptionsEventsSink = Nothing
             MyBase.Disconnect()
         End Sub
     End Class

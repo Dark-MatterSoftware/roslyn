@@ -2,16 +2,23 @@
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
+Imports System.Collections.Generic
 Imports System.Collections.Immutable
 Imports System.Collections.ObjectModel
 Imports System.IO
 Imports System.Runtime.InteropServices
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Microsoft.CodeAnalysis
+Imports Microsoft.CodeAnalysis.Editor.Shared.Utilities
 Imports Microsoft.CodeAnalysis.Host
+Imports Microsoft.CodeAnalysis.ProjectSystem
 Imports Microsoft.CodeAnalysis.VisualBasic
 Imports Microsoft.CodeAnalysis.Workspaces.ProjectSystem
+Imports Microsoft.VisualStudio.LanguageServices.Implementation.ProjectSystem
 Imports Microsoft.VisualStudio.LanguageServices.ProjectSystem.Legacy
 Imports Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim.Interop
+Imports Microsoft.VisualStudio.Shell.Interop
 
 Namespace Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim
     ''' <summary>
@@ -23,7 +30,18 @@ Namespace Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim
             Inherits AbstractLegacyProjectSystemProjectOptionsProcessor
 
             Private _rawOptions As VBCompilerOptions
+            Private ReadOnly _project As ProjectSystemProject
             Private ReadOnly _imports As New List(Of GlobalImport)
+            Private ReadOnly _hierarchy As IVsHierarchy
+            Private ReadOnly _projectFilePath As String
+            Private ReadOnly _threadingContext As IThreadingContext
+            Private ReadOnly _fileChangeWatcher As IFileChangeWatcher
+            Private _fileChangeContext As IFileChangeContext
+            Private _watchedFiles As ImmutableArray(Of IWatchedFile) = ImmutableArray(Of IWatchedFile).Empty
+            Private _snapshot As TraditionalVisualBasicEvaluatedOptionSnapshot
+            Private _snapshotInvalid As Boolean = True
+            Private _refreshingSnapshot As Boolean
+            Private _disposed As Boolean
 
             ''' <summary>
             ''' Maps a string to the parsed conditional compilation symbols.
@@ -41,18 +59,80 @@ Namespace Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim
             ''' </summary>
             Private Shared ReadOnly s_importsCache As Dictionary(Of String, GlobalImport) = New Dictionary(Of String, GlobalImport)
 
-            Public Sub New(project As ProjectSystemProject, workspaceServices As SolutionServices)
+            Public Sub New(
+                project As ProjectSystemProject,
+                workspaceServices As SolutionServices,
+                hierarchy As IVsHierarchy,
+                projectFilePath As String,
+                threadingContext As IThreadingContext,
+                fileChangeWatcher As IFileChangeWatcher)
+
                 MyBase.New(project, workspaceServices)
+                _project = project
+                _hierarchy = hierarchy
+                _projectFilePath = projectFilePath
+                _threadingContext = threadingContext
+                _fileChangeWatcher = fileChangeWatcher
             End Sub
 
             Public Sub SetNewRawOptions(ByRef rawOptions As VBCompilerOptions)
                 _rawOptions = rawOptions
+                InvalidateSnapshot()
                 UpdateProjectForNewHostValues()
             End Sub
 
+            Friend Sub InvalidateSnapshot()
+                SyncLock _gate
+                    _snapshotInvalid = True
+                End SyncLock
+            End Sub
+
+            Friend Sub InvalidateSnapshotAndRefresh()
+                If _disposed Then
+                    Return
+                End If
+
+                If Not IsOnUIThread() Then
+                    ScheduleUIThreadRefresh()
+                    Return
+                End If
+
+                InvalidateSnapshot()
+                UpdateProjectForNewHostValues()
+            End Sub
+
+            Friend Sub DisposeEvaluatedOptions()
+                Dim context As IFileChangeContext = Nothing
+                Dim watchedFiles As ImmutableArray(Of IWatchedFile) = Nothing
+
+                SyncLock _gate
+                    If _disposed Then
+                        Return
+                    End If
+
+                    _disposed = True
+                    context = _fileChangeContext
+                    watchedFiles = _watchedFiles
+                    _fileChangeContext = Nothing
+                    _watchedFiles = ImmutableArray(Of IWatchedFile).Empty
+                    _snapshot = TraditionalVisualBasicEvaluatedOptionSnapshot.Empty
+                End SyncLock
+
+                If context IsNot Nothing Then
+                    RemoveHandler context.FileChanged, AddressOf OnWatchedFileChanged
+                End If
+
+                For Each watchedFile In watchedFiles
+                    watchedFile.Dispose()
+                Next
+
+                context?.Dispose()
+            End Sub
+
             Protected Overrides Function ComputeCompilationOptionsWithHostValues(compilationOptions As CompilationOptions, ruleSetFileOpt As IRuleSetFile) As CompilationOptions
-                Return ApplyCompilationOptionsFromVBCompilerOptions(compilationOptions, _rawOptions, ruleSetFileOpt) _
+                Dim visualBasicCompilationOptions = ApplyCompilationOptionsFromVBCompilerOptions(compilationOptions, _rawOptions, ruleSetFileOpt) _
                     .WithGlobalImports(_imports)
+                Return ApplyEvaluatedOverlay(visualBasicCompilationOptions)
             End Function
 
             Public Shared Function ApplyCompilationOptionsFromVBCompilerOptions(compilationOptions As CompilationOptions, compilerOptions As VBCompilerOptions, Optional ruleSetFileOpt As IRuleSetFile = Nothing) As VisualBasicCompilationOptions
@@ -201,8 +281,180 @@ Namespace Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim
 
             Protected Overrides Function ComputeParseOptionsWithHostValues(parseOptions As ParseOptions) As ParseOptions
                 Dim visualBasicParseOptions = DirectCast(parseOptions, VisualBasicParseOptions)
-                Return ApplyVisualBasicParseOptionsFromCompilerOptions(visualBasicParseOptions, _rawOptions)
+                visualBasicParseOptions = ApplyVisualBasicParseOptionsFromCompilerOptions(visualBasicParseOptions, _rawOptions)
+                Return ApplyEvaluatedOverlay(visualBasicParseOptions)
             End Function
+
+            Private Function ApplyEvaluatedOverlay(compilationOptions As VisualBasicCompilationOptions) As VisualBasicCompilationOptions
+                Dim snapshot = GetSnapshot_NoLock()
+                If Not snapshot.HasOverlay Then
+                    Return compilationOptions
+                End If
+
+                Dim parsed = ParseEvaluatedOverlay(snapshot)
+                If parsed Is Nothing Then
+                    Return compilationOptions
+                End If
+
+                Dim updated = compilationOptions
+                If ShouldApplyLanguageVersion(snapshot, parsed) Then
+                    updated = updated.WithParseOptions(updated.ParseOptions.WithLanguageVersion(parsed.ParseOptions.SpecifiedLanguageVersion))
+                End If
+
+                If snapshot.Nullable.Length > 0 OrElse snapshot.CompilerResponseFile.Length > 0 Then
+                    updated = updated.WithNullableContext(parsed.CompilationOptions.NullableContext)
+                End If
+
+                Return updated
+            End Function
+
+            Private Function ApplyEvaluatedOverlay(parseOptions As VisualBasicParseOptions) As VisualBasicParseOptions
+                Dim snapshot = GetSnapshot_NoLock()
+                If Not snapshot.HasOverlay Then
+                    Return parseOptions
+                End If
+
+                Dim parsed = ParseEvaluatedOverlay(snapshot)
+                If parsed Is Nothing OrElse Not ShouldApplyLanguageVersion(snapshot, parsed) Then
+                    Return parseOptions
+                End If
+
+                Return parseOptions.WithLanguageVersion(parsed.ParseOptions.SpecifiedLanguageVersion)
+            End Function
+
+            Private Shared Function ShouldApplyLanguageVersion(snapshot As TraditionalVisualBasicEvaluatedOptionSnapshot, parsed As VisualBasicCommandLineArguments) As Boolean
+                Return snapshot.LangVersion.Length > 0 OrElse parsed.ParseOptions.SpecifiedLanguageVersion <> LanguageVersion.Default
+            End Function
+
+            Private Function ParseEvaluatedOverlay(snapshot As TraditionalVisualBasicEvaluatedOptionSnapshot) As VisualBasicCommandLineArguments
+                Dim arguments As New List(Of String)
+                If snapshot.LangVersion.Length > 0 Then
+                    arguments.Add("/langversion:" & snapshot.LangVersion)
+                End If
+
+                If snapshot.Nullable.Length > 0 Then
+                    arguments.Add("/nullable:" & snapshot.Nullable)
+                End If
+
+                If snapshot.CompilerResponseFile.Length > 0 Then
+                    Dim responseFilePath = snapshot.CompilerResponseFile
+                    If Not String.IsNullOrEmpty(snapshot.ProjectDirectory) AndAlso Not Path.IsPathRooted(responseFilePath) Then
+                        responseFilePath = Path.Combine(snapshot.ProjectDirectory, responseFilePath)
+                    End If
+
+                    If Not File.Exists(responseFilePath) Then
+                        If arguments.Count = 0 Then
+                            Return Nothing
+                        End If
+                    ElseIf responseFilePath.IndexOf(" "c) >= 0 Then
+                        arguments.Add("@""" & snapshot.CompilerResponseFile & """")
+                    Else
+                        arguments.Add("@" & snapshot.CompilerResponseFile)
+                    End If
+                End If
+
+                If arguments.Count = 0 Then
+                    Return Nothing
+                End If
+
+                Return DirectCast(VisualBasicCommandLineParser.Default.Parse(arguments, snapshot.ProjectDirectory, sdkDirectory:=Nothing, additionalReferenceDirectories:=Nothing), VisualBasicCommandLineArguments)
+            End Function
+
+            Private Function GetSnapshot_NoLock() As TraditionalVisualBasicEvaluatedOptionSnapshot
+                If _disposed OrElse _hierarchy Is Nothing Then
+                    Return TraditionalVisualBasicEvaluatedOptionSnapshot.Empty
+                End If
+
+                If _refreshingSnapshot Then
+                    Return If(_snapshot, TraditionalVisualBasicEvaluatedOptionSnapshot.Empty)
+                End If
+
+                If Not IsOnUIThread() Then
+                    If _snapshot Is Nothing OrElse _snapshotInvalid Then
+                        ScheduleUIThreadRefresh()
+                    End If
+
+                    Return If(_snapshot, TraditionalVisualBasicEvaluatedOptionSnapshot.Empty)
+                End If
+
+                Dim configurationIdentity = TraditionalVisualBasicEvaluatedOptionReader.ReadConfigurationIdentity(_hierarchy)
+                Dim projectFilePath = GetCurrentProjectFilePath()
+                If _snapshot IsNot Nothing AndAlso Not _snapshotInvalid AndAlso
+                   _snapshot.ConfigurationIdentity = configurationIdentity AndAlso
+                   String.Equals(_snapshot.ProjectFilePath, projectFilePath, StringComparison.OrdinalIgnoreCase) Then
+                    Return _snapshot
+                End If
+
+                _refreshingSnapshot = True
+                Try
+                    _snapshot = TraditionalVisualBasicEvaluatedOptionReader.Read(_hierarchy, projectFilePath)
+                    _snapshotInvalid = False
+                    UpdateWatchedFiles_NoLock(_snapshot.WatchedFiles)
+                    Return _snapshot
+                Finally
+                    _refreshingSnapshot = False
+                End Try
+            End Function
+
+            Private Function GetCurrentProjectFilePath() As String
+                Dim projectFilePath = _hierarchy.TryGetProjectFilePath()
+                If String.IsNullOrEmpty(projectFilePath) Then
+                    projectFilePath = _project.FilePath
+                End If
+
+                If String.IsNullOrEmpty(projectFilePath) Then
+                    projectFilePath = _projectFilePath
+                End If
+
+                Return projectFilePath
+            End Function
+
+            Private Function IsOnUIThread() As Boolean
+                Return _threadingContext.JoinableTaskContext.IsOnMainThread
+            End Function
+
+            Private Sub ScheduleUIThreadRefresh()
+                Dim ignored = _threadingContext.JoinableTaskFactory.RunAsync(
+                    Async Function()
+                        Await _threadingContext.JoinableTaskFactory.SwitchToMainThreadAsync()
+                        InvalidateSnapshotAndRefresh()
+                    End Function)
+            End Sub
+
+            Private Sub UpdateWatchedFiles_NoLock(watchedFiles As ImmutableArray(Of String))
+                If _fileChangeWatcher Is Nothing Then
+                    Return
+                End If
+
+                If _fileChangeContext Is Nothing Then
+                    _fileChangeContext = _fileChangeWatcher.CreateContext(ImmutableArray(Of WatchedDirectory).Empty)
+                    AddHandler _fileChangeContext.FileChanged, AddressOf OnWatchedFileChanged
+                End If
+
+                For Each watchedFile In _watchedFiles
+                    watchedFile.Dispose()
+                Next
+
+                Dim builder = ImmutableArray.CreateBuilder(Of IWatchedFile)()
+                For Each filePath In watchedFiles
+                    builder.Add(_fileChangeContext.EnqueueWatchingFile(filePath))
+                Next
+
+                _watchedFiles = builder.ToImmutable()
+            End Sub
+
+            Private Sub OnWatchedFileChanged(sender As Object, e As FileChangedEventArgs)
+                If _disposed Then
+                    Return
+                End If
+
+                If IsOnUIThread() Then
+                    InvalidateSnapshotAndRefresh()
+                    Return
+                End If
+
+                ScheduleUIThreadRefresh()
+            End Sub
 
             Friend Shared Function ApplyVisualBasicParseOptionsFromCompilerOptions(parseOptions As VisualBasicParseOptions, ByRef compilerOptions As VBCompilerOptions) As VisualBasicParseOptions
                 parseOptions = parseOptions.WithPreprocessorSymbols(

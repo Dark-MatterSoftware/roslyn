@@ -10,10 +10,15 @@ Imports Microsoft.VisualStudio.LanguageServices.VisualBasic.ProjectSystemShim.In
 Namespace Microsoft.VisualStudio.LanguageServices.UnitTests.ProjectSystemShim.VisualBasicHelpers
     Friend Module VisualBasicHelpers
         Public Function CreateVisualBasicProject(environment As TestEnvironment, projectName As String, Optional compilerHost As IVbCompilerHost = Nothing) As VisualBasicProject
+            Return CreateVisualBasicProject(environment, projectName, Nothing, compilerHost)
+        End Function
+
+        Public Function CreateVisualBasicProject(environment As TestEnvironment, projectName As String, hierarchy As MockHierarchy, Optional compilerHost As IVbCompilerHost = Nothing) As VisualBasicProject
             Dim projectBinPath = Path.GetTempPath()
+            Dim projectHierarchy = If(hierarchy, DirectCast(environment.CreateHierarchy(projectName, projectBinPath, projectRefPath:=Nothing, "VB"), MockHierarchy))
             Return New VisualBasicProject(projectName,
                                           If(compilerHost, MockCompilerHost.FullFrameworkCompilerHost),
-                                          environment.CreateHierarchy(projectName, projectBinPath, projectRefPath:=Nothing, "VB"),
+                                          projectHierarchy,
                                           isIntellisenseProject:=False,
                                           environment.ServiceProvider,
                                           environment.ThreadingContext)

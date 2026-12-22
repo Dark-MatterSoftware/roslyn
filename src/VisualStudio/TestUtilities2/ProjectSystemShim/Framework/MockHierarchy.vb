@@ -2,6 +2,8 @@
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
+Imports System.IO
+Imports System.Threading
 Imports Microsoft.VisualStudio.Shell.Interop
 Imports Microsoft.VisualStudio.OLE.Interop
 Imports System.Runtime.InteropServices
@@ -26,9 +28,11 @@ Namespace Microsoft.VisualStudio.LanguageServices.UnitTests.ProjectSystemShim.Fr
         Private ReadOnly _projectRefPath As String
         Private ReadOnly _projectCapabilities As String
         Private ReadOnly _projectMock As Mock(Of EnvDTE.Project) = New Mock(Of EnvDTE.Project)(MockBehavior.Strict)
+        Private ReadOnly _buildProperties As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
 
         Private ReadOnly _eventSinks As New Dictionary(Of UInteger, IVsHierarchyEvents)
         Private ReadOnly _hierarchyItems As New Dictionary(Of UInteger, String)
+        Private ReadOnly _propertyAccessThreadIds As New List(Of Integer)
 
         Public Sub New(projectName As String,
                        projectFilePath As String,
@@ -40,6 +44,48 @@ Namespace Microsoft.VisualStudio.LanguageServices.UnitTests.ProjectSystemShim.Fr
             _projectRefPath = projectRefPath
             _projectCapabilities = projectCapabilities
             _hierarchyItems.Add(CType(VSConstants.VSITEMID.Root, UInteger), projectFilePath)
+            _buildProperties("Configuration") = "Debug"
+            _buildProperties("Platform") = "AnyCPU"
+            _buildProperties("LangVersion") = ""
+            _buildProperties("CompilerResponseFile") = ""
+            _buildProperties("Nullable") = ""
+            _buildProperties("MSBuildProjectDirectory") = Path.GetDirectoryName(projectFilePath)
+            _buildProperties("MSBuildAllProjects") = projectFilePath
+        End Sub
+
+        Public Sub SetBuildProperty(propertyName As String, propertyValue As String, Optional configurationName As String = Nothing)
+            Dim key = If(String.IsNullOrEmpty(configurationName), propertyName, propertyName & "|" & configurationName)
+            _buildProperties(key) = propertyValue
+        End Sub
+
+        Public Sub RemoveBuildProperty(propertyName As String, Optional configurationName As String = Nothing)
+            Dim key = If(String.IsNullOrEmpty(configurationName), propertyName, propertyName & "|" & configurationName)
+            _buildProperties.Remove(key)
+            If String.IsNullOrEmpty(configurationName) Then
+                _buildProperties(propertyName) = ""
+            End If
+        End Sub
+
+        Public Sub FireRootPropertyChanged()
+            For Each sink In _eventSinks.Values
+                sink.OnPropertyChanged(VSConstants.VSITEMID.Root, __VSHPROPID.VSHPROPID_Name, 0)
+            Next
+        End Sub
+
+        Public ReadOnly Property PropertyAccessThreadIds As IReadOnlyList(Of Integer)
+            Get
+                Return _propertyAccessThreadIds
+            End Get
+        End Property
+
+        Public Sub SetProjectFilePath(projectFilePath As String)
+            _hierarchyItems(CType(VSConstants.VSITEMID.Root, UInteger)) = projectFilePath
+            _buildProperties("MSBuildProjectDirectory") = Path.GetDirectoryName(projectFilePath)
+            _buildProperties("MSBuildAllProjects") = projectFilePath
+            For Each sink In _eventSinks.Values
+                sink.OnPropertyChanged(VSConstants.VSITEMID.Root, __VSHPROPID.VSHPROPID_Caption, 0)
+                sink.OnPropertyChanged(VSConstants.VSITEMID.Root, __VSHPROPID.VSHPROPID_Name, 0)
+            Next
         End Sub
 
         Public Sub RenameProject(projectName As String)
@@ -112,7 +158,9 @@ Namespace Microsoft.VisualStudio.LanguageServices.UnitTests.ProjectSystemShim.Fr
 
         Public Function GetProperty(itemid As UInteger, propid As Integer, ByRef pvar As Object) As Integer Implements IVsHierarchy.GetProperty
 
-            If propid = __VSHPROPID.VSHPROPID_ProjectName Then
+            If propid = __VSHPROPID.VSHPROPID_ProjectName OrElse
+               propid = __VSHPROPID.VSHPROPID_Name OrElse
+               propid = __VSHPROPID.VSHPROPID_Caption Then
                 pvar = _projectName
                 Return VSConstants.S_OK
             ElseIf propid = __VSHPROPID5.VSHPROPID_ProjectCapabilities Then
@@ -325,6 +373,8 @@ Namespace Microsoft.VisualStudio.LanguageServices.UnitTests.ProjectSystemShim.Fr
         End Function
 
         Public Function GetPropertyValue(pszPropName As String, pszConfigName As String, storage As UInteger, ByRef pbstrPropValue As String) As Integer Implements IVsBuildPropertyStorage.GetPropertyValue
+            _propertyAccessThreadIds.Add(Thread.CurrentThread.ManagedThreadId)
+
             If pszPropName = "OutDir" Then
                 pbstrPropValue = _projectBinPath
                 Return VSConstants.S_OK
@@ -342,6 +392,15 @@ Namespace Microsoft.VisualStudio.LanguageServices.UnitTests.ProjectSystemShim.Fr
                 Return VSConstants.S_OK
             ElseIf pszPropName = BuildPropertyNames.RunAnalyzersDuringLiveAnalysis Then
                 pbstrPropValue = _runAnalyzersDuringLiveAnalysis
+                Return VSConstants.S_OK
+            End If
+
+            Dim configuredKey = If(String.IsNullOrEmpty(pszConfigName), Nothing, pszPropName & "|" & pszConfigName)
+            If configuredKey IsNot Nothing AndAlso _buildProperties.TryGetValue(configuredKey, pbstrPropValue) Then
+                Return VSConstants.S_OK
+            End If
+
+            If _buildProperties.TryGetValue(pszPropName, pbstrPropValue) Then
                 Return VSConstants.S_OK
             End If
 
