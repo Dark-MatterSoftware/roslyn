@@ -169,7 +169,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Return False
             End If
 
-            Dim context = NullableContextFacts.ForTree(_nullableDisplayTree, project).GetContext(Math.Max(_nullableDisplayPosition, 0))
+            Dim context = NullableContextFacts.ContextAt(compilation, _nullableDisplayTree, Math.Max(_nullableDisplayPosition, 0), project)
             Return (context And NullableContextOptions.Annotations) <> 0
         End Function
 

@@ -332,7 +332,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Return (options.NullableContext And NullableContextOptions.Warnings) <> 0
             End If
 
-            Dim context = NullableContextFacts.ForTree(location.SourceTree, options.NullableContext).GetContext(location.SourceSpan.Start)
+            Dim context = NullableContextFacts.ContextAt(compilation, location.SourceTree, location.SourceSpan.Start, options.NullableContext)
             Return (context And NullableContextOptions.Warnings) <> 0
         End Function
 

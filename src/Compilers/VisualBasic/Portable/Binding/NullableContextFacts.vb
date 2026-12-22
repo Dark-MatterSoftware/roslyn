@@ -2,8 +2,12 @@
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
+Imports System.Collections.Concurrent
 Imports System.Runtime.CompilerServices
+Imports System.Threading
+Imports Microsoft.CodeAnalysis.VisualBasic.Symbols
 Imports Microsoft.CodeAnalysis.VisualBasic.Syntax
+Imports Roslyn.Utilities
 
 Namespace Microsoft.CodeAnalysis.VisualBasic
 
@@ -46,7 +50,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         End Function
 
         Public Function GetContext(position As Integer) As NullableContextOptions
-            Dim context = _project
+            Return GetContext(position, _project)
+        End Function
+
+        ''' <summary>
+        ''' Context at <paramref name="position"/> when the tree starts in <paramref name="initial"/> (G-1). The stored
+        ''' directive contexts are unchanged; <c>Restore</c> still means the project setting.
+        ''' </summary>
+        Public Function GetContext(position As Integer, initial As NullableContextOptions) As NullableContextOptions
+            Dim context = initial
             For i = 0 To _positions.Length - 1
                 If _positions(i) <= position Then
                     context = _contexts(i)
@@ -114,8 +126,71 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
     End Class
 
     Friend Module NullableContextFacts
+        ' G-1 (P-4): generated status depends on the compilation's SyntaxTreeOptionsProvider, so it is cached per
+        ' compilation (compilation options are immutable; every options/tree/reference change creates a new
+        ' compilation and therefore a fresh cache). Entries are collected with the compilation. It is never stored
+        ' in the tree-only directive map.
+        Private ReadOnly s_generatedStatus As New ConditionalWeakTable(Of VisualBasicCompilation, ConcurrentDictionary(Of SyntaxTree, Boolean))
+
+        ' G-1: the shared heuristic depends only on the tree object (file path and root leading trivia), so it is
+        ' cached per tree object. Entries are collected with the tree.
+        Private ReadOnly s_heuristic As New ConditionalWeakTable(Of SyntaxTree, StrongBox(Of Boolean))
+
         Public Function ForTree(tree As SyntaxTree, project As NullableContextOptions) As NullableContextMap
             Return NullableContextMap.ForTree(tree, project)
+        End Function
+
+        ''' <summary>
+        ''' G-1: the nullable context before the first effective directive of <paramref name="tree"/>. For a vbnext
+        ''' compilation it is <c>Disable</c> when the tree is recognized as generated and is not compiler-owned (My
+        ''' template or embedded runtime tree, by identity); otherwise it is the project setting.
+        ''' </summary>
+        Public Function InitialContext(compilation As VisualBasicCompilation, tree As SyntaxTree, project As NullableContextOptions) As NullableContextOptions
+            If compilation Is Nothing OrElse tree Is Nothing OrElse compilation.LanguageVersion < LanguageVersion.VbNext Then
+                Return project
+            End If
+
+            If tree.IsEmbeddedOrMyTemplateTree() Then
+                Return project
+            End If
+
+            Return If(IsGeneratedTree(compilation, tree), NullableContextOptions.Disable, project)
+        End Function
+
+        ''' <summary>
+        ''' Context at <paramref name="position"/> of <paramref name="tree"/> with the G-1 initial context.
+        ''' </summary>
+        Public Function ContextAt(compilation As VisualBasicCompilation, tree As SyntaxTree, position As Integer, project As NullableContextOptions) As NullableContextOptions
+            Return ForTree(tree, project).GetContext(position, InitialContext(compilation, tree, project))
+        End Function
+
+        ''' <summary>
+        ''' Explicit generated_code configuration (SyntaxTreeOptionsProvider) decides when present; otherwise the shared
+        ''' GeneratedCodeUtilities heuristic with the VB comment-trivia predicate decides.
+        ''' </summary>
+        Friend Function IsGeneratedTree(compilation As VisualBasicCompilation, tree As SyntaxTree) As Boolean
+            Dim perCompilation = s_generatedStatus.GetValue(compilation, Function(c) New ConcurrentDictionary(Of SyntaxTree, Boolean)())
+            Dim result As Boolean
+            If perCompilation.TryGetValue(tree, result) Then
+                Return result
+            End If
+
+            result = ComputeIsGenerated(compilation, tree)
+            Return perCompilation.GetOrAdd(tree, result)
+        End Function
+
+        Private Function ComputeIsGenerated(compilation As VisualBasicCompilation, tree As SyntaxTree) As Boolean
+            Dim provider = compilation.Options.SyntaxTreeOptionsProvider
+            If provider IsNot Nothing Then
+                Select Case provider.IsGenerated(tree, CancellationToken.None)
+                    Case GeneratedKind.MarkedGenerated
+                        Return True
+                    Case GeneratedKind.NotGenerated
+                        Return False
+                End Select
+            End If
+
+            Return s_heuristic.GetValue(tree, Function(t) New StrongBox(Of Boolean)(GeneratedCodeUtilities.IsGeneratedCode(t, VisualBasicCompilation.IsCommentTrivia, CancellationToken.None))).Value
         End Function
     End Module
 

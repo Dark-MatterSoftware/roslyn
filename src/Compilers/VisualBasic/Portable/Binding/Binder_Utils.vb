@@ -598,7 +598,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             Dim project = DirectCast(Compilation.Options, VisualBasicCompilationOptions).NullableContext
-            Return NullableContextFacts.ForTree(node.SyntaxTree, project).GetContext(node.SpanStart)
+            Return NullableContextFacts.ContextAt(Compilation, node.SyntaxTree, node.SpanStart, project)
         End Function
 
         Private Function IsNullableAnnotationTarget(type As TypeSymbol) As Boolean

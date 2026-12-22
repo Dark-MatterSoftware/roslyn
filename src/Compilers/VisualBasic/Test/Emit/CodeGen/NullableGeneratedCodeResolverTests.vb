@@ -1,0 +1,306 @@
+' Licensed to the .NET Foundation under one or more agreements.
+' The .NET Foundation licenses this file to you under the MIT license.
+' See the LICENSE file in the project root for more information.
+
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports Microsoft.CodeAnalysis.Test.Utilities
+Imports Microsoft.CodeAnalysis.VisualBasic.Symbols
+Imports Roslyn.Test.Utilities
+Imports Xunit
+
+Namespace Microsoft.CodeAnalysis.VisualBasic.UnitTests
+
+    ''' <summary>
+    ''' IDE-3C G-1 S1 direct resolver verification (t513u section 6). These tests call the internal resolver
+    ''' (NullableContextFacts / NullableContextMap) directly through the existing internals-visible access.
+    ''' They were written retrospectively, after the original S2 integration (t512u).
+    ''' </summary>
+    Public Class NullableGeneratedCodeResolverTests
+        Inherits BasicTestBase
+
+        Private Shared ReadOnly VbNext As VisualBasicParseOptions = TestOptions.Regular.WithLanguageVersion(LanguageVersion.VbNext)
+        Private Shared ReadOnly Vb1713 As VisualBasicParseOptions = TestOptions.Regular.WithLanguageVersion(LanguageVersion.VisualBasic17_13)
+
+        Private Const Plain As String = "
+Public Class A
+    Public F As String
+End Class
+"
+
+        Private Const WithDirectives As String = "
+Public Class A
+End Class
+#Nullable Enable
+Public Class B
+End Class
+#Nullable Restore
+Public Class C
+End Class
+"
+
+        Private NotInheritable Class KindProvider
+            Inherits SyntaxTreeOptionsProvider
+
+            Private ReadOnly _kind As GeneratedKind
+
+            Public Sub New(kind As GeneratedKind)
+                _kind = kind
+            End Sub
+
+            Public Overrides Function IsGenerated(tree As SyntaxTree, cancellationToken As CancellationToken) As GeneratedKind
+                Return _kind
+            End Function
+
+            Public Overrides Function TryGetDiagnosticValue(tree As SyntaxTree, diagnosticId As String, cancellationToken As CancellationToken, ByRef severity As ReportDiagnostic) As Boolean
+                severity = ReportDiagnostic.Default
+                Return False
+            End Function
+
+            Public Overrides Function TryGetGlobalDiagnosticValue(diagnosticId As String, cancellationToken As CancellationToken, ByRef severity As ReportDiagnostic) As Boolean
+                severity = ReportDiagnostic.Default
+                Return False
+            End Function
+        End Class
+
+        Private Shared Function Tree(text As String, path As String, Optional parse As VisualBasicParseOptions = Nothing) As SyntaxTree
+            Return VisualBasicSyntaxTree.ParseText(text, If(parse, VbNext), path, System.Text.Encoding.UTF8)
+        End Function
+
+        Private Function Compile(trees As SyntaxTree(), nullable As NullableContextOptions, Optional provider As SyntaxTreeOptionsProvider = Nothing) As VisualBasicCompilation
+            Dim options = TestOptions.ReleaseDll.WithNullableContext(nullable)
+            If provider IsNot Nothing Then
+                options = options.WithSyntaxTreeOptionsProvider(provider)
+            End If
+            Return CreateCompilation(trees, options:=options)
+        End Function
+
+        Private Shared Function AllModes() As NullableContextOptions()
+            Return DirectCast([Enum].GetValues(GetType(NullableContextOptions)), NullableContextOptions())
+        End Function
+
+        Private Shared Function Initial(c As VisualBasicCompilation, t As SyntaxTree, project As NullableContextOptions) As NullableContextOptions
+            Return NullableContextFacts.InitialContext(c, t, project)
+        End Function
+
+        ''' <summary>R01 ordinary source starts in the project setting, for every project mode.</summary>
+        <Fact>
+        Public Sub R01_OrdinarySource_InitialIsProject()
+            For Each mode In AllModes()
+                Dim t = Tree(Plain, "Class1.vb")
+                Dim c = Compile({t}, mode)
+                Assert.Equal(mode, Initial(c, t, mode))
+                Assert.False(NullableContextFacts.IsGeneratedTree(c, t))
+            Next
+        End Sub
+
+        ''' <summary>R02 recognized generated file names start Disabled.</summary>
+        <Theory>
+        <InlineData("X.Designer.vb")>
+        <InlineData("X.designer.vb")>
+        <InlineData("X.g.vb")>
+        <InlineData("X.g.i.vb")>
+        <InlineData("X.generated.vb")>
+        <InlineData("TemporaryGeneratedFile_X.vb")>
+        Public Sub R02_GeneratedFileName_InitialDisable(path As String)
+            Dim t = Tree(Plain, path)
+            Dim c = Compile({t}, NullableContextOptions.Enable)
+            Assert.True(NullableContextFacts.IsGeneratedTree(c, t))
+            Assert.Equal(NullableContextOptions.Disable, Initial(c, t, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R03 recognized generated headers start Disabled.</summary>
+        <Theory>
+        <InlineData("' <auto-generated>")>
+        <InlineData("' <autogenerated />")>
+        Public Sub R03_GeneratedHeader_InitialDisable(header As String)
+            Dim t = Tree(header & vbCrLf & Plain, "Class1.vb")
+            Dim c = Compile({t}, NullableContextOptions.Enable)
+            Assert.True(NullableContextFacts.IsGeneratedTree(c, t))
+            Assert.Equal(NullableContextOptions.Disable, Initial(c, t, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R04 explicit generated_code=true (provider MarkedGenerated) on an ordinary file.</summary>
+        <Fact>
+        Public Sub R04_ExplicitGeneratedTrue()
+            Dim t = Tree(Plain, "Class1.vb")
+            Dim c = Compile({t}, NullableContextOptions.Enable, New KindProvider(GeneratedKind.MarkedGenerated))
+            Assert.Equal(NullableContextOptions.Disable, Initial(c, t, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R05 explicit generated_code=false (provider NotGenerated) overrides the file name and header heuristic.</summary>
+        <Fact>
+        Public Sub R05_ExplicitGeneratedFalse_OverridesHeuristic()
+            Dim t1 = Tree(Plain, "X.Designer.vb")
+            Dim t2 = Tree("' <auto-generated>" & vbCrLf & Plain, "Y.vb")
+            Dim c = Compile({t1, t2}, NullableContextOptions.Enable, New KindProvider(GeneratedKind.NotGenerated))
+            Assert.Equal(NullableContextOptions.Enable, Initial(c, t1, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Enable, Initial(c, t2, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R06 unknown provider result falls back to the heuristic.</summary>
+        <Fact>
+        Public Sub R06_UnknownProvider_HeuristicFallback()
+            Dim g = Tree(Plain, "X.g.vb")
+            Dim o = Tree(Plain, "Class1.vb")
+            Dim c = Compile({g, o}, NullableContextOptions.Enable, New KindProvider(GeneratedKind.Unknown))
+            Assert.Equal(NullableContextOptions.Disable, Initial(c, g, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Enable, Initial(c, o, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R07 VB 17.13 compilations keep the project setting even for generated and explicitly generated trees.</summary>
+        <Fact>
+        Public Sub R07_VB1713_Preserved()
+            For Each mode In AllModes()
+                Dim g = Tree(Plain, "X.Designer.vb", Vb1713)
+                Dim c = Compile({g}, mode)
+                Assert.True(c.LanguageVersion < LanguageVersion.VbNext)
+                Assert.Equal(mode, Initial(c, g, mode))
+                Assert.Equal(mode, NullableContextFacts.ContextAt(c, g, g.Length - 1, mode))
+                Dim c2 = Compile({g}, mode, New KindProvider(GeneratedKind.MarkedGenerated))
+                Assert.Equal(mode, Initial(c2, g, mode))
+            Next
+        End Sub
+
+        ''' <summary>R08 every project mode: generated starts Disabled, ordinary starts in the mode.</summary>
+        <Fact>
+        Public Sub R08_AllProjectModes()
+            For Each mode In AllModes()
+                Dim g = Tree(Plain, "X.Designer.vb")
+                Dim o = Tree(Plain, "Class1.vb")
+                Dim c = Compile({g, o}, mode)
+                Assert.Equal(NullableContextOptions.Disable, NullableContextFacts.ContextAt(c, g, 1, mode))
+                Assert.Equal(mode, NullableContextFacts.ContextAt(c, o, 1, mode))
+            Next
+        End Sub
+
+        ''' <summary>R09 explicit directives in a generated tree take effect; Restore restores the project setting (not Disable).</summary>
+        <Fact>
+        Public Sub R09_DirectiveTransitions_And_Restore()
+            For Each mode In AllModes()
+                Dim g = Tree(WithDirectives, "X.Designer.vb")
+                Dim o = Tree(WithDirectives, "Class1.vb")
+                Dim c = Compile({g, o}, mode)
+                Dim pa = WithDirectives.IndexOf("Class A", StringComparison.Ordinal)
+                Dim pb = WithDirectives.IndexOf("Class B", StringComparison.Ordinal)
+                Dim pc = WithDirectives.IndexOf("Class C", StringComparison.Ordinal)
+                Assert.Equal(NullableContextOptions.Disable, NullableContextFacts.ContextAt(c, g, pa, mode))
+                Assert.Equal(NullableContextOptions.Enable, NullableContextFacts.ContextAt(c, g, pb, mode))
+                Assert.Equal(mode, NullableContextFacts.ContextAt(c, g, pc, mode))
+                Assert.Equal(mode, NullableContextFacts.ContextAt(c, o, pa, mode))
+                Assert.Equal(NullableContextOptions.Enable, NullableContextFacts.ContextAt(c, o, pb, mode))
+                Assert.Equal(mode, NullableContextFacts.ContextAt(c, o, pc, mode))
+            Next
+        End Sub
+
+        ''' <summary>R10 HasDirective and the single-argument per-position map are unchanged (G-1 is applied only through ContextAt).</summary>
+        <Fact>
+        Public Sub R10_HasDirective_And_MapUnchanged()
+            Dim g = Tree(Plain, "X.Designer.vb")
+            Dim d = Tree(WithDirectives, "X.Designer.vb")
+            Assert.False(NullableContextFacts.ForTree(g, NullableContextOptions.Enable).HasDirective)
+            Assert.True(NullableContextFacts.ForTree(d, NullableContextOptions.Enable).HasDirective)
+            Assert.Equal(NullableContextOptions.Enable, NullableContextFacts.ForTree(g, NullableContextOptions.Enable).GetContext(1))
+            Dim pa = WithDirectives.IndexOf("Class A", StringComparison.Ordinal)
+            Dim pb = WithDirectives.IndexOf("Class B", StringComparison.Ordinal)
+            Assert.Equal(NullableContextOptions.Enable, NullableContextFacts.ForTree(d, NullableContextOptions.Enable).GetContext(pa))
+            Assert.Equal(NullableContextOptions.Enable, NullableContextFacts.ForTree(d, NullableContextOptions.Disable).GetContext(pb))
+            Assert.Equal(NullableContextOptions.Annotations, NullableContextFacts.ForTree(d, NullableContextOptions.Enable).GetContext(pa, NullableContextOptions.Annotations))
+        End Sub
+
+        ''' <summary>R11 the same tree object reused across compilations with different providers gives per-compilation answers.</summary>
+        <Fact>
+        Public Sub R11_SameTree_DifferentCompilationsAndProviders()
+            Dim t = Tree(Plain, "Class1.vb")
+            Dim cMarked = Compile({t}, NullableContextOptions.Enable, New KindProvider(GeneratedKind.MarkedGenerated))
+            Dim cNot = Compile({t}, NullableContextOptions.Enable, New KindProvider(GeneratedKind.NotGenerated))
+            Dim cNone = Compile({t}, NullableContextOptions.Enable)
+            Assert.Equal(NullableContextOptions.Disable, Initial(cMarked, t, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Enable, Initial(cNot, t, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Enable, Initial(cNone, t, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Disable, Initial(cMarked, t, NullableContextOptions.Enable))
+            Dim g = Tree(Plain, "X.g.vb")
+            Dim gNot = Compile({g}, NullableContextOptions.Enable, New KindProvider(GeneratedKind.NotGenerated))
+            Dim gNone = Compile({g}, NullableContextOptions.Enable)
+            Assert.Equal(NullableContextOptions.Enable, Initial(gNot, g, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Disable, Initial(gNone, g, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Enable, Initial(gNot, g, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R12 changing the tree path or header produces a new tree whose status is recomputed.</summary>
+        <Fact>
+        Public Sub R12_ChangedPathAndHeader()
+            Dim t = Tree(Plain, "Class1.vb")
+            Dim c = Compile({t}, NullableContextOptions.Enable)
+            Assert.Equal(NullableContextOptions.Enable, Initial(c, t, NullableContextOptions.Enable))
+            Dim renamed = t.WithFilePath("Class1.Designer.vb")
+            Dim c2 = c.ReplaceSyntaxTree(t, renamed)
+            Assert.Equal(NullableContextOptions.Disable, Initial(c2, renamed, NullableContextOptions.Enable))
+            Dim headed = t.WithChangedText(t.GetText().WithChanges(New Text.TextChange(New Text.TextSpan(0, 0), "' <auto-generated>" & vbCrLf)))
+            Dim c3 = c.ReplaceSyntaxTree(t, headed)
+            Assert.Equal(NullableContextOptions.Disable, Initial(c3, headed, NullableContextOptions.Enable))
+            Dim back = renamed.WithFilePath("Class1.vb")
+            Dim c4 = c2.ReplaceSyntaxTree(renamed, back)
+            Assert.Equal(NullableContextOptions.Enable, Initial(c4, back, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Enable, Initial(c, t, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R13 concurrent resolution from many threads matches sequential resolution.</summary>
+        <Fact>
+        Public Sub R13_ConcurrentResolution()
+            Dim trees = Enumerable.Range(0, 64).Select(Function(i) Tree(Plain, If(i Mod 2 = 0, "F" & i & ".Designer.vb", "F" & i & ".vb"))).ToArray()
+            Dim c = Compile(trees, NullableContextOptions.Enable)
+            Dim results(trees.Length * 8 - 1) As NullableContextOptions
+            Parallel.For(0, results.Length, Sub(k) results(k) = Initial(c, trees(k Mod trees.Length), NullableContextOptions.Enable))
+            For k = 0 To results.Length - 1
+                Dim expected = If((k Mod trees.Length) Mod 2 = 0, NullableContextOptions.Disable, NullableContextOptions.Enable)
+                Assert.Equal(expected, results(k))
+            Next
+            Dim fresh = Compile(trees, NullableContextOptions.Enable, New KindProvider(GeneratedKind.NotGenerated))
+            Dim results2(trees.Length * 8 - 1) As NullableContextOptions
+            Parallel.For(0, results2.Length, Sub(k) results2(k) = Initial(fresh, trees(k Mod trees.Length), NullableContextOptions.Enable))
+            Assert.All(results2, Sub(r) Assert.Equal(NullableContextOptions.Enable, r))
+        End Sub
+
+        ''' <summary>R14 a compilation change (new options) does not reuse the previous compilation's cached status, and the old compilation keeps its answer.</summary>
+        <Fact>
+        Public Sub R14_CacheIsolation_AcrossCompilationChanges()
+            Dim t = Tree(Plain, "Class1.vb")
+            Dim c1 = Compile({t}, NullableContextOptions.Enable)
+            Assert.Equal(NullableContextOptions.Enable, Initial(c1, t, NullableContextOptions.Enable))
+            Dim c2 = c1.WithOptions(c1.Options.WithSyntaxTreeOptionsProvider(New KindProvider(GeneratedKind.MarkedGenerated)))
+            Assert.Equal(NullableContextOptions.Disable, Initial(c2, t, NullableContextOptions.Enable))
+            Dim c3 = c2.WithOptions(c2.Options.WithSyntaxTreeOptionsProvider(Nothing))
+            Assert.Equal(NullableContextOptions.Enable, Initial(c3, t, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Enable, Initial(c1, t, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Disable, Initial(c2, t, NullableContextOptions.Enable))
+            Dim c4 = c1.AddSyntaxTrees(Tree(Plain, "Other.vb"))
+            Assert.Equal(NullableContextOptions.Enable, Initial(c4, t, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R15 the My template tree is excluded by identity even when the provider marks every tree generated.</summary>
+        <Fact>
+        Public Sub R15_MyTemplate_ExcludedByIdentity()
+            Dim t = Tree(Plain, "Class1.vb")
+            Dim c = Compile({t}, NullableContextOptions.Enable, New KindProvider(GeneratedKind.MarkedGenerated))
+            Dim my = c.MyTemplate
+            Assert.NotNull(my)
+            Assert.True(my.IsEmbeddedOrMyTemplateTree())
+            Assert.Equal(NullableContextOptions.Enable, Initial(c, my, NullableContextOptions.Enable))
+            Assert.Equal(NullableContextOptions.Disable, Initial(c, t, NullableContextOptions.Enable))
+        End Sub
+
+        ''' <summary>R16 embedded runtime trees are excluded by identity even when the provider marks every tree generated.</summary>
+        <Fact>
+        Public Sub R16_EmbeddedRuntime_ExcludedByIdentity()
+            Dim t = Tree(Plain, "Class1.vb")
+            Dim c = Compile({t}, NullableContextOptions.Enable, New KindProvider(GeneratedKind.MarkedGenerated))
+            For Each embedded In {EmbeddedSymbolManager.EmbeddedSyntax, EmbeddedSymbolManager.VbCoreSyntaxTree}
+                Assert.True(embedded.IsEmbeddedOrMyTemplateTree())
+                Assert.Equal(NullableContextOptions.Enable, Initial(c, embedded, NullableContextOptions.Enable))
+                Assert.Equal(NullableContextOptions.Annotations, Initial(c, embedded, NullableContextOptions.Annotations))
+            Next
+        End Sub
+    End Class
+
+End Namespace

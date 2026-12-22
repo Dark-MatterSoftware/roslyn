@@ -4231,7 +4231,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 Return False
             End If
 
-            Dim context = NullableContextFacts.ForTree(node.SyntaxTree, _project).GetContext(node.SpanStart)
+            Dim context = NullableContextFacts.ContextAt(If(_method IsNot Nothing, _method.DeclaringCompilation, Nothing), node.SyntaxTree, node.SpanStart, _project)
             Return (context And NullableContextOptions.Warnings) <> 0
         End Function
 
