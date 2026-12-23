@@ -156,7 +156,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 modifiers:=GenerateModifiers([event], destination, options),
                 identifier:=[event].Name.ToIdentifierToken,
                 parameterList:=Nothing,
-                asClause:=GenerateAsClause([event]),
+                asClause:=GenerateAsClause([event], options),
                 implementsClause:=GenerateImplementsClause([event].ExplicitInterfaceImplementations.FirstOrDefault()))
         End Function
 
@@ -182,9 +182,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
             End Using
         End Function
 
-        Private Function GenerateAsClause([event] As IEventSymbol) As SimpleAsClauseSyntax
+        Private Function GenerateAsClause([event] As IEventSymbol, options As CodeGenerationContextInfo) As SimpleAsClauseSyntax
             ' TODO: Someday support events without as clauses (with parameter lists instead)
-            Return SyntaxFactory.SimpleAsClause([event].Type.GenerateTypeSyntax(compilation:=SignatureCompilationOf([event])))
+            Dim eventCompilation = SignatureCompilationOf([event])
+            Return SyntaxFactory.SimpleAsClause([event].Type.GenerateTypeSyntax(compilation:=eventCompilation, allowNullableReferenceAnnotations:=GetNullableReferenceAnnotationPermission(eventCompilation, options)))
         End Function
 
         Private Function RemoveOptionalOrParamArray(parameter As IParameterSymbol) As IParameterSymbol

@@ -107,7 +107,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
 
             Return SyntaxFactory.SimpleAsClause(
                 AttributeGenerator.GenerateAttributeBlocks(method.GetReturnTypeAttributes(), options),
-                method.ReturnType.GenerateTypeSyntax(compilation:=SignatureCompilationOf(method)))
+                method.ReturnType.GenerateTypeSyntax(
+                    compilation:=SignatureCompilationOf(method),
+                    allowNullableReferenceAnnotations:=GetNullableReferenceAnnotationPermission(SignatureCompilationOf(method), options)))
         End Function
 
         Private Shared Function GenerateHandlesClause(expressions As IList(Of SyntaxNode)) As HandlesClauseSyntax

@@ -12,9 +12,41 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Extensions
 
     Friend Module INamespaceOrTypeSymbolExtensions
         <Extension>
-        Public Function GenerateTypeSyntax(symbol As INamespaceOrTypeSymbol, Optional addGlobal As Boolean = True, Optional compilation As Compilation = Nothing) As TypeSyntax
+        Public Function GenerateTypeSyntax(symbol As INamespaceOrTypeSymbol, Optional addGlobal As Boolean = True, Optional compilation As Compilation = Nothing, Optional allowNullableReferenceAnnotations As Boolean? = Nothing) As TypeSyntax
             Dim effective = If(compilation, SourceCompilationOf(symbol))
-            Return symbol.Accept(TypeSyntaxGeneratorVisitor.Create(addGlobal, effective)).WithAdditionalAnnotations(Simplifier.Annotation)
+            Return symbol.Accept(TypeSyntaxGeneratorVisitor.Create(addGlobal, effective, allowNullableReferenceAnnotations)).WithAdditionalAnnotations(Simplifier.Annotation)
+        End Function
+
+        Friend Function AllowsNullableReferenceAnnotations(compilation As Compilation, destinationTree As SyntaxTree, position As Integer) As Boolean?
+            Dim visualBasic = TryCast(compilation, VisualBasicCompilation)
+            If visualBasic Is Nothing Then
+                Return Nothing
+            End If
+
+            If visualBasic.LanguageVersion < LanguageVersion.VbNext Then
+                Return False
+            End If
+
+            If destinationTree IsNot Nothing Then
+                Dim effectivePosition = Math.Max(position, 0)
+                If visualBasic.ContainsSyntaxTree(destinationTree) Then
+                    Return NullableContextExtensions.AnnotationsEnabled(
+                        visualBasic.GetSemanticModel(destinationTree).GetNullableContext(effectivePosition))
+                End If
+
+                Dim existing = If(
+                    String.IsNullOrEmpty(destinationTree.FilePath),
+                    Nothing,
+                    visualBasic.SyntaxTrees.FirstOrDefault(Function(t) String.Equals(t.FilePath, destinationTree.FilePath, StringComparison.OrdinalIgnoreCase)))
+                Dim targetCompilation = If(
+                    existing IsNot Nothing,
+                    visualBasic.ReplaceSyntaxTree(existing, destinationTree),
+                    visualBasic.AddSyntaxTrees(destinationTree))
+                Return NullableContextExtensions.AnnotationsEnabled(
+                    targetCompilation.GetSemanticModel(destinationTree).GetNullableContext(effectivePosition))
+            End If
+
+            Return Nothing
         End Function
 
         Friend Function SourceCompilationOf(symbol As ISymbol) As Compilation

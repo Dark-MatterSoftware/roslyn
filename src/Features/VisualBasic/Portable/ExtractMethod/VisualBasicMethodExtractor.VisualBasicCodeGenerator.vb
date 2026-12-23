@@ -421,7 +421,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExtractMethod
 
                     Dim initializer = If(initialValue, If(shouldInitializeWithNothing, SyntaxFactory.NothingLiteralExpression(SyntaxFactory.Token(SyntaxKind.NothingKeyword)), Nothing))
 
-                    Dim typeNode = variable.SymbolType.GenerateTypeSyntax(compilation:=SemanticDocument.SemanticModel.Compilation)
+                    Dim allowNullable = NullableContextExtensions.AnnotationsEnabled(
+                        SemanticDocument.SemanticModel.GetNullableContext(SelectionResult.GetFirstTokenInSelection().SpanStart))
+                    Dim typeNode = variable.SymbolType.GenerateTypeSyntax(
+                        compilation:=SemanticDocument.SemanticModel.Compilation,
+                        allowNullableReferenceAnnotations:=allowNullable)
 
                     Dim names = SyntaxFactory.SingletonSeparatedList(SyntaxFactory.ModifiedIdentifier(SyntaxFactory.Identifier(variable.Name)))
                     Dim modifiers = SyntaxFactory.TokenList(SyntaxFactory.Token(SyntaxKind.DimKeyword))

@@ -138,7 +138,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                     SyntaxFactory.SetAccessorStatement() _
                           .WithModifiers(GenerateAccessorModifiers([property], accessor, destination, options)) _
                           .WithParameterList(SyntaxFactory.ParameterList(parameters:=SyntaxFactory.SingletonSeparatedList(
-                            SyntaxFactory.Parameter(identifier:=SyntaxFactory.ModifiedIdentifier("value")).WithAsClause(SyntaxFactory.SimpleAsClause(type:=[property].Type.GenerateTypeSyntax(compilation:=SignatureCompilationOf([property]))))))),
+                            SyntaxFactory.Parameter(identifier:=SyntaxFactory.ModifiedIdentifier("value")).WithAsClause(SyntaxFactory.SimpleAsClause(type:=[property].Type.GenerateTypeSyntax(compilation:=SignatureCompilationOf([property]), allowNullableReferenceAnnotations:=GetNullableReferenceAnnotationPermission(SignatureCompilationOf([property]), options))))))),
                     GenerateAccessorStatements(accessor),
                     SyntaxFactory.EndSetStatement())
             End If
@@ -251,7 +251,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
             Dim attributes = If([property].GetMethod IsNot Nothing,
                                 AttributeGenerator.GenerateAttributeBlocks([property].GetMethod.GetReturnTypeAttributes(), options),
                                 Nothing)
-            Return SyntaxFactory.SimpleAsClause(attributes, [property].Type.GenerateTypeSyntax(compilation:=SignatureCompilationOf([property])))
+            Dim propCompilation = SignatureCompilationOf([property])
+            Return SyntaxFactory.SimpleAsClause(attributes, [property].Type.GenerateTypeSyntax(compilation:=propCompilation, allowNullableReferenceAnnotations:=GetNullableReferenceAnnotationPermission(propCompilation, options)))
         End Function
     End Module
 End Namespace

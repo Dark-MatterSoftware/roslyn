@@ -13,21 +13,23 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Extensions
 
         Private ReadOnly _addGlobal As Boolean
         Private ReadOnly _compilation As Compilation
+        Private ReadOnly _allowNullableReferenceAnnotations As Boolean?
 
         Private Shared ReadOnly AddGlobalInstance As TypeSyntaxGeneratorVisitor = New TypeSyntaxGeneratorVisitor(addGlobal:=True)
         Private Shared ReadOnly NotAddGlobalInstance As TypeSyntaxGeneratorVisitor = New TypeSyntaxGeneratorVisitor(addGlobal:=False)
 
-        Private Sub New(addGlobal As Boolean, Optional compilation As Compilation = Nothing)
+        Private Sub New(addGlobal As Boolean, Optional compilation As Compilation = Nothing, Optional allowNullableReferenceAnnotations As Boolean? = Nothing)
             Me._addGlobal = addGlobal
             Me._compilation = compilation
+            Me._allowNullableReferenceAnnotations = allowNullableReferenceAnnotations
         End Sub
 
-        Public Shared Function Create(addGlobal As Boolean, Optional compilation As Compilation = Nothing) As TypeSyntaxGeneratorVisitor
-            If compilation Is Nothing Then
+        Public Shared Function Create(addGlobal As Boolean, Optional compilation As Compilation = Nothing, Optional allowNullableReferenceAnnotations As Boolean? = Nothing) As TypeSyntaxGeneratorVisitor
+            If compilation Is Nothing AndAlso Not allowNullableReferenceAnnotations.HasValue Then
                 Return If(addGlobal, AddGlobalInstance, NotAddGlobalInstance)
             End If
 
-            Return New TypeSyntaxGeneratorVisitor(addGlobal, compilation)
+            Return New TypeSyntaxGeneratorVisitor(addGlobal, compilation, allowNullableReferenceAnnotations)
         End Function
 
         Public Overrides Function DefaultVisit(node As ISymbol) As TypeSyntax
@@ -254,6 +256,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Extensions
             Dim visualBasic = TryCast(_compilation, VisualBasicCompilation)
             If visualBasic Is Nothing OrElse visualBasic.LanguageVersion <> LanguageVersion.VbNext Then
                 Return False
+            End If
+
+            If _allowNullableReferenceAnnotations.HasValue Then
+                Return _allowNullableReferenceAnnotations.Value
             End If
 
             Return (visualBasic.Options.NullableContext And NullableContextOptions.Annotations) <> 0

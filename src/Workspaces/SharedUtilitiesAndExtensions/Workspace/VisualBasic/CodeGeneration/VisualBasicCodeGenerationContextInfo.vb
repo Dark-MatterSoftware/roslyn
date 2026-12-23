@@ -11,12 +11,28 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
 
         Private ReadOnly _options As VisualBasicCodeGenerationOptions
         Private ReadOnly _service As VisualBasicCodeGenerationService
+        Private ReadOnly _destinationLocation As Location
 
-        Public Sub New(context As CodeGenerationContext, options As VisualBasicCodeGenerationOptions, service As VisualBasicCodeGenerationService)
+        Public Sub New(context As CodeGenerationContext, options As VisualBasicCodeGenerationOptions, service As VisualBasicCodeGenerationService, Optional destinationLocation As Location = Nothing)
             MyBase.New(context)
             _options = options
             _service = service
+            _destinationLocation = destinationLocation
         End Sub
+
+        Public ReadOnly Property DestinationLocation As Location
+            Get
+                Return _destinationLocation
+            End Get
+        End Property
+
+        Public Function WithDestinationLocation(location As Location) As VisualBasicCodeGenerationContextInfo
+            If location Is Nothing OrElse location Is _destinationLocation Then
+                Return Me
+            End If
+
+            Return New VisualBasicCodeGenerationContextInfo(Me.Context, _options, _service, location)
+        End Function
 
         Public Shadows ReadOnly Property Options As VisualBasicCodeGenerationOptions
             Get
@@ -49,7 +65,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
         End Property
 
         Protected Overrides Function WithContextImpl(value As CodeGenerationContext) As CodeGenerationContextInfo
-            Return New VisualBasicCodeGenerationContextInfo(value, _options, _service)
+            Return New VisualBasicCodeGenerationContextInfo(value, _options, _service, _destinationLocation)
         End Function
     End Class
 End Namespace

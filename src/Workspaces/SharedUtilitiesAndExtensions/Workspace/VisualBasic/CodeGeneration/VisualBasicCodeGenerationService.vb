@@ -37,6 +37,39 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
             Return New VisualBasicCodeGenerationContextInfo(context, DirectCast(options, VisualBasicCodeGenerationOptions), Me)
         End Function
 
+        Protected Overrides Function WithDestination(info As VisualBasicCodeGenerationContextInfo, destination As SyntaxNode) As VisualBasicCodeGenerationContextInfo
+            If info Is Nothing OrElse info.DestinationLocation IsNot Nothing Then
+                Return info
+            End If
+
+            Dim location = GetInsertionLocation(destination)
+            Return If(location IsNot Nothing, info.WithDestinationLocation(location), info)
+        End Function
+
+        Private Shared Function GetInsertionLocation(destination As SyntaxNode) As Location
+            If destination Is Nothing OrElse destination.SyntaxTree Is Nothing Then
+                Return Nothing
+            End If
+
+            Dim typeBlock = TryCast(destination, TypeBlockSyntax)
+            If typeBlock IsNot Nothing Then
+                Dim pos = If(typeBlock.EndBlockStatement IsNot Nothing, typeBlock.EndBlockStatement.SpanStart, typeBlock.Span.End)
+                Return Location.Create(destination.SyntaxTree, New Text.TextSpan(pos, 0))
+            End If
+
+            Dim nsBlock = TryCast(destination, NamespaceBlockSyntax)
+            If nsBlock IsNot Nothing Then
+                Dim pos = If(nsBlock.EndNamespaceStatement IsNot Nothing, nsBlock.EndNamespaceStatement.SpanStart, nsBlock.Span.End)
+                Return Location.Create(destination.SyntaxTree, New Text.TextSpan(pos, 0))
+            End If
+
+            If TypeOf destination Is CompilationUnitSyntax Then
+                Return Location.Create(destination.SyntaxTree, New Text.TextSpan(destination.Span.End, 0))
+            End If
+
+            Return Location.Create(destination.SyntaxTree, New Text.TextSpan(destination.SpanStart, 0))
+        End Function
+
         Public Overloads Overrides Function GetDestination(containerNode As SyntaxNode) As CodeGenerationDestination
             Return VisualBasicCodeGenerationHelpers.GetDestination(containerNode)
         End Function
@@ -95,6 +128,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 availableIndices As IList(Of Boolean),
                 cancellationToken As CancellationToken) As TDeclarationNode
             CheckDeclarationNode(Of TypeBlockSyntax)(destinationType)
+            options = WithDestination(options, destinationType)
             Return Cast(Of TDeclarationNode)(AddEventTo(Cast(Of TypeBlockSyntax)(destinationType), [event], options, availableIndices))
         End Function
 
@@ -105,6 +139,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 availableIndices As IList(Of Boolean),
                 cancellationToken As CancellationToken) As TDeclarationNode
             CheckDeclarationNode(Of EnumBlockSyntax, TypeBlockSyntax, CompilationUnitSyntax)(destinationType)
+            options = WithDestination(options, destinationType)
             If TypeOf destinationType Is EnumBlockSyntax Then
                 Return Cast(Of TDeclarationNode)(EnumMemberGenerator.AddEnumMemberTo(Cast(Of EnumBlockSyntax)(destinationType), field, options))
             ElseIf TypeOf destinationType Is TypeBlockSyntax Then
@@ -121,6 +156,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 availableIndices As IList(Of Boolean),
                 cancellationToken As CancellationToken) As TDeclarationNode
             CheckDeclarationNode(Of TypeBlockSyntax, CompilationUnitSyntax)(destinationType)
+            options = WithDestination(options, destinationType)
 
             If TypeOf destinationType Is TypeBlockSyntax Then
                 Return Cast(Of TDeclarationNode)(PropertyGenerator.AddPropertyTo(Cast(Of TypeBlockSyntax)(destinationType), [property], options, availableIndices))
@@ -136,6 +172,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 availableIndices As IList(Of Boolean),
                 cancellationToken As CancellationToken) As TDeclarationNode
             CheckDeclarationNode(Of TypeBlockSyntax, CompilationUnitSyntax, NamespaceBlockSyntax)(destination)
+            options = WithDestination(options, destination)
 
             ' Synthesized methods for properties/events are not things we actually generate 
             ' declarations for.
@@ -209,6 +246,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 parameters As IEnumerable(Of IParameterSymbol),
                 options As VisualBasicCodeGenerationContextInfo,
                 cancellationToken As CancellationToken) As TDeclarationNode
+            options = WithDestination(options, destinationMember)
             Dim methodBlock = TryCast(destinationMember, MethodBlockBaseSyntax)
             Dim methodStatement = If(methodBlock IsNot Nothing,
                                      methodBlock.BlockStatement,
@@ -659,16 +697,18 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
             End Using
         End Function
 
-        Private Shared Function UpdateSimpleAsClause(asClause As SimpleAsClauseSyntax, newType As ITypeSymbol) As SimpleAsClauseSyntax
-            Dim newTypeSyntax = newType.GenerateTypeSyntax().
+        Private Shared Function UpdateSimpleAsClause(asClause As SimpleAsClauseSyntax, newType As ITypeSymbol, options As VisualBasicCodeGenerationContextInfo) As SimpleAsClauseSyntax
+            Dim comp = SourceCompilationOf(newType)
+            Dim newTypeSyntax = newType.GenerateTypeSyntax(compilation:=comp, allowNullableReferenceAnnotations:=GetNullableReferenceAnnotationPermission(comp, options)).
                 WithLeadingTrivia(asClause.GetLeadingTrivia()).
                 WithTrailingTrivia(asClause.GetTrailingTrivia())
 
             Return DirectCast(asClause, SimpleAsClauseSyntax).WithType(newTypeSyntax)
         End Function
 
-        Private Shared Function UpdateAsClause(asClause As AsClauseSyntax, newType As ITypeSymbol) As AsClauseSyntax
-            Dim newTypeSyntax = newType.GenerateTypeSyntax().
+        Private Shared Function UpdateAsClause(asClause As AsClauseSyntax, newType As ITypeSymbol, options As VisualBasicCodeGenerationContextInfo) As AsClauseSyntax
+            Dim comp = SourceCompilationOf(newType)
+            Dim newTypeSyntax = newType.GenerateTypeSyntax(compilation:=comp, allowNullableReferenceAnnotations:=GetNullableReferenceAnnotationPermission(comp, options)).
                 WithLeadingTrivia(asClause.GetLeadingTrivia()).
                 WithTrailingTrivia(asClause.GetTrailingTrivia())
 
@@ -698,55 +738,57 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 Return declaration
             End If
 
+            options = WithDestination(options, declaration)
+
             Select Case syntaxNode.Kind
                 Case SyntaxKind.SubStatement, SyntaxKind.FunctionStatement
                     Dim methodStatementSyntax = DirectCast(syntaxNode, MethodStatementSyntax)
-                    Dim newAsClause = UpdateSimpleAsClause(methodStatementSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateSimpleAsClause(methodStatementSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(methodStatementSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.DeclareSubStatement, SyntaxKind.DeclareFunctionStatement
                     Dim declareStatementSyntax = DirectCast(syntaxNode, DeclareStatementSyntax)
-                    Dim newAsClause = UpdateSimpleAsClause(declareStatementSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateSimpleAsClause(declareStatementSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(declareStatementSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.DelegateSubStatement, SyntaxKind.DelegateFunctionStatement
                     Dim delegateStatementSyntax = DirectCast(syntaxNode, DelegateStatementSyntax)
-                    Dim newAsClause = UpdateSimpleAsClause(delegateStatementSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateSimpleAsClause(delegateStatementSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(delegateStatementSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.EventStatement
                     Dim eventStatementSyntax = DirectCast(syntaxNode, EventStatementSyntax)
-                    Dim newAsClause = UpdateSimpleAsClause(eventStatementSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateSimpleAsClause(eventStatementSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(eventStatementSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.OperatorStatement
                     Dim operatorStatementSyntax = DirectCast(syntaxNode, OperatorStatementSyntax)
-                    Dim newAsClause = UpdateSimpleAsClause(operatorStatementSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateSimpleAsClause(operatorStatementSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(operatorStatementSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.PropertyStatement
                     Dim propertyStatementSyntax = DirectCast(syntaxNode, PropertyStatementSyntax)
-                    Dim newAsClause = UpdateAsClause(propertyStatementSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateAsClause(propertyStatementSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(propertyStatementSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.VariableDeclarator
                     Dim variableDeclaratorSyntax = DirectCast(syntaxNode, VariableDeclaratorSyntax)
-                    Dim newAsClause = UpdateAsClause(variableDeclaratorSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateAsClause(variableDeclaratorSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(variableDeclaratorSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.Parameter
                     Dim parameterSyntax = DirectCast(syntaxNode, ParameterSyntax)
-                    Dim newAsClause = UpdateSimpleAsClause(parameterSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateSimpleAsClause(parameterSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(parameterSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.CatchStatement
                     Dim catchStatementSyntax = DirectCast(syntaxNode, CatchStatementSyntax)
-                    Dim newAsClause = UpdateSimpleAsClause(catchStatementSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateSimpleAsClause(catchStatementSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(catchStatementSyntax.WithAsClause(newAsClause))
 
                 Case SyntaxKind.FunctionLambdaHeader, SyntaxKind.SubLambdaHeader
                     Dim lambdaHeaderSyntax = DirectCast(syntaxNode, LambdaHeaderSyntax)
-                    Dim newAsClause = UpdateSimpleAsClause(lambdaHeaderSyntax.AsClause, newType)
+                    Dim newAsClause = UpdateSimpleAsClause(lambdaHeaderSyntax.AsClause, newType, options)
                     Return Cast(Of TDeclarationNode)(lambdaHeaderSyntax.WithAsClause(newAsClause))
 
                 Case Else

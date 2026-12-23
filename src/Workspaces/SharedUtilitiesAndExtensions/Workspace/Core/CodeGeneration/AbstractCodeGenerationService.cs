@@ -242,7 +242,7 @@ internal abstract partial class AbstractCodeGenerationService<TCodeGenerationCon
         var oldDocument = context.Solution.GetRequiredDocument(destinationTree);
 
         var codeGenOptions = await oldDocument.GetCodeGenerationOptionsAsync(cancellationToken).ConfigureAwait(false);
-        var info = GetInfo(context.Context, codeGenOptions, destinationDeclaration.SyntaxTree.Options);
+        var info = WithDestination(GetInfo(context.Context, codeGenOptions, destinationDeclaration.SyntaxTree.Options), destinationDeclaration);
 
         var transformedDeclaration = declarationTransform(destinationDeclaration, info, availableIndices, cancellationToken);
 
@@ -266,6 +266,9 @@ internal abstract partial class AbstractCodeGenerationService<TCodeGenerationCon
         return newDocument;
     }
 
+    protected virtual TCodeGenerationContextInfo WithDestination(TCodeGenerationContextInfo info, SyntaxNode destination)
+        => info;
+
     protected TDeclarationNode AddMembers<TDeclarationNode>(
         TDeclarationNode destination,
         IEnumerable<ISymbol> members,
@@ -274,6 +277,8 @@ internal abstract partial class AbstractCodeGenerationService<TCodeGenerationCon
         CancellationToken cancellationToken)
         where TDeclarationNode : SyntaxNode
     {
+        info = WithDestination(info, destination);
+
         var membersList = members.ToList();
         if (membersList.Count > 1)
         {

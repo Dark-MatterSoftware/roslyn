@@ -40,7 +40,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
 
             Dim generator = options.Generator
             Dim effectiveCompilation = If(compilation, SourceCompilationOf(parameter))
-            If parameter.Type.IsArrayType() AndAlso Not KeepsArrayAnnotationOnType(parameter.Type, effectiveCompilation) Then
+            Dim allowNullable = GetNullableReferenceAnnotationPermission(effectiveCompilation, options)
+            If parameter.Type.IsArrayType() AndAlso Not KeepsArrayAnnotationOnType(parameter.Type, effectiveCompilation, allowNullable) Then
                 Dim arrayType = DirectCast(parameter.Type, IArrayTypeSymbol)
                 Dim elementType = arrayType.ElementType
 
@@ -54,14 +55,14 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                         GenerateAttributeBlocks(parameter.GetAttributes(), options),
                         GenerateModifiers(parameter, seenOptional),
                         parameter.Name.ToModifiedIdentifier.WithArrayBounds(argumentList),
-                        SyntaxFactory.SimpleAsClause(type:=elementType.GenerateTypeSyntax(compilation:=effectiveCompilation)),
+                        SyntaxFactory.SimpleAsClause(type:=elementType.GenerateTypeSyntax(compilation:=effectiveCompilation, allowNullableReferenceAnnotations:=allowNullable)),
                         GenerateEqualsValue(generator, parameter, seenOptional))
                 End If
             End If
 
             Dim asClause = If(parameter.Type Is Nothing,
                                Nothing,
-                               SyntaxFactory.SimpleAsClause(type:=parameter.Type.GenerateTypeSyntax(compilation:=effectiveCompilation)))
+                               SyntaxFactory.SimpleAsClause(type:=parameter.Type.GenerateTypeSyntax(compilation:=effectiveCompilation, allowNullableReferenceAnnotations:=allowNullable)))
             Return SyntaxFactory.Parameter(
                 GenerateAttributeBlocks(parameter.GetAttributes(), options),
                 GenerateModifiers(parameter, seenOptional),
@@ -75,12 +76,19 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
         ''' identifier cannot carry that annotation, so such a parameter keeps its array type in the As clause.
         ''' Legacy Visual Basic and annotations off keep the existing identifier form.
         ''' </summary>
-        Private Shared Function KeepsArrayAnnotationOnType(type As ITypeSymbol, compilation As Compilation) As Boolean
+        Private Shared Function KeepsArrayAnnotationOnType(type As ITypeSymbol, compilation As Compilation, Optional allowNullableReferenceAnnotations As Boolean? = Nothing) As Boolean
             Dim visualBasic = TryCast(compilation, VisualBasicCompilation)
-            Return type.NullableAnnotation = NullableAnnotation.Annotated AndAlso
-                visualBasic IsNot Nothing AndAlso
-                visualBasic.LanguageVersion = LanguageVersion.VbNext AndAlso
-                (visualBasic.Options.NullableContext And NullableContextOptions.Annotations) <> 0
+            If type.NullableAnnotation <> NullableAnnotation.Annotated OrElse
+               visualBasic Is Nothing OrElse
+               visualBasic.LanguageVersion <> LanguageVersion.VbNext Then
+                Return False
+            End If
+
+            If allowNullableReferenceAnnotations.HasValue Then
+                Return allowNullableReferenceAnnotations.Value
+            End If
+
+            Return (visualBasic.Options.NullableContext And NullableContextOptions.Annotations) <> 0
         End Function
 
         Private Shared Function GenerateModifiers(parameter As IParameterSymbol, seenOptional As Boolean) As SyntaxTokenList

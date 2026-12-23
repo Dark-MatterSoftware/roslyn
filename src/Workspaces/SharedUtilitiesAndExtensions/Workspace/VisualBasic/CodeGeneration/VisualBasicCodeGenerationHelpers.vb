@@ -229,5 +229,33 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
             End If
             Return Nothing
         End Function
+
+        Friend Function GetNullableReferenceAnnotationPermission(compilation As Compilation, options As CodeGenerationContextInfo) As Boolean?
+            If options Is Nothing OrElse compilation Is Nothing Then
+                Return Nothing
+            End If
+
+            Dim afterLoc = options.Context.AfterThisLocation
+            If afterLoc IsNot Nothing AndAlso afterLoc.IsInSource Then
+                Return AllowsNullableReferenceAnnotations(compilation, afterLoc.SourceTree, afterLoc.SourceSpan.End)
+            End If
+
+            Dim beforeLoc = options.Context.BeforeThisLocation
+            If beforeLoc IsNot Nothing AndAlso beforeLoc.IsInSource Then
+                Return AllowsNullableReferenceAnnotations(compilation, beforeLoc.SourceTree, beforeLoc.SourceSpan.Start)
+            End If
+
+            Dim vbOptions = TryCast(options, VisualBasicCodeGenerationContextInfo)
+            If vbOptions IsNot Nothing AndAlso vbOptions.DestinationLocation IsNot Nothing AndAlso vbOptions.DestinationLocation.IsInSource Then
+                Return AllowsNullableReferenceAnnotations(compilation, vbOptions.DestinationLocation.SourceTree, vbOptions.DestinationLocation.SourceSpan.Start)
+            End If
+
+            Dim contextLoc = options.Context.ContextLocation
+            If contextLoc IsNot Nothing AndAlso contextLoc.IsInSource Then
+                Return AllowsNullableReferenceAnnotations(compilation, contextLoc.SourceTree, contextLoc.SourceSpan.Start)
+            End If
+
+            Return Nothing
+        End Function
     End Module
 End Namespace

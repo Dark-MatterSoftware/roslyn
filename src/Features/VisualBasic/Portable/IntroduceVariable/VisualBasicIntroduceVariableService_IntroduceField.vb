@@ -40,10 +40,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.IntroduceVariable
             Else
                 Dim oldCompilationUnit = DirectCast(document.Root, CompilationUnitSyntax)
                 Dim newCompilationUnit = Rewrite(document, expression, newQualifiedName, document, oldCompilationUnit, allOccurrences, cancellationToken)
-                Dim newFieldDeclaration = CreateFieldDeclaration(
-                    document, oldTypeDeclaration, newNameToken, expression, allOccurrences, isConstant, cancellationToken)
-
                 Dim insertionIndex = If(isConstant, DetermineConstantInsertPosition(oldCompilationUnit.Members, newCompilationUnit.Members), DetermineFieldInsertPosition(oldCompilationUnit.Members, newCompilationUnit.Members))
+                Dim insertionPosition = If(insertionIndex < oldCompilationUnit.Members.Count, oldCompilationUnit.Members(insertionIndex).SpanStart, oldCompilationUnit.Span.End)
+                Dim newFieldDeclaration = CreateFieldDeclaration(
+                    document, oldTypeDeclaration, newNameToken, expression, allOccurrences, isConstant, insertionPosition, cancellationToken)
 
                 Dim newRoot = newCompilationUnit.WithMembers(
                     newCompilationUnit.Members.Insert(insertionIndex, newFieldDeclaration))
@@ -77,8 +77,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.IntroduceVariable
             Dim insertionIndex = GetFieldInsertionIndex(isConstant, oldTypeBlock, newTypeDeclaration, cancellationToken)
             Dim destination As SyntaxNode = oldTypeBlock
 
+            Dim insertionPosition = If(
+                insertionIndex < oldTypeBlock.Members.Count,
+                oldTypeBlock.Members(insertionIndex).SpanStart,
+                If(oldTypeBlock.EndBlockStatement IsNot Nothing, oldTypeBlock.EndBlockStatement.SpanStart, oldTypeBlock.Span.End))
             Dim newFieldDeclaration = CreateFieldDeclaration(
-                document, oldTypeBlock, newNameToken, expression, allOccurrences, isConstant, cancellationToken)
+                document, oldTypeBlock, newNameToken, expression, allOccurrences, isConstant, insertionPosition, cancellationToken)
             Dim finalTypeDeclaration = InsertMember(newTypeDeclaration, newFieldDeclaration, insertionIndex)
 
             oldToNewTypeBlockMap(oldTypeBlock) = finalTypeDeclaration
@@ -198,22 +202,66 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.IntroduceVariable
                 expression As ExpressionSyntax,
                 allOccurrences As Boolean,
                 isConstant As Boolean,
+                insertionPosition As Integer,
                 cancellationToken As CancellationToken) As FieldDeclarationSyntax
 
             Dim matches = FindMatches(document, expression, document, {oldTypeDeclaration}, allOccurrences, cancellationToken)
 
             Dim trimmedExpression = expression.WithoutTrailingTrivia().WithoutLeadingTrivia()
+            Dim allowNullable = NullableContextExtensions.AnnotationsEnabled(
+                document.SemanticModel.GetNullableContext(insertionPosition))
+            Dim fieldType = ResolveFieldTypeSymbol(document, expression, allowNullable, cancellationToken)
             Return SyntaxFactory.FieldDeclaration(
                     Nothing,
                     MakeFieldModifiers(matches, isConstant, inScript:=oldTypeDeclaration Is Nothing, inModule:=oldTypeDeclaration.Kind = SyntaxKind.ModuleBlock),
                     SyntaxFactory.SingletonSeparatedList(
                         SyntaxFactory.VariableDeclarator(
                             SyntaxFactory.SingletonSeparatedList(SyntaxFactory.ModifiedIdentifier(newNameToken.WithAdditionalAnnotations(RenameAnnotation.Create()))),
-                            asClause:=SyntaxFactory.SimpleAsClause(GetTypeSymbol(document, expression, cancellationToken).GenerateTypeSyntax(compilation:=document.SemanticModel.Compilation)),
+                            asClause:=SyntaxFactory.SimpleAsClause(fieldType.GenerateTypeSyntax(compilation:=document.SemanticModel.Compilation, allowNullableReferenceAnnotations:=allowNullable)),
                             initializer:=SyntaxFactory.EqualsValue(value:=trimmedExpression)))) _
                     .WithAppendedTrailingTrivia(SyntaxFactory.ElasticMarker) _
                     .WithAdditionalAnnotations(Formatter.Annotation)
 
+        End Function
+
+        Private Shared Function ResolveFieldTypeSymbol(
+                document As SemanticDocument,
+                expression As ExpressionSyntax,
+                allowNullable As Boolean,
+                cancellationToken As CancellationToken) As ITypeSymbol
+
+            Dim typeSymbol = GetTypeSymbol(document, expression, cancellationToken)
+            If Not allowNullable OrElse
+               typeSymbol Is Nothing OrElse
+               typeSymbol.IsValueType OrElse
+               typeSymbol.NullableAnnotation <> NullableAnnotation.None Then
+                Return typeSymbol
+            End If
+
+            ' InitializerSemanticModel does not capture expression flow state (LC-1G.4c captures bound method
+            ' blocks only). When GetTypeInfo has no top-level nullability, preserve the declared nullable
+            ' annotation from the referenced symbol when it matches the expression type.
+            Dim symbol = document.SemanticModel.GetSymbolInfo(expression.WalkDownParentheses(), cancellationToken).Symbol
+            Dim declaredType As ITypeSymbol = Nothing
+            If TypeOf symbol Is IMethodSymbol Then
+                declaredType = DirectCast(symbol, IMethodSymbol).ReturnType
+            ElseIf TypeOf symbol Is IPropertySymbol Then
+                declaredType = DirectCast(symbol, IPropertySymbol).Type
+            ElseIf TypeOf symbol Is IFieldSymbol Then
+                declaredType = DirectCast(symbol, IFieldSymbol).Type
+            ElseIf TypeOf symbol Is IParameterSymbol Then
+                declaredType = DirectCast(symbol, IParameterSymbol).Type
+            ElseIf TypeOf symbol Is ILocalSymbol Then
+                declaredType = DirectCast(symbol, ILocalSymbol).Type
+            End If
+
+            If declaredType IsNot Nothing AndAlso
+               declaredType.NullableAnnotation = NullableAnnotation.Annotated AndAlso
+               SymbolEqualityComparer.Default.Equals(declaredType, typeSymbol) Then
+                Return typeSymbol.WithNullableAnnotation(NullableAnnotation.Annotated)
+            End If
+
+            Return typeSymbol
         End Function
 
         Private Shared Function MakeFieldModifiers(expressions As IEnumerable(Of ExpressionSyntax),

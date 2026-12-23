@@ -27,8 +27,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.IntroduceVariable
 
             Dim modifier = If(isConstant, SyntaxFactory.Token(SyntaxKind.ConstKeyword), SyntaxFactory.Token(SyntaxKind.DimKeyword))
             Dim type = GetTypeSymbol(document, expression, cancellationToken)
+            Dim allowNullable = NullableContextExtensions.AnnotationsEnabled(
+                document.SemanticModel.GetNullableContext(expression.SpanStart))
             Dim asClause = If(type.ContainsAnonymousType(), Nothing,
-                               SyntaxFactory.SimpleAsClause(type.GenerateTypeSyntax(compilation:=document.SemanticModel.Compilation)))
+                               SyntaxFactory.SimpleAsClause(type.GenerateTypeSyntax(
+                                   compilation:=document.SemanticModel.Compilation,
+                                   allowNullableReferenceAnnotations:=allowNullable)))
 
             Dim declarationStatement = SyntaxFactory.LocalDeclarationStatement(
                 modifiers:=SyntaxFactory.TokenList(modifier),

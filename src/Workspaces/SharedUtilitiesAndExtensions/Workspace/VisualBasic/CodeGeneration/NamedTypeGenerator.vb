@@ -141,7 +141,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.CodeGeneration
                 typeParameterList:=GenerateTypeParameterList(namedType),
                 parameterList:=ParameterGenerator.GenerateParameterList(invokeMethod.Parameters, options, SignatureCompilationOf(invokeMethod)),
                 asClause:=If(invokeMethod.ReturnsVoid, Nothing,
-                             SyntaxFactory.SimpleAsClause(invokeMethod.ReturnType.GenerateTypeSyntax(compilation:=SignatureCompilationOf(invokeMethod)))))
+                             SyntaxFactory.SimpleAsClause(invokeMethod.ReturnType.GenerateTypeSyntax(compilation:=SignatureCompilationOf(invokeMethod), allowNullableReferenceAnnotations:=GetNullableReferenceAnnotationPermission(SignatureCompilationOf(invokeMethod), options)))))
         End Function
 
         Private Function GenerateEnumDeclaration(namedType As INamedTypeSymbol, options As CodeGenerationContextInfo) As StatementSyntax
