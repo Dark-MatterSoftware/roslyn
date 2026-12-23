@@ -645,7 +645,71 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
         End Function
 
         Friend Overrides Function GetMissingAssemblyIdentities(diagnostic As Diagnostic, linqLibrary As AssemblyIdentity) As ImmutableArray(Of AssemblyIdentity)
-            Return GetMissingAssemblyIdentitiesHelper(CType(diagnostic.Code, ERRID), diagnostic.Arguments, Me.Compilation.GlobalNamespace, linqLibrary)
+            Dim code = CType(diagnostic.Code, ERRID)
+            If code = ERRID.ERR_MissingRuntimeHelper Then
+                Return GetMissingVisualBasicRuntimeIdentities()
+            End If
+
+            Return GetMissingAssemblyIdentitiesHelper(code, diagnostic.Arguments, Me.Compilation.GlobalNamespace, linqLibrary)
+        End Function
+
+        Private Function GetMissingVisualBasicRuntimeIdentities() As ImmutableArray(Of AssemblyIdentity)
+            Dim builder = ArrayBuilder(Of AssemblyIdentity).GetInstance()
+            Dim sawVbCoreRef = False
+            Dim sawVbRef = False
+            Dim isCoreClr = CaseInsensitiveComparison.Equals(Me.Compilation.Assembly.CorLibrary.Identity.Name, "System.Private.CoreLib")
+
+            For Each pair In Me.Compilation.GetBoundReferenceManager().GetReferencedAssemblies()
+                Dim assembly = TryCast(pair.Value, AssemblySymbol)
+                If assembly Is Nothing Then
+                    Continue For
+                End If
+
+                If CaseInsensitiveComparison.Equals(assembly.Identity.Name, "System.Runtime") Then
+                    isCoreClr = True
+                End If
+
+                For Each [module] In assembly.Modules
+                    For Each referencedIdentity In [module].ReferencedAssemblies
+                        If CaseInsensitiveComparison.Equals(referencedIdentity.Name, MicrosoftVisualBasicCoreIdentity.Name) Then
+                            If Not builder.Contains(referencedIdentity) Then
+                                builder.Add(referencedIdentity)
+                            End If
+                            sawVbCoreRef = True
+                        ElseIf CaseInsensitiveComparison.Equals(referencedIdentity.Name, MicrosoftVisualBasicIdentity.Name) Then
+                            If Not builder.Contains(referencedIdentity) Then
+                                builder.Add(referencedIdentity)
+                            End If
+                            sawVbRef = True
+                        ElseIf CaseInsensitiveComparison.Equals(referencedIdentity.Name, "System.Runtime") Then
+                            isCoreClr = True
+                        End If
+                    Next
+                Next
+            Next
+
+            If sawVbCoreRef Then
+                If Not builder.Contains(MicrosoftVisualBasicCoreIdentity) Then
+                    builder.Add(MicrosoftVisualBasicCoreIdentity)
+                End If
+                If Not builder.Contains(MicrosoftVisualBasicIdentity) Then
+                    builder.Add(MicrosoftVisualBasicIdentity)
+                End If
+            ElseIf sawVbRef Then
+                If Not builder.Contains(MicrosoftVisualBasicIdentity) Then
+                    builder.Add(MicrosoftVisualBasicIdentity)
+                End If
+                If Not builder.Contains(MicrosoftVisualBasicCoreIdentity) Then
+                    builder.Add(MicrosoftVisualBasicCoreIdentity)
+                End If
+            ElseIf isCoreClr Then
+                builder.Add(MicrosoftVisualBasicCoreIdentity)
+                builder.Add(MicrosoftVisualBasicIdentity)
+            Else
+                builder.Add(MicrosoftVisualBasicIdentity)
+            End If
+
+            Return builder.ToImmutableAndFree()
         End Function
 
         ''' <remarks>

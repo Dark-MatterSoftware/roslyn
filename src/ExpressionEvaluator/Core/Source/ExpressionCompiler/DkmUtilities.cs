@@ -112,9 +112,13 @@ namespace Microsoft.CodeAnalysis.ExpressionEvaluator
                 try
                 {
                     ptr = getMetaDataBytesPtrFunction(missingAssemblyIdentity, out size);
-                    Debug.Assert(size > 0);
                 }
                 catch (Exception e) when (DkmExceptionUtilities.IsBadOrMissingMetadataException(e))
+                {
+                    continue;
+                }
+
+                if (ptr == IntPtr.Zero || size == 0)
                 {
                     continue;
                 }
@@ -126,7 +130,20 @@ namespace Microsoft.CodeAnalysis.ExpressionEvaluator
                 }
 
                 builder ??= ArrayBuilder<MetadataBlock>.GetInstance();
-                builder.Add(block);
+                var alreadyAdded = false;
+                foreach (var existing in builder)
+                {
+                    if (existing.ModuleId.Equals(block.ModuleId))
+                    {
+                        alreadyAdded = true;
+                        break;
+                    }
+                }
+
+                if (!alreadyAdded)
+                {
+                    builder.Add(block);
+                }
             }
 
             return builder == null ? ImmutableArray<MetadataBlock>.Empty : builder.ToImmutableAndFree();

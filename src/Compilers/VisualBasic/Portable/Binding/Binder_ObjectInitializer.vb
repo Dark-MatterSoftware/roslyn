@@ -1078,7 +1078,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
             Dim anonymousType = TryCast(receiver.Type, AnonymousTypeManager.AnonymousTypePublicSymbol)
             If anonymousType IsNot Nothing AndAlso Compilation.LanguageVersion >= LanguageVersion.VbNext Then
-                Return BindAnonymousTypeWithCopy(node, receiver, anonymousType, diagnostics)
+                Return BindAnonymousTypeWithCopy(node, receiver, anonymousType, StaticCast(Of PropertySymbol).From(anonymousType.Properties), metadataConstructor:=Nothing, diagnostics)
+            End If
+
+            If recordType IsNot Nothing AndAlso Compilation.LanguageVersion >= LanguageVersion.VbNext Then
+                Dim metadataAnonymousConstructor As MethodSymbol = Nothing
+                Dim metadataAnonymousProperties As ImmutableArray(Of PropertySymbol) = Nothing
+                If TryGetMetadataAnonymousTypeShape(recordType, metadataAnonymousConstructor, metadataAnonymousProperties) Then
+                    Return BindAnonymousTypeWithCopy(node, receiver, recordType, metadataAnonymousProperties, metadataAnonymousConstructor, diagnostics)
+                End If
             End If
 
             If recordType Is Nothing OrElse Not recordType.IsRecord Then
@@ -1248,14 +1256,116 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         ''' with the listed properties set and the others read from the original. The original is evaluated first,
         ''' then the listed values in the order they are written, and .Name in a value reads the original.
         ''' </summary>
+        ''' <summary>
+        ''' Recognizes a metadata-defined Visual Basic anonymous type template (such as a debuggee local's
+        ''' type loaded from PE metadata during expression evaluation) using Roslyn's generated-name parser,
+        ''' CompilerGeneratedAttribute, and the 1-to-1 constructor-parameter-to-property shape.
+        ''' </summary>
+        Private Function TryGetMetadataAnonymousTypeShape(
+            namedType As NamedTypeSymbol,
+            ByRef constructor As MethodSymbol,
+            ByRef properties As ImmutableArray(Of PropertySymbol)
+        ) As Boolean
+            constructor = Nothing
+            properties = Nothing
+
+            If namedType.TypeKind <> TypeKind.Class OrElse
+               Not namedType.IsNotInheritable OrElse
+               namedType.ContainingType IsNot Nothing OrElse
+               namedType.ContainingNamespace Is Nothing OrElse
+               Not namedType.ContainingNamespace.IsGlobalNamespace Then
+                Return False
+            End If
+
+            Dim peDefinition = TryCast(namedType.OriginalDefinition, Microsoft.CodeAnalysis.VisualBasic.Symbols.Metadata.PE.PENamedTypeSymbol)
+            If peDefinition Is Nothing Then
+                Return False
+            End If
+
+            If GeneratedNameParser.GetKind(peDefinition.Name) <> GeneratedNameKind.AnonymousType Then
+                Return False
+            End If
+
+            Dim compilerGeneratedAttrType = Compilation.GetWellKnownType(WellKnownType.System_Runtime_CompilerServices_CompilerGeneratedAttribute)
+            Dim hasCompilerGenerated = False
+            For Each attr In peDefinition.GetAttributes()
+                If attr.AttributeClass IsNot Nothing AndAlso
+                   TypeSymbol.Equals(attr.AttributeClass, compilerGeneratedAttrType, TypeCompareKind.ConsiderEverything) Then
+                    hasCompilerGenerated = True
+                    Exit For
+                End If
+            Next
+
+            If Not hasCompilerGenerated Then
+                Return False
+            End If
+
+            Dim candidateCtor As MethodSymbol = Nothing
+            For Each ctor In namedType.InstanceConstructors
+                If ctor.ParameterCount = namedType.Arity AndAlso ctor.DeclaredAccessibility = Accessibility.Public Then
+                    If candidateCtor IsNot Nothing Then
+                        Return False
+                    End If
+                    candidateCtor = ctor
+                End If
+            Next
+
+            If candidateCtor Is Nothing Then
+                Return False
+            End If
+
+            Dim matchedProperties = ArrayBuilder(Of PropertySymbol).GetInstance(candidateCtor.ParameterCount)
+            Dim seenNames = New HashSet(Of String)(CaseInsensitiveComparison.Comparer)
+            For Each param In candidateCtor.Parameters
+                Dim matchedProp As PropertySymbol = Nothing
+                For Each member In namedType.GetMembers(param.Name)
+                    Dim prop = TryCast(member, PropertySymbol)
+                    If prop IsNot Nothing AndAlso
+                       Not prop.IsShared AndAlso
+                       prop.DeclaredAccessibility = Accessibility.Public AndAlso
+                       prop.ParameterCount = 0 AndAlso
+                       prop.GetMethod IsNot Nothing AndAlso
+                       TypeSymbol.Equals(prop.Type, param.Type, TypeCompareKind.ConsiderEverything) Then
+                        If matchedProp IsNot Nothing Then
+                            matchedProperties.Free()
+                            Return False
+                        End If
+                        matchedProp = prop
+                    End If
+                Next
+
+                If matchedProp Is Nothing OrElse Not seenNames.Add(matchedProp.Name) Then
+                    matchedProperties.Free()
+                    Return False
+                End If
+
+                matchedProperties.Add(matchedProp)
+            Next
+
+            ' Ensure the type has no extra public instance properties outside the constructor parameters.
+            For Each member In namedType.GetMembers()
+                Dim prop = TryCast(member, PropertySymbol)
+                If prop IsNot Nothing AndAlso Not prop.IsShared AndAlso prop.DeclaredAccessibility = Accessibility.Public Then
+                    If Not seenNames.Contains(prop.Name) Then
+                        matchedProperties.Free()
+                        Return False
+                    End If
+                End If
+            Next
+
+            constructor = candidateCtor
+            properties = matchedProperties.ToImmutableAndFree()
+            Return True
+        End Function
+
         Private Function BindAnonymousTypeWithCopy(
             node As WithExpressionSyntax,
             receiver As BoundExpression,
-            anonymousType As AnonymousTypeManager.AnonymousTypePublicSymbol,
+            anonymousType As NamedTypeSymbol,
+            properties As ImmutableArray(Of PropertySymbol),
+            metadataConstructor As MethodSymbol,
             diagnostics As BindingDiagnosticBag
         ) As BoundExpression
-
-            Dim properties = anonymousType.Properties
             Dim original As LocalSymbol = New SynthesizedLocal(ContainingMember, anonymousType, SynthesizedLocalKind.LoweringTemp)
             Dim locals = ArrayBuilder(Of LocalSymbol).GetInstance()
             Dim sideEffects = ArrayBuilder(Of BoundExpression).GetInstance()
@@ -1328,13 +1438,26 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                 End If
             Next
 
-            Dim creation = New BoundAnonymousTypeCreationExpression(
-                node,
-                Nothing,
-                ImmutableArray(Of BoundAnonymousTypePropertyAccess).Empty,
-                values.AsImmutableOrNull(),
-                anonymousType,
-                hasErrors).MakeCompilerGenerated()
+            Dim creation As BoundExpression
+            If metadataConstructor IsNot Nothing Then
+                creation = New BoundObjectCreationExpression(
+                    node,
+                    metadataConstructor,
+                    Nothing,
+                    values.AsImmutableOrNull(),
+                    BitVector.Null,
+                    Nothing,
+                    anonymousType,
+                    hasErrors:=hasErrors).MakeCompilerGenerated()
+            Else
+                creation = New BoundAnonymousTypeCreationExpression(
+                    node,
+                    Nothing,
+                    ImmutableArray(Of BoundAnonymousTypePropertyAccess).Empty,
+                    values.AsImmutableOrNull(),
+                    anonymousType,
+                    hasErrors).MakeCompilerGenerated()
+            End If
 
             ' The new anonymous type value stands for the With expression.
             Return New BoundSequence(
