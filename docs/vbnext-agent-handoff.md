@@ -2,6 +2,16 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — IDE-3C overall closed with qualifications (December 22, 2026)
+
+This section supersedes the December 22, 2026 IDE-3C MI-1-IDE section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release, and Preview 5 remains blocked.
+
+On December 22, 2026 (t581u), Donny accepted the t580u MI-1-IDE closure, publication, and IDE-3C closure-readiness assessment, and formally accepted IDE-3C overall as closed with qualifications within its approved engineering and verification scope, at `a7af42f3478bd27613c6626bdf4fa228adc894bc`. The accepted technical IDE-3C work comprises the H1–H3 Stable host work, Phase B, the G1-S6 live designer verification, G-1 overall, and MI-1-IDE.
+
+Final IDE-3C dispositions (t581u): PKG-1 (`FormsPreviewerPackage`) is accepted as an unverified IDE-3C qualification and is not classified as verified. F56-B1 is accepted as a historical static-scan qualification; the limitation involving the December 10 merged `devenv.exe.config` is preserved, and verification of the current merged configuration is not claimed. F52-R1 is accepted as an offline extension-registration verification qualification; the distinction between inferred registration and independently verified registration is preserved. F30-K1 is carried forward as a mandatory IDE-4 deliverable: an executable and verified rollback procedure is required before public Visual Studio distribution; rollback is not represented as currently executable or verified, and separate authorization is required before any intervening deployment that depends on rollback readiness. O-4/O-5, the partial-method oblivious-boundary documentation, are carried forward as separate outstanding documentation obligations outside IDE-3C closure and are not written.
+
+G-1 overall and MI-1-IDE remain closed with qualifications. Every earlier qualification, exception, unresolved discrepancy, and outstanding obligation is preserved, including the MI-1-IDE `c10` runtime-unverified branch coverage qualification, `F17-E1/O-2`, the loaded-provenance limitations, the qualified G1-S6 acceptance, and the forced-shutdown exceptions. Finding 1 and API-1 remain open and are Preview 5 blockers. F57-P1 remains unsatisfied. The six IDE-3B carry-forward obligations and the H1–H3 deferred items remain as recorded. IDE-3D, IDE-3E and IDE-4 are not started. The IDE-3C final acceptance records are in [vbnext-vb030-syntax.md](vbnext-vb030-syntax.md#ide-3c-final-acceptance-records). Every other outstanding obligation, historical qualification, exception, and unresolved discrepancy recorded below remains as recorded.
+
 ## Current status — IDE-3C MI-1-IDE closed with qualifications; IDE-3C open (December 22, 2026)
 
 This section supersedes the December 22, 2026 IDE-3C G-1 section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release, and Preview 5 remains blocked.

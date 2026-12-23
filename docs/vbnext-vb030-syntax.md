@@ -640,3 +640,20 @@ On December 22, 2026 (t580u), Donny accepted the t579u MI-1-IDE verification rep
 - Preserved historical evidence and qualifications: all earlier historical evidence and qualifications are preserved, including `F17-E1/O-2` (`NullableFrameworkReflectionTests`).
 
 G-1 overall remains closed with qualifications (t578u); PKG-1 (`FormsPreviewerPackage`) remains unverified and carried forward to IDE-3C for final disposition; loaded-provenance limitations remain permanent historical qualifications; O-4/O-5 remain separate outstanding obligations. IDE-3C remains open. Finding 1 remains open and requires disposition before Preview 5. Finding 2 is closed with qualifications. F57-P1 remains unsatisfied. API-1 remains outstanding. Preview 4 remains the current preview release, and Preview 5 remains blocked.
+
+### IDE-3C final acceptance records
+
+On December 22, 2026 (t581u), Donny accepted the t580u MI-1-IDE closure, publication, and IDE-3C closure-readiness assessment and formally accepted IDE-3C overall as closed with qualifications within its approved engineering and verification scope. This record supersedes the earlier status sentences above that say IDE-3C remains open; those records are unchanged.
+
+- Accepted basis. The t580u IDE-3C closure-readiness assessment, accepted in t581u, found the technical IDE-3C work complete and accepted with qualifications: the H1–H3 Stable host work, Phase B, the G1-S6 live designer verification, G-1 overall, and MI-1-IDE. What remained was owner disposition, not further verification.
+- G-1 overall remains closed with qualifications (t578u), and MI-1-IDE remains closed with qualifications (t580u).
+
+Final IDE-3C dispositions (t581u):
+
+- PKG-1 (`FormsPreviewerPackage`) is accepted as an unverified IDE-3C qualification. `FormsPreviewerPackage` is not classified as verified.
+- F56-B1 is accepted as a historical static-scan qualification. The limitation involving the December 10 merged `devenv.exe.config` is preserved. Verification of the current merged configuration is not claimed.
+- F52-R1 is accepted as an offline extension-registration verification qualification. The distinction between inferred registration and independently verified registration is preserved.
+- F30-K1 is carried forward as a mandatory IDE-4 deliverable. An executable and verified rollback procedure is required before public Visual Studio distribution. Rollback is not represented as currently executable or verified. Separate authorization is required before any intervening deployment that depends on rollback readiness.
+- O-4/O-5, the partial-method oblivious-boundary documentation, are carried forward as separate outstanding documentation obligations outside IDE-3C closure. They are not written here.
+
+This closure preserves every earlier qualification, exception, unresolved discrepancy, and outstanding obligation, including the MI-1-IDE `c10` runtime-unverified branch coverage qualification, `F17-E1/O-2`, the loaded-provenance limitations, the qualified G1-S6 acceptance, and the forced-shutdown exceptions. G-1 overall and MI-1-IDE remain closed with qualifications. Finding 1 and API-1 remain open and are Preview 5 blockers. Finding 2 is closed with qualifications. F57-P1 remains unsatisfied. The six IDE-3B carry-forward obligations and the H1–H3 deferred items are preserved. Preview 4 remains the current preview release, and Preview 5 remains blocked.
