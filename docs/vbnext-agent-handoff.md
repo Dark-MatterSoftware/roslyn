@@ -2,6 +2,16 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — IDE-3C G-1 overall closed with qualifications; IDE-3C open (December 22, 2026)
+
+This section supersedes the December 10, 2026 IDE-3C H1–H3 section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release, and Preview 5 remains blocked.
+
+On December 22, 2026 (t578u), Donny formally accepted G-1 overall as closed with qualifications. The generated-code nullable context decision (G-1) is implemented on `vbnext/main`: `c3a53304e97e` (documentation `0856c78f83ea`), with the OBL-G1-SM and OBL-G1-WS corrections `6809e64650e1` and `df893b8c964b` (documentation `e9d0e161576d`). OBL-G1-SM and OBL-G1-WS were owner-accepted and closed by Donny in t575u within the approved implementation scope. The DesignerGenerated constructor asymmetry decision (K-1+K-3) is accepted documentation guidance, recorded in [Designer-generated constructors](vbnext-vb030-syntax.md#designer-generated-constructors); it is not a compiler change. The December 10 outstanding-obligations entry below that calls these two decisions "neither implemented" is historical and is superseded for current status by this section.
+
+Qualifications of the closure: PKG-1 (FormsPreviewerPackage) is accepted as an unverified G-1 qualification and carried forward to IDE-3C for final disposition; PKG-1 remains unverified. The loaded-provenance limitations are accepted as permanent historical qualifications, consistent with t565u and the WF-8 qualified closure. O-4/O-5, the partial-method oblivious-boundary documentation, remain separate outstanding obligations and are not written.
+
+IDE-3C remains open. Finding 1 remains open and requires disposition before Preview 5. F57-P1 remains unsatisfied. API-1 remains outstanding. MI-1-IDE remains to be resolved before IDE-3C closure and Preview 5. The final G-1 acceptance records and the preserved qualifications are in [vbnext-vb030-syntax.md](vbnext-vb030-syntax.md#final-g-1-acceptance-records). Every other outstanding obligation, historical qualification, exception, and unresolved discrepancy recorded below remains as recorded.
+
 ## Current status — IDE-3C H1–H3 Stable host work formally closed; IDE-3C open (December 10, 2026)
 
 This section supersedes the IDE-3B closure section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release.
