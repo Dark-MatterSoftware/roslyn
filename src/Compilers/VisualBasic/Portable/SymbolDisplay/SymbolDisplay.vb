@@ -73,13 +73,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
                                          format As SymbolDisplayFormat,
                                          minimal As Boolean) As String
             Dim builder = ArrayBuilder(Of SymbolDisplayPart).GetInstance()
-
-            PopulateDisplayParts(builder, symbol, semanticModel, position, format, minimal)
-
-            Dim result = builder.ToDisplayString()
-            builder.Free()
-
-            Return result
+            Try
+                PopulateDisplayParts(builder, symbol, semanticModel, position, format, minimal)
+                Return builder.ToDisplayString()
+            Finally
+                builder.Free()
+            End Try
         End Function
 
         ''' <summary>
@@ -152,15 +151,17 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             Dim visitor = SymbolDisplayVisitor.GetInstance(builder, FormatWithNullableReferenceModifier(format), semanticModelOpt, positionOpt)
-            symbol.Accept(visitor)
+            Try
+                symbol.Accept(visitor)
 
-            If TypeOf symbol Is INamedTypeSymbol AndAlso
-                DirectCast(symbol, INamedTypeSymbol).IsExtension Then
+                If TypeOf symbol Is INamedTypeSymbol AndAlso
+                    DirectCast(symbol, INamedTypeSymbol).IsExtension Then
 
-                visitor.AddExtensionMarkerName(DirectCast(symbol, INamedTypeSymbol))
-            End If
-
-            visitor.Free()
+                    visitor.AddExtensionMarkerName(DirectCast(symbol, INamedTypeSymbol))
+                End If
+            Finally
+                visitor.Free()
+            End Try
         End Sub
 
         ''' <summary>
