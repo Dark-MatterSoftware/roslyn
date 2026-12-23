@@ -42,6 +42,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
         Private ReadOnly _inScopeHoistedLocalSlots As ImmutableSortedSet(Of Integer)
         Private ReadOnly _methodDebugInfo As MethodDebugInfo(Of TypeSymbol, LocalSymbol)
         Private ReadOnly _parseOptions As VisualBasicParseOptions
+        Private ReadOnly _nullableContext As NullableContextOptions
 
         Private Sub New(
             methodContextReuseConstraints As MethodContextReuseConstraints?,
@@ -51,7 +52,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             locals As ImmutableArray(Of LocalSymbol),
             inScopeHoistedLocalSlots As ImmutableSortedSet(Of Integer),
             methodDebugInfo As MethodDebugInfo(Of TypeSymbol, LocalSymbol),
-            Optional parseOptions As VisualBasicParseOptions = Nothing)
+            Optional parseOptions As VisualBasicParseOptions = Nothing,
+            Optional nullableContext As NullableContextOptions = NullableContextOptions.Disable)
 
             Me.MethodContextReuseConstraints = methodContextReuseConstraints
             Me.Compilation = compilation
@@ -61,6 +63,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             _inScopeHoistedLocalSlots = inScopeHoistedLocalSlots
             _methodDebugInfo = methodDebugInfo
             _parseOptions = If(parseOptions, SyntaxHelpers.ParseOptions)
+            _nullableContext = nullableContext
         End Sub
 
         ' Debugger-specific: CompileExpression copies Vb.Next array slices (including nested) via <>ArraySliceCopy
@@ -84,6 +87,36 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                 recorded = tryGetLanguageVersion(1)
             End If
             Return recorded
+        End Function
+
+        ''' <summary>
+        ''' The nullable context option recorded in the portable PDB of the method's version, falling back to the
+        ''' module's baseline PDB (version 1) when an Edit and Continue delta PDB records no compilation options.
+        ''' Returns <see cref="NullableContextOptions.Disable"/> when absent, unparseable, or not defined, or when the
+        ''' evaluation language version is below <see cref="LanguageVersion.VbNext"/>.
+        ''' </summary>
+        Friend Shared Function GetRecordedNullableContext(
+            parseOptions As VisualBasicParseOptions,
+            tryGetNullableContext As Func(Of Integer, String),
+            methodVersion As Integer) As NullableContextOptions
+
+            If parseOptions Is Nothing OrElse parseOptions.LanguageVersion < LanguageVersion.VbNext Then
+                Return NullableContextOptions.Disable
+            End If
+
+            Dim recorded = tryGetNullableContext(methodVersion)
+            If recorded Is Nothing AndAlso methodVersion > 1 Then
+                recorded = tryGetNullableContext(1)
+            End If
+
+            Dim parsed As NullableContextOptions = NullableContextOptions.Disable
+            If Not String.IsNullOrEmpty(recorded) AndAlso
+                [Enum].TryParse(recorded, ignoreCase:=True, parsed) AndAlso
+                [Enum].IsDefined(GetType(NullableContextOptions), parsed) Then
+                Return parsed
+            End If
+
+            Return NullableContextOptions.Disable
         End Function
 
         ''' <summary>
@@ -217,6 +250,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             ' The module's portable PDB records the language version it was compiled with, so a module built with vbnext
             ' evaluates vbnext expressions.
             Dim parseOptions = SyntaxHelpers.GetParseOptions(GetRecordedLanguageVersion(Function(version) PdbCompilationOptions.TryGetLanguageVersion(symReader, version), methodVersion))
+            Dim nullableContext = GetRecordedNullableContext(
+                parseOptions,
+                Function(version) PdbCompilationOptions.TryGetNullableContextOptions(symReader, version),
+                methodVersion)
 
             Return New EvaluationContext(
                 New MethodContextReuseConstraints(moduleId, methodToken, methodVersion, reuseSpan),
@@ -226,7 +263,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                 localsBuilder.ToImmutableAndFree(),
                 inScopeHoistedLocalSlots,
                 debugInfo,
-                parseOptions)
+                parseOptions,
+                nullableContext)
         End Function
 
         Private Shared Function GetInScopeHoistedLocalSlots(allLocalNames As ImmutableArray(Of String)) As ImmutableSortedSet(Of Integer)
@@ -378,7 +416,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                 _methodDebugInfo,
                 withSyntax,
                 _parseOptions,
-                useArraySliceLoop)
+                useArraySliceLoop,
+                _nullableContext)
         End Function
 
         Friend Overrides Function CompileExpression(

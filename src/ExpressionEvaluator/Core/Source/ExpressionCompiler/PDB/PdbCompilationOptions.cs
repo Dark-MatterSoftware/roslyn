@@ -24,6 +24,12 @@ namespace Microsoft.CodeAnalysis.ExpressionEvaluator
             => TryGetValue(symReader, methodVersion, CompilationOptionNames.LanguageVersion);
 
         /// <summary>
+        /// The nullable context option the module was compiled with, as the compiler records it, or null.
+        /// </summary>
+        public static string? TryGetNullableContextOptions(object? symReader, int methodVersion)
+            => TryGetValue(symReader, methodVersion, CompilationOptionNames.Nullable);
+
+        /// <summary>
         /// The value of <paramref name="name"/> in the compilation options of the PDB that <paramref name="symReader"/>
         /// reads, or null when the PDB is not portable, records no compilation options, or cannot be read.
         /// </summary>

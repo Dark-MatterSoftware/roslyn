@@ -810,6 +810,9 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             ' LanguageVersion should already be mapped to an effective version at this point
             Debug.Assert(LanguageVersion.MapSpecifiedToEffectiveVersion() = LanguageVersion)
             WriteValue(builder, CompilationOptionNames.LanguageVersion, LanguageVersion.ToDisplayString())
+            If LanguageVersion >= LanguageVersion.VbNext AndAlso Options.NullableContext <> NullableContextOptions.Disable Then
+                WriteValue(builder, CompilationOptionNames.Nullable, Options.NullableContext.ToString())
+            End If
             WriteValue(builder, CompilationOptionNames.Checked, Options.CheckOverflow.ToString())
             WriteValue(builder, CompilationOptionNames.OptionStrict, Options.OptionStrict.ToString())
             WriteValue(builder, CompilationOptionNames.OptionInfer, Options.OptionInfer.ToString())

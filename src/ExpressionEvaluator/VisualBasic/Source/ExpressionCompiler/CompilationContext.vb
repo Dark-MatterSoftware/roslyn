@@ -67,7 +67,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             methodDebugInfo As MethodDebugInfo(Of TypeSymbol, LocalSymbol),
             withSyntax As Boolean,
             parseOptions As VisualBasicParseOptions,
-            useArraySliceLoop As Boolean)
+            useArraySliceLoop As Boolean,
+            Optional nullableContext As NullableContextOptions = NullableContextOptions.Disable)
 
             _useArraySliceLoop = useArraySliceLoop
             _currentFrame = currentFrame
@@ -97,6 +98,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             ' be created for us.
             If defaultNamespaceName IsNot Nothing AndAlso TryParseDottedName(defaultNamespaceName, Nothing) Then
                 compilation = compilation.WithOptions(compilation.Options.WithRootNamespace(defaultNamespaceName))
+            End If
+
+            If nullableContext <> NullableContextOptions.Disable AndAlso
+                parseOptions IsNot Nothing AndAlso
+                parseOptions.LanguageVersion >= LanguageVersion.VbNext Then
+                compilation = compilation.WithOptions(compilation.Options.WithNullableContext(nullableContext))
             End If
 
             If compilation Is originalCompilation Then
