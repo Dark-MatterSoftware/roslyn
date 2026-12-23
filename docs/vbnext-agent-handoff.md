@@ -2,6 +2,16 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — IDE-3C MI-1-IDE closed with qualifications; IDE-3C open (December 22, 2026)
+
+This section supersedes the December 22, 2026 IDE-3C G-1 section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release, and Preview 5 remains blocked.
+
+On December 22, 2026 (t580u), Donny formally accepted MI-1-IDE as closed with qualifications within its established scope, accepting the t579u verification report at `c0b6ca57d9b381274261c31b1e1585804ba55c53`: 17 fresh test executions (4,895 passed, 0 failed, 54 not run across applicable `net10.0` / `net10.0-windows` and `net472` targets), fresh build provenance for all 30 recorded assemblies, the previously accepted standalone MI-1 compiler verification and metadata scan (`84ec028092c1`), and the malformed-metadata assessment with 12 of 12 supplemental PE tests passing.
+
+Qualifications of the MI-1-IDE closure: `c10` (binary-patched `NullableAttribute` with a malformed base token triggering the `BadImageFormatException` catch branch in `IsValueTypeWithoutDeclaredBaseResolution`) is retained as an explicitly documented runtime-unverified branch coverage qualification; the code-path assessment is accepted without representing it as direct runtime verification, and no additional `c10` test or production correction is authorized. All preserved historical evidence and qualifications remain intact, including `F17-E1/O-2` (`NullableFrameworkReflectionTests`).
+
+G-1 overall remains closed with qualifications (t578u), with PKG-1 (`FormsPreviewerPackage`) unverified and carried forward to IDE-3C for final disposition, loaded-provenance limitations accepted as permanent historical qualifications, and O-4/O-5 remaining separate outstanding obligations. IDE-3C remains open. Finding 1 remains open and requires disposition before Preview 5. F57-P1 remains unsatisfied. API-1 remains outstanding. The MI-1-IDE acceptance records and preserved qualifications are in [vbnext-vb030-syntax.md](vbnext-vb030-syntax.md#mi-1-ide-acceptance-records). Every other outstanding obligation, historical qualification, exception, and unresolved discrepancy recorded below remains as recorded.
+
 ## Current status — IDE-3C G-1 overall closed with qualifications; IDE-3C open (December 22, 2026)
 
 This section supersedes the December 10, 2026 IDE-3C H1–H3 section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release, and Preview 5 remains blocked.
