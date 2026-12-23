@@ -3590,7 +3590,7 @@ _Default:
         End Function
 
         Public NotOverridable Overrides Function GetNullableContext(position As Integer) As NullableContext
-            Return NullableContext.Disabled Or NullableContext.ContextInherited
+            Return NullableContextFacts.GetNullableContext(Me.Compilation, Me.SyntaxTree, position)
         End Function
 #End Region
 

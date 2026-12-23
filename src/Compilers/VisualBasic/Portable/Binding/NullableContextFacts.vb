@@ -21,11 +21,13 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Private ReadOnly _project As NullableContextOptions
         Private ReadOnly _positions As Integer()
         Private ReadOnly _contexts As NullableContextOptions()
+        Private ReadOnly _inherited As Boolean()
 
-        Private Sub New(project As NullableContextOptions, positions As Integer(), contexts As NullableContextOptions())
+        Private Sub New(project As NullableContextOptions, positions As Integer(), contexts As NullableContextOptions(), inherited As Boolean())
             _project = project
             _positions = positions
             _contexts = contexts
+            _inherited = inherited
         End Sub
 
         Public ReadOnly Property HasDirective As Boolean
@@ -58,10 +60,21 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         ''' directive contexts are unchanged; <c>Restore</c> still means the project setting.
         ''' </summary>
         Public Function GetContext(position As Integer, initial As NullableContextOptions) As NullableContextOptions
+            Dim inherited As Boolean = False
+            Return GetContext(position, initial, inherited)
+        End Function
+
+        ''' <summary>
+        ''' Context at <paramref name="position"/> when the tree starts in <paramref name="initial"/> (G-1), along with
+        ''' whether the effective context is inherited (before any directive or after <c>#Nullable Restore</c>).
+        ''' </summary>
+        Public Function GetContext(position As Integer, initial As NullableContextOptions, ByRef inherited As Boolean) As NullableContextOptions
             Dim context = initial
+            inherited = True
             For i = 0 To _positions.Length - 1
                 If _positions(i) <= position Then
                     context = _contexts(i)
+                    inherited = _inherited(i)
                 Else
                     Exit For
                 End If
@@ -73,25 +86,26 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         Private Shared Function Create(tree As SyntaxTree, project As NullableContextOptions) As NullableContextMap
             Dim positions As New List(Of Integer)()
             Dim contexts As New List(Of NullableContextOptions)()
-            Collect(tree.GetRoot(), project, positions, contexts)
-            Return New NullableContextMap(project, positions.ToArray(), contexts.ToArray())
+            Dim inherited As New List(Of Boolean)()
+            Collect(tree.GetRoot(), project, positions, contexts, inherited)
+            Return New NullableContextMap(project, positions.ToArray(), contexts.ToArray(), inherited.ToArray())
         End Function
 
-        Private Shared Sub Collect(node As SyntaxNode, project As NullableContextOptions, positions As List(Of Integer), contexts As List(Of NullableContextOptions))
-            CollectTrivia(node.GetLeadingTrivia(), project, positions, contexts)
-            CollectTrivia(node.GetTrailingTrivia(), project, positions, contexts)
+        Private Shared Sub Collect(node As SyntaxNode, project As NullableContextOptions, positions As List(Of Integer), contexts As List(Of NullableContextOptions), inherited As List(Of Boolean))
+            CollectTrivia(node.GetLeadingTrivia(), project, positions, contexts, inherited)
+            CollectTrivia(node.GetTrailingTrivia(), project, positions, contexts, inherited)
 
             For Each child In node.ChildNodesAndTokens()
                 If child.IsNode Then
-                    Collect(child.AsNode(), project, positions, contexts)
+                    Collect(child.AsNode(), project, positions, contexts, inherited)
                 Else
-                    CollectTrivia(child.GetLeadingTrivia(), project, positions, contexts)
-                    CollectTrivia(child.GetTrailingTrivia(), project, positions, contexts)
+                    CollectTrivia(child.GetLeadingTrivia(), project, positions, contexts, inherited)
+                    CollectTrivia(child.GetTrailingTrivia(), project, positions, contexts, inherited)
                 End If
             Next
         End Sub
 
-        Private Shared Sub CollectTrivia(triviaList As SyntaxTriviaList, project As NullableContextOptions, positions As List(Of Integer), contexts As List(Of NullableContextOptions))
+        Private Shared Sub CollectTrivia(triviaList As SyntaxTriviaList, project As NullableContextOptions, positions As List(Of Integer), contexts As List(Of NullableContextOptions), inherited As List(Of Boolean))
             For Each trivia In triviaList
                 If trivia.Kind = SyntaxKind.DisabledTextTrivia Then
                     Continue For
@@ -99,10 +113,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
 
                 If trivia.Kind = SyntaxKind.NullableDirectiveTrivia Then
                     Dim directive = DirectCast(trivia.GetStructure(), NullableDirectiveTriviaSyntax)
-                    Dim setting = ContextOf(directive.SettingKeyword.ValueText, project)
+                    Dim settingText = directive.SettingKeyword.ValueText
+                    Dim setting = ContextOf(settingText, project)
                     If setting.HasValue Then
                         positions.Add(trivia.SpanStart)
                         contexts.Add(setting.Value)
+                        inherited.Add(String.Equals(settingText, "Restore", StringComparison.OrdinalIgnoreCase))
                     End If
                 End If
             Next
@@ -162,6 +178,34 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
         ''' </summary>
         Public Function ContextAt(compilation As VisualBasicCompilation, tree As SyntaxTree, position As Integer, project As NullableContextOptions) As NullableContextOptions
             Return ForTree(tree, project).GetContext(position, InitialContext(compilation, tree, project))
+        End Function
+
+        ''' <summary>
+        ''' Public <see cref="NullableContext"/> at <paramref name="position"/> of <paramref name="tree"/>.
+        ''' Preserves exact legacy behavior for language versions below <see cref="LanguageVersion.VbNext"/>.
+        ''' </summary>
+        Public Function GetNullableContext(compilation As VisualBasicCompilation, tree As SyntaxTree, position As Integer) As NullableContext
+            If compilation Is Nothing OrElse tree Is Nothing OrElse compilation.LanguageVersion < LanguageVersion.VbNext Then
+                Return NullableContext.Disabled Or NullableContext.ContextInherited
+            End If
+
+            Dim project = compilation.Options.NullableContextOptions
+            Dim initial = InitialContext(compilation, tree, project)
+            Dim inherited As Boolean = False
+            Dim effective = ForTree(tree, project).GetContext(position, initial, inherited)
+
+            Dim result = NullableContext.Disabled
+            If (effective And NullableContextOptions.Warnings) <> 0 Then
+                result = result Or NullableContext.WarningsEnabled
+            End If
+            If (effective And NullableContextOptions.Annotations) <> 0 Then
+                result = result Or NullableContext.AnnotationsEnabled
+            End If
+            If inherited Then
+                result = result Or NullableContext.ContextInherited
+            End If
+
+            Return result
         End Function
 
         ''' <summary>
