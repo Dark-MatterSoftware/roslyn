@@ -2,6 +2,18 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — IDE-3D automated remediation accepted and published; IDE-3D open (December 23, 2026)
+
+This section supersedes the December 22, 2026 IDE-3D corrections section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release, and Preview 5 remains blocked.
+
+On December 23, 2026 (t594u, resumed under t595u after a connectivity interruption), Donny accepted t592u and t593u as the completed automated remediation evidence for the IDE-3D live findings, subject to the recorded qualifications, and authorized publication. The remediation was published in one atomic commit, `382919fd07c9d4462a9515896868ae9b2ffd10dc`, containing the five production files and both regression test files. This documentation commit records the acceptance, publication, and qualifications.
+
+Dispositions (t594u): LF-1, the automated correction and executed-value regression coverage are accepted; live Concord metadata retrieval remains unverified, and the synthetic `Microsoft.VisualBasic.Core` test assembly qualification is preserved. LF-2, the emitted IL and CLR execution evidence is accepted; the live discrepancy remains open, and no workaround or host-limitation classification is authorized. LF-3, the automated correction is accepted. LF-4, the automated correction is accepted; live Watch expansion and its causal relationship to side-effect classification remain unverified. The Select Case BC30095 observation is retained. The existing property-getter side-effect classification limitation is retained as pre-existing behavior, with no scope expansion authorized.
+
+Evidence: t591u consolidated findings in `Evidence\IDEIntegration\IDE-3D\ide3d-session2-consolidation-t591u`; t592u remediation evidence in `ide3d-remediation-t592u`; t593u completion record in `ide3d-remediation-completion-t593u`; and the t594u correction record for the t593u description of the intermediate pass1 failures in `ide3d-remediation-publication-t594u`. The t593u and t592u reports are preserved unmodified. Accepted automated verification, reused without rerunning unchanged suites: targeted remediation 10/10 and full Visual Basic ExpressionCompiler 494/494 (t593u); Visual Basic ResultProvider 124/124, affected compiler emit 55/55 on net472 and net10.0, and C# expression evaluator MissingAssemblyTests 27/27 (t592u).
+
+Remaining obligations: live re-verification of LF-1, LF-2, LF-3, and LF-4 together requires a separately authorized Release build, host shutdown and update resolution, and controlled deployment. The LF-2 live discrepancy remains open. The Visual Studio shutdown and pending update decision remains pending. IDE-3D remains open, and both original live sessions remain not accepted. Finding 1 and API-1 remain Preview 5 blockers. t561u remains paused. The detailed record is in [vbnext-vb030-syntax.md](vbnext-vb030-syntax.md#ide-3d-acceptance-and-publication-records).
+
 ## Current status — IDE-3D corrections accepted and published; IDE-3D open (December 22, 2026)
 
 This section supersedes the December 22, 2026 IDE-3C overall closure section below for what is current; that section and every earlier record are unchanged. Preview 4 (`1.0.0-preview.4`) remains the current preview release, and Preview 5 remains blocked.
