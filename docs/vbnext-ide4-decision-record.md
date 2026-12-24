@@ -44,3 +44,19 @@
 - **Preview 4 remains Current.**
 - **Preview 5 remains Blocked** on separate non-IDE-4 blockers (**Finding 1**, **API-1**, **F57-P1**).
 - **`t561u` remains paused.**
+---
+
+## 3. Stage 2 Closure, Permanent VSIX Versioning & Compatibility Verification (`t635u`) `[OWNER-DECISION / VERIFIED]`
+
+- **Permanent VSIX Versioning Policy (`t635u`):** `Major.Minor.Patch.Revision` shared across all five packages (`0..65535` per part):
+  - Preview `1..9000` -> `Major.Minor.Patch.N` (current `1.0.0-preview.4` -> `1.0.0.4`)
+  - Release Candidate `1..999` -> `Major.Minor.Patch.(9000 + N)` (`9001..9999`)
+  - Stable -> `Major.Minor.Patch.10000`
+  - Revision `0` and revisions `> 10000` are permanently reserved and rejected.
+  - Changed public release artifacts require an appropriate product version increment (no same-version repack or hotfix revision scheme; published release artifacts are immutable).
+  - Unreleased development builds use `<ProductVersion>-dev.<shortSha>` (e.g., `1.0.0-preview.4-dev.91296de8`) with full commit provenance, source-tree status, and `inventoryDigest`, preserving accurate source-package provenance even when independent-build input VSIX container hashes prevent outer ZIP equality.
+- **Disposable-Hive Compatibility Test (`18.0_63d3154bVbNextT635`, VS `18.13.12503.80`) `[VERIFIED]`:**
+  - All 5 `1.0.0.4` extensions registered in `ExtensionManager\EnabledExtensions` under `Extensions\Dark Matter Software\VB.Next *\1.0.0.4`.
+  - In-box Roslyn (`5.13.0.2658003`) effectively excluded: `ExcludedDirectories.lst` excluded all 3 `CommonExtensions\Microsoft\VBCSharp\*` directories; `devenv.exe.config` bound `54` codeBases to `Dark Matter Software\VB.Next *\1.0.0.4` and `0` to in-box Roslyn; MEF `Default.catalogs` composed `26` assemblies from `Dark Matter Software\VB.Next *\1.0.0.4` and `0` from in-box Roslyn.
+  - Deployed `VB.Next Compilers\1.0.0.4\vbc.exe` compiled and executed VB.Next nullable reference type syntax under `/langversion:vbnext /nullable:enable`; `0` Roslyn/VB.Next package-load errors; MEF `Default.err` matched accepted `VbNextStable` parity (`46` optional ExternalAccess lines); `0` writes into VS Program Files; owned disposable hive safely removed afterward.
+- **Stage 3 Installer Handoff Note:** Stage 3 (not yet authorized) must explicitly handle downgrade-by-version migration from legacy `Extensions\Microsoft\Roslyn *\42.42.42.4242424` to `Extensions\Dark Matter Software\VB.Next *\<version>`, register all 5 extensions in `ExtensionManager\EnabledExtensions`, and continue using `inventoryDigest` (never VSIX version alone) for upgrade/rollback identity.

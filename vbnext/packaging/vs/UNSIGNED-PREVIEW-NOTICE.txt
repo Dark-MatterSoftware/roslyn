@@ -1,0 +1,25 @@
+VB.Next Visual Studio Preview — Unsigned Distribution Notice
+============================================================
+
+VB.Next is an independent community effort by Dark Matter Software.
+It is NOT affiliated with, endorsed by, or supported by Microsoft.
+
+UNSIGNED PREVIEW DISCLOSURE
+- The binaries, Visual Studio extensions (VSIX payloads), and scripts in this
+  preview distribution are UNSIGNED.
+- No Authenticode or VSIX publisher certificate has been applied to this
+  preview release.
+- The companion .sha256 file and bundle-manifest.json provide SHA-256
+  INTEGRITY verification only; they do not establish cryptographic publisher
+  signing.
+- Windows SmartScreen, PowerShell execution policy, or Visual Studio
+  extension prompts may warn that this package is unsigned.
+- Future signing (Authenticode / VSIX) remains subject to formal review
+  before any stable release.
+
+ISOLATION & SUPPORT
+- This preview targets an isolated Visual Studio root-suffix hive (VbNext)
+  and is not intended for installation into your ordinary Visual Studio hive.
+- Report VB.Next issues at:
+  https://github.com/Dark-MatterSoftware/roslyn/issues
+- Do not report VB.Next issues to Microsoft.
