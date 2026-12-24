@@ -60,3 +60,39 @@
   - In-box Roslyn (`5.13.0.2658003`) effectively excluded: `ExcludedDirectories.lst` excluded all 3 `CommonExtensions\Microsoft\VBCSharp\*` directories; `devenv.exe.config` bound `54` codeBases to `Dark Matter Software\VB.Next *\1.0.0.4` and `0` to in-box Roslyn; MEF `Default.catalogs` composed `26` assemblies from `Dark Matter Software\VB.Next *\1.0.0.4` and `0` from in-box Roslyn.
   - Deployed `VB.Next Compilers\1.0.0.4\vbc.exe` compiled and executed VB.Next nullable reference type syntax under `/langversion:vbnext /nullable:enable`; `0` Roslyn/VB.Next package-load errors; MEF `Default.err` matched accepted `VbNextStable` parity (`46` optional ExternalAccess lines); `0` writes into VS Program Files; owned disposable hive safely removed afterward.
 - **Stage 3 Installer Handoff Note:** Stage 3 (not yet authorized) must explicitly handle downgrade-by-version migration from legacy `Extensions\Microsoft\Roslyn *\42.42.42.4242424` to `Extensions\Dark Matter Software\VB.Next *\<version>`, register all 5 extensions in `ExtensionManager\EnabledExtensions`, and continue using `inventoryDigest` (never VSIX version alone) for upgrade/rollback identity.
+### 3.1 Stage 2 Closure Qualifications & Mandatory Stage 3 Integration Carry-Over (t636u) [OWNER-DECISION / VERIFIED]
+
+The following qualifications from t635u are explicitly recorded for Stage 2 closure and carried into Stage 3:
+
+1. **Intermediate MEF Discovery Failure vs. Final Configuration ([VERIFIED]):** During t635u Pass 2 (before registering the five 1.0.0.4 extensions in ExtensionManager\EnabledExtensions), ComponentModelCache\Microsoft.VisualStudio.Default.err reached 3,407,188 B with Microsoft.CodeAnalysis.Workspaces FileNotFoundException failures because in-box Roslyn was excluded while per-user VB.Next extensions were not yet enabled. After explicit VSRegEdit.exe registration in Pass 3, Default.err dropped to 71,199 B (46 optional ExternalAccess lines, matching accepted VbNextStable parity).
+2. **Failed IDE Project Build (BC2014) Carried as Mandatory Stage 3 Requirement ([VERIFIED]):** In t635u, headless devenv /RootSuffix VbNextT635 VbNextT635Smoke.vbproj /Build failed with "vbc : error BC2014: the value 'vbnext' is invalid for option 'langversion'" (devenv-build-out.txt) because RoslynHive was not set in the process environment and the hive-scoped MSBuild ImportBefore files were not yet written before the first headless build, causing MSBuild to select VS's in-box C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\Roslyn\vbc.exe (5.13.0-1.26580.3). This is NOT an accepted permanent limitation; Stage 3 must resolve MSBuild/compiler routing and verify an IDE project build using /langversion:vbnext.
+3. **Configured Bindings vs. Runtime-Loaded Assembly Provenance ([VERIFIED]):** t635u verified configured assembly binding paths (54 devenv.exe.config codeBase entries and 26 MEF Default.catalogs assembly URLs under Dark Matter Software\VB.Next *\1.0.0.4, 0 in-box), which is distinct from runtime-loaded module provenance inside a live running process. Stage 3 acceptance requires verified runtime-loaded assembly provenance.
+4. **Incomplete Command-Line Compiler Evidence ([VERIFIED]):** t635u did not persist a dedicated command transcript recording the exact deployed vbc.exe path and full arguments used to compile ProgramVbNext.exe. Stage 3 acceptance requires recorded command-line path, arguments, and output.
+5. **Unresolved Historical PKG-1 (FormsPreviewerPackage) Qualification ([HISTORICAL / UNVERIFIED]):** The historical IDE-3C FormsPreviewerPackage (PKG-1) qualification remains unresolved and preserved verbatim.
+
+---
+
+## 4. Stage 3 Closure & Explicit Qualifications (`t638u`) `[OWNER-DECISION / VERIFIED]`
+
+Owner `t638u` accepts IDE-4 Stage 3 (`t636u` / `t637u`) as closed with explicit qualifications and authorizes scoped Stage 3 publication followed by Stage 4 implementation.
+
+### 4.1 Recorded Stage 3 Verification Results `[VERIFIED]`
+
+- **CLI and IDE Compilation, Execution & Debugger Evaluation:** Successful command-line compilation, IDE project build under `/langversion:vbnext`, execution, and debugger evaluation (resolving the Stage 2 `BC2014` carry-over requirement).
+- **Direct Extension Registration:** Direct registration evidence recorded for all five `1.0.0.4` extensions (`VB.Next Dependencies`, `VB.Next Compilers`, `VB.Next ServiceHub Services`, `VB.Next Language Services`, `VB.Next Expression Evaluators`) in `ExtensionManager\EnabledExtensions`.
+- **Runtime Assembly Provenance:** Verified runtime-loaded assembly provenance in `devenv.exe` and `ServiceHub` processes.
+- **Host-Validation Remediation & Safety Suite:** Host-validation bypasses removed; strict `vswhere` host identity, path, and verified-version enforcement validated with `14/14` automated installer safety tests passing.
+- **Partial-Install Failure & Recovery:** Actual post-mutation partial-install failure and recovery verified with `install-state.json` recording `Failed` / `launchReady=false` and subsequent clean recovery.
+- **Disposable-Environment Cleanup & Protected Baselines:** Complete cleanup of disposable hives, settings folders, and hive-scoped MSBuild `ImportBefore` files verified; protected environments (`VbNextStable`, ordinary hive, VS Program Files, existing `ImportBefore` files) preserved unchanged.
+
+### 4.2 Accepted Qualifications `[OWNER-DECISION]`
+
+- **`VBCSCompiler.exe` Runtime Provenance (`[OWNER-DECISION / UNVERIFIED]`):** Missing `VBCSCompiler.exe` runtime provenance is accepted as a Stage 3 qualification. Capture during planned Stage 5 lifecycle verification if observable; no dedicated session is authorized.
+- **`FunctionResolver.dll` (`[UNVERIFIED]`):** Retained as unobserved.
+- **Historical `BC2014` Compiler Identity (`[INFERRED]`):** The historical `t635u` `BC2014` compiler identity remains recorded as inferred.
+- **Historical `PKG-1` (`FormsPreviewerPackage`) (`[HISTORICAL / UNVERIFIED]`):** Retained as unresolved.
+
+### 4.3 Mandatory Carry-Over Requirements for Stage 4 `[OWNER-DECISION]`
+
+- **`launchReady` Enforcement:** The Stage 4 launcher must enforce both `Verified` installation status and `launchReady = true` (failing closed on incomplete, failed, incompatible, or corrupted installations).
+- **Removal of Public `-FailureInjectionStage` Parameter:** Remove `FailureInjectionStage` from the public `Install-VbNextVS.ps1` interface while retaining controlled failure testing through an isolated test mechanism.
