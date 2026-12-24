@@ -36,6 +36,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
         Private ReadOnly _displayClassVariables As ImmutableDictionary(Of String, DisplayClassVariable)
         Private ReadOnly _voidType As NamedTypeSymbol
         Private ReadOnly _useArraySliceLoop As Boolean
+        Private ReadOnly _useStructureWithPropertyHelper As Boolean
 
         ''' <summary>
         ''' Invoked at most once to generate the method body.
@@ -78,9 +79,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             sourceDisplayClassVariables As ImmutableDictionary(Of String, DisplayClassVariable),
             voidType As NamedTypeSymbol,
             generateMethodBody As GenerateMethodBody,
-            useArraySliceLoop As Boolean)
+            useArraySliceLoop As Boolean,
+            Optional useStructureWithPropertyHelper As Boolean = False)
 
             _useArraySliceLoop = useArraySliceLoop
+            _useStructureWithPropertyHelper = useStructureWithPropertyHelper
             Debug.Assert(sourceMethod.IsDefinition)
             Debug.Assert(TypeSymbol.Equals(sourceMethod.ContainingType, container.SubstitutedSourceType.OriginalDefinition, TypeCompareKind.ConsiderEverything))
             Debug.Assert(sourceLocals.All(Function(l) l.ContainingSymbol = sourceMethod))
@@ -549,6 +552,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                 ' (preserves conditional/short-circuit evaluation). The method's original locals are unchanged.
                 If _useArraySliceLoop Then
                     newBody = ArraySliceRewriter.Rewrite(_compilation, Me, newBody)
+                End If
+
+                ' Debugger-specific: Vb.Next structure With property-setter assignments invoke the real setter
+                ' on a boxed copy via <>StructureWithSetProperty with suppressObjectClone:=True.
+                If _useStructureWithPropertyHelper Then
+                    newBody = StructureWithRewriter.Rewrite(_compilation, Me, newBody)
                 End If
 
                 ' Create a map from original local to target local.

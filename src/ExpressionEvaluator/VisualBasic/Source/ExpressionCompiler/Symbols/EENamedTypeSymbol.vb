@@ -109,8 +109,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             Return SpecializedCollections.EmptyEnumerable(Of FieldSymbol)()
         End Function
 
-        Friend Overrides Function GetMethodsToEmit() As IEnumerable(Of MethodSymbol)
-            Return _methods
+        Friend Overrides Iterator Function GetMethodsToEmit() As IEnumerable(Of MethodSymbol)
+            For Each method In _methods
+                If Not (TypeOf method Is StructureWithSetPropertyHelperSymbol) Then
+                    Yield method
+                End If
+            Next
         End Function
 
         Friend Overrides Function GetInterfacesToEmit() As IEnumerable(Of NamedTypeSymbol)

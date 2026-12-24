@@ -75,6 +75,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             End Get
         End Property
 
+        ' Debugger-specific: CompileExpression rewrites Vb.Next structure With property assignments through
+        ' <>StructureWithSetProperty when the evaluation parse options are vbnext. Ordinary 17.13 and
+        ' Windows-PDB evaluations remain untouched. Tests may force either path through CompileExpressionCore.
+        Friend ReadOnly Property IsStructureWithPropertyHelperEnabled As Boolean
+            Get
+                Return _parseOptions.LanguageVersion = LanguageVersion.VbNext
+            End Get
+        End Property
+
         ''' <summary>
         ''' The language version recorded in the portable PDB of the method's version. The delta PDB of an Edit and
         ''' Continue update (method version greater than 1) records no compilation options, so when that PDB records no
@@ -406,7 +415,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
 
         ' Whether a Vb.Next array slice that is the whole expression uses <>ArraySliceCopy instead of Array.Copy.
         ' CompileExpression passes IsArraySliceLoopEnabled; tests may pass either value through CompileExpressionCore.
-        Friend Function CreateCompilationContext(withSyntax As Boolean, useArraySliceLoop As Boolean) As CompilationContext
+        Friend Function CreateCompilationContext(withSyntax As Boolean, useArraySliceLoop As Boolean, Optional useStructureWithPropertyHelper As Boolean = False) As CompilationContext
             Return New CompilationContext(
                 Compilation,
                 _currentFrame,
@@ -417,7 +426,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                 withSyntax,
                 _parseOptions,
                 useArraySliceLoop,
-                _nullableContext)
+                _nullableContext,
+                useStructureWithPropertyHelper)
         End Function
 
         Friend Overrides Function CompileExpression(
@@ -428,7 +438,15 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             <Out> ByRef resultProperties As ResultProperties,
             testData As Microsoft.CodeAnalysis.CodeGen.CompilationTestData) As CompileResult
 
-            Return CompileExpressionCore(expr, compilationFlags, aliases, diagnostics, resultProperties, testData, useArraySliceLoop:=IsArraySliceLoopEnabled)
+            Return CompileExpressionCore(
+                expr,
+                compilationFlags,
+                aliases,
+                diagnostics,
+                resultProperties,
+                testData,
+                useArraySliceLoop:=IsArraySliceLoopEnabled,
+                useStructureWithPropertyHelper:=IsStructureWithPropertyHelperEnabled)
         End Function
 
         ' CompileExpression with an explicit array-slice helper option. Production uses CompileExpression;
@@ -441,6 +459,28 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             <Out> ByRef resultProperties As ResultProperties,
             testData As Microsoft.CodeAnalysis.CodeGen.CompilationTestData,
             useArraySliceLoop As Boolean) As CompileResult
+
+            Return CompileExpressionCore(
+                expr,
+                compilationFlags,
+                aliases,
+                diagnostics,
+                resultProperties,
+                testData,
+                useArraySliceLoop:=useArraySliceLoop,
+                useStructureWithPropertyHelper:=IsStructureWithPropertyHelperEnabled)
+        End Function
+
+        ' CompileExpression with explicit debugger-helper options for testing.
+        Friend Function CompileExpressionCore(
+            expr As String,
+            compilationFlags As DkmEvaluationFlags,
+            aliases As ImmutableArray(Of [Alias]),
+            diagnostics As DiagnosticBag,
+            <Out> ByRef resultProperties As ResultProperties,
+            testData As Microsoft.CodeAnalysis.CodeGen.CompilationTestData,
+            useArraySliceLoop As Boolean,
+            useStructureWithPropertyHelper As Boolean) As CompileResult
 
             resultProperties = Nothing
             Dim formatSpecifiers As ReadOnlyCollection(Of String) = Nothing
@@ -456,7 +496,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                 Return Nothing
             End If
 
-            Dim context = Me.CreateCompilationContext(withSyntax:=True, useArraySliceLoop:=useArraySliceLoop)
+            Dim context = Me.CreateCompilationContext(withSyntax:=True, useArraySliceLoop:=useArraySliceLoop, useStructureWithPropertyHelper:=useStructureWithPropertyHelper)
             Dim synthesizedMethod As EEMethodSymbol = Nothing
             Dim moduleBuilder = context.Compile(DirectCast(syntax, ExecutableStatementSyntax), s_typeName, s_methodName, aliases, testData, diagnostics, synthesizedMethod)
             If moduleBuilder Is Nothing Then

@@ -39,6 +39,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
         Private ReadOnly _methodNotType As Boolean
         Private ReadOnly _voidType As NamedTypeSymbol
         Private ReadOnly _useArraySliceLoop As Boolean
+        Private ReadOnly _useStructureWithPropertyHelper As Boolean
 
         ''' <summary>
         ''' Create a context to compile expressions within a method scope.
@@ -68,9 +69,11 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             withSyntax As Boolean,
             parseOptions As VisualBasicParseOptions,
             useArraySliceLoop As Boolean,
-            Optional nullableContext As NullableContextOptions = NullableContextOptions.Disable)
+            Optional nullableContext As NullableContextOptions = NullableContextOptions.Disable,
+            Optional useStructureWithPropertyHelper As Boolean = False)
 
             _useArraySliceLoop = useArraySliceLoop
+            _useStructureWithPropertyHelper = useStructureWithPropertyHelper
             _currentFrame = currentFrame
 
             Debug.Assert(compilation.Options.RootNamespace = "") ' Default value.
@@ -179,6 +182,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                 End Function
             ' When the debugger array-slice loop is enabled, emit <>ArraySliceCopy beside <>m0 so the rewriter can
             ' replace Array.Copy in place (preserving conditional/short-circuit evaluation context).
+            Dim structureWithHelper As StructureWithSetPropertyHelperSymbol = Nothing
             Dim synthesizedType = New EENamedTypeSymbol(
                 Me.Compilation.SourceAssembly.GlobalNamespace,
                 objectType,
@@ -190,6 +194,12 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                     methods.Add(Me.CreateMethod(container, methodName, syntax, generateMethodBody))
                     If _useArraySliceLoop Then
                         methods.Add(New ArraySliceCopyHelperSymbol(container, Me.Compilation))
+                    End If
+                    If _useStructureWithPropertyHelper Then
+                        structureWithHelper = StructureWithSetPropertyHelperSymbol.TryCreate(container, Me.Compilation)
+                        If structureWithHelper IsNot Nothing Then
+                            methods.Add(structureWithHelper)
+                        End If
                     End If
                     Return methods.ToImmutableAndFree()
                 End Function)
@@ -213,6 +223,16 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
             If diagnostics.HasAnyErrors() Then
                 synthesizedMethod = Nothing
                 Return Nothing
+            End If
+
+            If structureWithHelper IsNot Nothing Then
+                Dim helperBody = structureWithHelper.EmitPlainClrMethodBody(moduleBuilder, diagnostics)
+                If diagnostics.HasAnyErrors() OrElse helperBody Is Nothing Then
+                    synthesizedMethod = Nothing
+                    Return Nothing
+                End If
+                moduleBuilder.AddSynthesizedDefinition(synthesizedType, structureWithHelper.GetCciAdapter())
+                moduleBuilder.SetMethodBody(structureWithHelper, helperBody)
             End If
 
             synthesizedMethod = DirectCast(synthesizedType.Methods(0), EEMethodSymbol)
@@ -469,7 +489,8 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.ExpressionEvaluator
                 _displayClassVariables,
                 _voidType,
                 generateMethodBody,
-                _useArraySliceLoop)
+                _useArraySliceLoop,
+                _useStructureWithPropertyHelper)
         End Function
 
         Private Function GetLocalMethod(container As EENamedTypeSymbol, methodName As String, localName As String, localIndex As Integer) As EEMethodSymbol

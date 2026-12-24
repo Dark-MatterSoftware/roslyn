@@ -410,16 +410,29 @@ End Class"
                 Assert.NotNull(propRes)
                 propTd.GetMethodData("<>x.<>m0").VerifyIL(
 "{
-  // Code size       13 (0xd)
-  .maxstack  2
-  .locals init (PointRecord V_0)
+  // Code size       48 (0x30)
+  .maxstack  6
+  .locals init (Object V_0,
+                Integer V_1)
   IL_0000:  ldarg.0
-  IL_0001:  stloc.0
-  IL_0002:  ldloca.s   V_0
-  IL_0004:  ldc.i4.s   99
-  IL_0006:  call       ""Sub PointRecord.set_X(Integer)""
-  IL_000b:  ldloc.0
-  IL_000c:  ret
+  IL_0001:  ldc.i4.s   99
+  IL_0003:  stloc.1
+  IL_0004:  box        ""PointRecord""
+  IL_0009:  stloc.0
+  IL_000a:  ldloc.0
+  IL_000b:  ldtoken    ""Sub PointRecord.set_X(Integer)""
+  IL_0010:  call       ""Function System.Reflection.MethodBase.GetMethodFromHandle(System.RuntimeMethodHandle) As System.Reflection.MethodBase""
+  IL_0015:  ldc.i4.1
+  IL_0016:  newarr     ""Object""
+  IL_001b:  dup
+  IL_001c:  ldc.i4.0
+  IL_001d:  ldloc.1
+  IL_001e:  box        ""Integer""
+  IL_0023:  stelem.ref
+  IL_0024:  call       ""Sub <>x.<>StructureWithSetProperty(Object, System.Reflection.MethodBase, Object())""
+  IL_0029:  ldloc.0
+  IL_002a:  unbox.any  ""PointRecord""
+  IL_002f:  ret
 }")
                 Dim ptCopy = ExecuteEvaluatedMethod(debuggeeAsm, propRes, ptOrig, fpOrig)
                 Assert.Equal(99, CInt(ptType.GetProperty("X").GetValue(ptCopy)))
