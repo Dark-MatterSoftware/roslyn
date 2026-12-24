@@ -602,12 +602,30 @@ Hosts and providers. Classification can differ between hosts:
 - `SemanticModel.GetNullableContext(position)` reports the effective `NullableContext` (including `WarningsEnabled`, `AnnotationsEnabled`, and `ContextInherited`) on `vbnext` using the authoritative `NullableContextFacts` resolution (respecting project defaults, generated-file classification, explicit `#Nullable` directives, and `#Nullable Restore`). Legacy language versions below `vbnext` (17.13, `default`, `latest`) continue to return `Disabled Or ContextInherited`. (OBL-G1-SM implementation-verified; owner-accepted and closed by Donny in t575u within the approved implementation scope.)
 - Symbol display shows `?` only for an annotation that a symbol carries. It never derives an annotation from the project setting alone. When the project switch enables annotations, display follows the symbol's own annotation, so an oblivious generated member is shown without `?`. Otherwise, display uses the context at the display position, which in a generated file includes the disabled start and any directive. The display text in a generated file was observed in tests, not asserted.
 
+Partial methods (D4/R-6 Option A; O-4/O-5). When a partial method's definition and implementation parts appear in different nullable contexts (for example, a definition in a recognized generated file and an implementation in an ordinary `#Nullable Enable` file, or two enabled files with different parameter annotations), VB.Next preserves existing partial-method nullable semantics under the owner-approved Option A contract:
+
+1. The partial-method definition governs the exposed callable nullable contract.
+2. Invocation diagnostics (such as `BC42513` for a possible null argument) follow that callable contract from the definition.
+3. Effective emitted nullable metadata follows the definition part.
+4. The implementation part retains its own declaration annotation context; its parameters keep the annotations declared in the implementation's file and nullable context, and body diagnostics (such as `BC42512`) follow those annotations.
+5. Executable member-not-null proof discovery analyzes the actual implementation part.
+6. An erased partial-method call (a partial definition with no implementation part) is removed by the compiler, emits no method metadata, and establishes no runtime nullable proof.
+7. Syntax-tree ordering does not change any of these results.
+
+Neither a cross-part annotation-mismatch diagnostic (Option B) nor automatic propagation of definition annotations onto implementation parameters (Option C) is part of this contract. Using `?` on a reference-type parameter in a `#Nullable Disable` or unannotated generated part remains `BC33101` (which prevents the two parts from pairing and causes consequential overload or member errors).
+
+Two annotation-boundary limitations follow directly from this contract (O-5):
+
+- **Oblivious-boundary limitation (`DefDisabled_ImplEnabled`):** If a partial-method definition is declared in a disabled or recognized generated file (so `s As String` is oblivious, `NullableAnnotation.None`) and its implementation is declared in a `#Nullable Enable` ordinary file (so `s As String` is `NotAnnotated`), callers may pass `Nothing` or a nullable `String?` without a `BC42513` warning because the definition is oblivious, while the implementation body treats `s` as non-null and dereferences it without a `BC42512` warning.
+- **Enabled-context annotation-mismatch hole (`DefEnabledQ_ImplEnabledPlain`):** Even when both parts are in `#Nullable Enable` contexts, if the definition declares `s As String?` (`Annotated`) and the implementation declares `s As String` (`NotAnnotated`), callers may pass `Nothing` without warning while the implementation dereferences `s` without a `BC42512` warning, because Option A retains the implementation's own annotation and does not emit a mismatch diagnostic. Authors who want null-dereference checking inside the implementation body must write `String?` on the implementation parameter as well (or enable annotations and match signatures across both parts).
+
 Limitations of G-1, unchanged by this documentation:
 
 - An explicit `#Nullable` directive may be needed where a generated file must carry annotations or warnings.
 - Visual Basic 17.13 does not gain `vbnext` syntax.
 - Classification can differ between hosts and providers.
 - Warnings for user fields in a source constructor stay meaningful. See [Designer-generated constructors](#designer-generated-constructors).
+- Partial methods spanning generated/disabled and enabled contexts follow D4/R-6 Option A and retain the oblivious-boundary and enabled-context annotation-mismatch limitations documented above (O-4/O-5).
 - G-1 is verified by compiler regression tests, command-line fixture builds, and G1-S6 live Visual Studio verification (8 of 8 Windows Forms and WPF sessions formally accepted with qualifications under C17C1005 / 2F613638). Qualified G1-S6 acceptance is not itself final G-1 acceptance. On December 22, 2026 (t578u), Donny formally accepted G-1 overall as closed with qualifications; IDE-3C remains open.
 
 Before G-1. In Preview 4, and in any build without G-1, a `vbnext` project with `/nullable:enable` can report nullable warnings in generated files. Examples are BC42517 for the Windows Forms designer `components` field and BC42511 in the WPF `GeneratedInternalTypeHelper.g.vb` of the temporary markup-compile assembly. None of the following workarounds is safe in every case:
