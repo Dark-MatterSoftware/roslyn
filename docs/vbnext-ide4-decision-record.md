@@ -96,3 +96,36 @@ Owner `t638u` accepts IDE-4 Stage 3 (`t636u` / `t637u`) as closed with explicit 
 
 - **`launchReady` Enforcement:** The Stage 4 launcher must enforce both `Verified` installation status and `launchReady = true` (failing closed on incomplete, failed, incompatible, or corrupted installations).
 - **Removal of Public `-FailureInjectionStage` Parameter:** Remove `FailureInjectionStage` from the public `Install-VbNextVS.ps1` interface while retaining controlled failure testing through an isolated test mechanism.
+---
+
+## 5. Stage 4 Closure & Explicit Qualifications (`t639u`) `[OWNER-DECISION / VERIFIED]`
+
+Owner `t639u` accepts IDE-4 Stage 4 (`t638u`) as closed with explicit qualifications and authorizes scoped Stage 4 publication followed by Stage 5 clean-hive lifecycle verification.
+
+### 5.1 Verified Stage 3 Publication Identity `[VERIFIED]`
+
+- **Stage 3 Publication Commit:** `3df7565c1830f6fb91269287b49c415b3a6299ed` (parent `5fc6f4e14d1f2a1be8ce7d8295bfbc4b4fa597c7`, committed `2026-12-24 09:42:18 -0600` CST, branch `vbnext/main`).
+- **Committed Scope:** `M docs/vbnext-ide4-decision-record.md`, `A vbnext/installer/vs/Install-VbNextVS.ps1`, `A vbnext/installer/vs/Test-VbNextVsInstaller.ps1`.
+- **HEAD Agreement Prior to Stage 4 Publication:** Local, tracking (`origin/vbnext/main`), and remote (`refs/heads/vbnext/main`) all verified at `3df7565c1830f6fb91269287b49c415b3a6299ed`.
+
+### 5.2 Recorded Stage 4 Implementation Results `[VERIFIED]`
+
+- **Scoped Stage 4 Deliverables:** Shared installer common module (`VbNext.Installer.Common.ps1`), updated installer (`Install-VbNextVS.ps1`), fail-closed public launcher (`Launch-VbNextVS.ps1`), previous-version rollback script (`Rollback-VbNextVS.ps1`), compatibility alias (`Restore-VbNextVS.ps1`), clean owned-resource uninstaller (`Uninstall-VbNextVS.ps1`), and expanded safety test suite (`Test-VbNextVsInstaller.ps1`).
+- **Stage 3 Carry-Over Fulfillment:** `Launch-VbNextVS.ps1` enforces both `status = Verified` and `launchReady = true` across `install-state.json` and host pin; public `-FailureInjectionStage` parameter removed from `Install-VbNextVS.ps1`.
+- **Safety Test Suite:** `40/40` automated installer/launcher/rollback/uninstall safety tests passing (exit code `0`).
+- **Interrupted Rollback Recovery:** Interrupted rollback failure state (`RollbackFailed` / `launchReady = false`) and subsequent clean rollback recovery verified against an owned disposable hive.
+- **Protected Environments & Cleanup:** Complete cleanup of `t638u` disposable environment verified; protected baselines (`VbNextStable`, host pin, ordinary hive, VS Program Files, 12 existing `ImportBefore` files) and four excluded untracked files preserved unchanged.
+
+### 5.3 Accepted Stage 4 Qualifications `[OWNER-DECISION / VERIFIED]`
+
+- **Same-Version Rollback Exercise Only (`[VERIFIED]`):** The `t638u` bounded disposable test exercised rollback of `1.0.0.4` over `1.0.0.4` (same package); distinct previous-version upgrade and rollback remain to be verified in Stage 5.
+- **Launcher Exercised in `-DryRun` Mode Only (`[VERIFIED]`):** `Launch-VbNextVS.ps1` was exercised with `-DryRun` only during `t638u`; live GUI launch through the public launcher remains to be verified in Stage 5.
+- **No Post-Rollback Direct Registration Export (`[UNVERIFIED]`):** Direct `vsregedit` registration export was not saved for the restored post-rollback state during `t638u`; required in Stage 5.
+- **Recorded Compatibility Check in Launcher (`[VERIFIED]`):** `Launch-VbNextVS.ps1` checks the `HostCompatScan` summary recorded in `install-state.json` rather than executing a fresh scan; Stage 5 must verify that recorded compatibility results are bound to current host identity, version, and installed inventory.
+- **Environment-Variable Fault Hook (`[VERIFIED]`):** Controlled failure injection uses `VBNEXT_INTERNAL_TEST_FAULT_CONFIG` pointing to a JSON file inside the target `StateRoot` with `testHarness = Test-VbNextVsInstaller`. Although removed from public parameters, a caller who sets this environment variable can still trigger it; Stage 5 must ensure deliberate failure injection is disabled or excluded from public distribution artifacts while remaining available to controlled test infrastructure.
+- **Synthetic Fixtures for Negative Safety Cases (`[VERIFIED]`):** Negative launcher, rollback, and uninstall cases in the `40/40` safety suite run against synthetic owned fixtures rather than full real installs.
+- **Preserved Historical Qualifications:** `VBCSCompiler.exe` runtime provenance (`[OWNER-DECISION / UNVERIFIED]`, capture opportunistically during Stage 5 if observable); `FunctionResolver.dll` (`[UNVERIFIED]`, retain as unobserved if not naturally loaded); historical `t635u` `BC2014` compiler identity (`[INFERRED]`); historical `PKG-1` `FormsPreviewerPackage` (`[HISTORICAL / UNVERIFIED]`).
+
+### 5.4 F30-K1 Disposition `[OWNER-DECISION]`
+
+- **F30-K1 (Executable and Tested Public Rollback):** Final acceptance is explicitly **preserved as pending Stage 5 clean-hive lifecycle verification** (distinct-version upgrade, rollback, post-rollback registration and compatibility verification, live launch, and clean uninstall).
