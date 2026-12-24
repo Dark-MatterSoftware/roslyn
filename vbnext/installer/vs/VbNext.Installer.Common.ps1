@@ -7,7 +7,7 @@
 Set-StrictMode -Version Latest
 
 $script:VbNextUtf8NoBom = [System.Text.UTF8Encoding]::new($false)
-$script:VbNextSupportedVsVersions = @('18.13.12503.80')
+$script:VbNextSupportedVsVersions = @('18.13.12503.80', '18.13.12514.329')
 $script:VbNextProtectedSuffixes = @('VbNextStable', 'RoslynDev', 'VbNextP2')
 
 $script:VbNextExtensionRegistrations = @(
@@ -177,6 +177,7 @@ function Get-VbNextInstallPaths {
         stateRoot           = $StateRoot
         stateFilePath       = Join-Path $StateRoot 'install-state.json'
         pinFilePath         = Join-Path $StateRoot 'host-pin.json'
+        hostApprovalPath    = Join-Path $StateRoot 'host-approval.json'
         rollbackDir         = Join-Path $StateRoot 'rollback'
         prevSnapshotDir     = Join-Path $StateRoot 'rollback\previous-verified'
         toolsDir            = Join-Path $StateRoot 'tools\HostCompatScan'
@@ -797,7 +798,7 @@ function Get-VbNextTargetLockReport {
 
 function Assert-VbNextTargetResourcesAvailable {
     param(
-        [Parameter(Mandatory = $true)][ValidateSet('Install','Upgrade','Rollback','Uninstall')][string]$Operation,
+        [Parameter(Mandatory = $true)][ValidateSet('Install', 'Upgrade', 'Rollback', 'Uninstall', 'RefreshForVsUpdate')][string]$Operation,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$TargetPaths,
         [Parameter(Mandatory = $true)][string]$RootSuffix,
         [string]$HiveLeaf = ''
@@ -829,4 +830,111 @@ function Assert-VbNextTargetResourcesAvailable {
 
     $parts.Add("Action: Close Visual Studio instances using /RootSuffix $RootSuffix, allow or cleanly stop any MSBuild (/nodeReuse) or VBCSCompiler build nodes holding target files (verify ownership before stopping any process), then re-run $Operation.")
     throw ($parts -join ' ')
+}
+
+function Test-VbNextHostApprovalRecord {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApprovalPath,
+        [Parameter(Mandatory = $true)][string]$ExpectedInstanceId,
+        [Parameter(Mandatory = $true)][string]$ExpectedHostVersion,
+        [Parameter(Mandatory = $true)][string]$ExpectedInstallPath
+    )
+    if ([string]::IsNullOrWhiteSpace($ApprovalPath) -or -not (Test-Path -LiteralPath $ApprovalPath -PathType Leaf)) {
+        throw "[HOST_APPROVAL_MISSING] Host compatibility approval record not found at '$ApprovalPath'."
+    }
+    try {
+        $doc = Get-Content -LiteralPath $ApprovalPath -Raw | ConvertFrom-Json
+    } catch {
+        throw "[HOST_APPROVAL_INVALID] Host compatibility approval record '$ApprovalPath' is invalid JSON: $($_.Exception.Message)"
+    }
+    if ($null -eq $doc) {
+        throw "[HOST_APPROVAL_INVALID] Host compatibility approval record '$ApprovalPath' is empty."
+    }
+    $props = @($doc.PSObject.Properties.Name)
+    foreach ($req in @('schemaVersion', 'decision', 'hostInstanceId', 'hostVersion', 'hostInstallationPath', 'approvedBy', 'approvedUtc', 'classification', 'reason')) {
+        if ($props -notcontains $req -or [string]::IsNullOrWhiteSpace([string]$doc.$req)) {
+            throw "[HOST_APPROVAL_INVALID] Host compatibility approval record '$ApprovalPath' is missing required field '$req'."
+        }
+    }
+    if ([string]$doc.schemaVersion -ne '1.0') {
+        throw "[HOST_APPROVAL_INVALID] Unsupported host approval schemaVersion '$($doc.schemaVersion)' (expected '1.0')."
+    }
+    if ([string]$doc.decision -ne 'Approved') {
+        throw "[HOST_APPROVAL_REJECTED] Host compatibility approval decision is '$($doc.decision)' (expected 'Approved')."
+    }
+    $normExpected = [System.IO.Path]::GetFullPath($ExpectedInstallPath).TrimEnd('\')
+    $normActual   = [System.IO.Path]::GetFullPath([string]$doc.hostInstallationPath).TrimEnd('\')
+    if ([string]$doc.hostInstanceId -ine $ExpectedInstanceId -or
+        [string]$doc.hostVersion -ne $ExpectedHostVersion -or
+        $normActual -ine $normExpected) {
+        throw "[HOST_APPROVAL_MISMATCH] Host approval record (instanceId='$($doc.hostInstanceId)', version='$($doc.hostVersion)', path='$normActual') does not match live host (instanceId='$ExpectedInstanceId', version='$ExpectedHostVersion', path='$normExpected')."
+    }
+    $sha = (Get-FileHash -LiteralPath $ApprovalPath -Algorithm SHA256).Hash
+    return [ordered]@{
+        source               = 'ExplicitApprovalRecord'
+        schemaVersion        = '1.0'
+        decision             = 'Approved'
+        hostInstanceId       = $ExpectedInstanceId
+        hostVersion          = $ExpectedHostVersion
+        hostInstallationPath = $normExpected
+        approvedBy           = [string]$doc.approvedBy
+        approvedUtc          = [string]$doc.approvedUtc
+        classification       = [string]$doc.classification
+        reason               = [string]$doc.reason
+        approvalFileSha256   = $sha
+    }
+}
+
+function Resolve-VbNextHostCompatibilityDecision {
+    param(
+        [Parameter(Mandatory = $true)]$VsInstance,
+        [string[]]$SupportedVersions = $script:VbNextSupportedVsVersions,
+        [string]$HostApprovalPath = ''
+    )
+    $normPath = [System.IO.Path]::GetFullPath([string]$VsInstance.installationPath).TrimEnd('\')
+    if (-not [string]::IsNullOrWhiteSpace($HostApprovalPath)) {
+        return (Test-VbNextHostApprovalRecord -ApprovalPath $HostApprovalPath -ExpectedInstanceId ([string]$VsInstance.instanceId) -ExpectedHostVersion ([string]$VsInstance.installationVersion) -ExpectedInstallPath $normPath)
+    }
+    if ($SupportedVersions -contains [string]$VsInstance.installationVersion) {
+        return [ordered]@{
+            source               = 'BuiltInVerifiedHostList'
+            schemaVersion        = '1.0'
+            decision             = 'Approved'
+            hostInstanceId       = [string]$VsInstance.instanceId
+            hostVersion          = [string]$VsInstance.installationVersion
+            hostInstallationPath = $normPath
+            approvedBy           = 'VbNextSupportedVsVersions'
+            approvedUtc          = (Get-Date).ToUniversalTime().ToString('o')
+            classification       = 'BuiltInVerifiedHost'
+            reason               = 'Host version is in built-in verified host list.'
+            approvalFileSha256   = $null
+        }
+    }
+    throw "[UNVERIFIED_HOST_VERSION] Visual Studio version '$($VsInstance.installationVersion)' at '$($VsInstance.installationPath)' is not in the verified host list ($($SupportedVersions -join ', ')) and no verified host compatibility approval record was supplied (-HostApprovalPath)."
+}
+
+function Assert-VbNextFiveExtensionsRegistered {
+    param(
+        [Parameter(Mandatory = $true)][string]$VsRegEditPath,
+        [Parameter(Mandatory = $true)][string]$VsInstallPath,
+        [Parameter(Mandatory = $true)][string]$RootSuffix,
+        [Parameter(Mandatory = $true)][string]$DmsTargetDir,
+        [Parameter(Mandatory = $true)][string]$VsixVersion
+    )
+    foreach ($r in $script:VbNextExtensionRegistrations) {
+        $dir = Join-Path $DmsTargetDir "$($r.Name)\$VsixVersion"
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+            throw "[INSTALL_MISSING_EXT] Expected installed extension directory missing: $dir"
+        }
+        $valName = "$($r.Id),$VsixVersion"
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            $readOut = (& $VsRegEditPath read $VsInstallPath $RootSuffix HKCU 'ExtensionManager\EnabledExtensions' $valName string 2>&1) -join ' '
+            $readExit = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $prevEap }
+        if ($readExit -ne 0 -or $readOut.IndexOf($valName, [System.StringComparison]::OrdinalIgnoreCase) -lt 0 -or $readOut.IndexOf($dir, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+            throw "[REGISTRATION_MISSING_OR_INVALID] Extension registration verification failed for $valName (expected '$dir'): $readOut"
+        }
+    }
 }

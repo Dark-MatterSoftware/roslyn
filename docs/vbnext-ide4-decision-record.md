@@ -166,3 +166,39 @@ Owner `t641u` accepts the `t640u` IDE-4 Stage 5 functional results with explicit
 ### 6.5 F30-K1 Disposition `[OWNER-DECISION]`
 
 - **F30-K1 (Executable and Tested Public Rollback):** closed as **accepted** with the Stage 5 qualifications recorded in 6.4, per owner `t641u`.
+
+---
+
+## 7. Stage 6 Closure, Verified Host Promotion & Explicit Qualifications (`t644u`) `[OWNER-DECISION / VERIFIED]`
+
+Per owner authorization `t644u`, IDE-4 Stage 6 (Visual Studio update-resilience implementation, real servicing-update verification, and host-compatibility refresh) is accepted as **closed with explicit qualifications** based on `t642u` and `t643u`.
+
+### 7.1 Stage 5 Publication Baseline `[VERIFIED]`
+
+- **Stage 5 Publication Commit:** `f39cdcf7be0c555616ff68099b00267031bb1b50` on `vbnext/main` (parent `75e39264037`).
+
+### 7.2 Recorded Stage 6 Verification Results (`t642u` / `t643u`) `[VERIFIED]`
+
+- **Real Visual Studio servicing update:** Community Release instance `63d3154b` transitioned from `18.13.12503.80` (`18.13.0`) to `18.13.12514.329` (`18.13.2`) on 2026-12-24 at 3:51:40 PM CST (`isComplete=true`, `isLaunchable=true`, `isRebootRequired=false`).
+- **Fail-closed launcher refusal before approval:** `Launch-VbNextVS.ps1` against disposable `VbNextT642` exited `1` with `[UNVERIFIED_HOST_VERSION]` prior to approval, launching zero `devenv.exe` processes and leaving `install-state.json` (`281DC0DC...`) and `host-pin.json` (`611D709F...`) byte-for-byte unchanged.
+- **Scoped compatibility refresh & bound `HostCompatScan`:** With owner-authorized scoped approval record (`classification=ServicingUpdateCompatibilityTest`, SHA-256 `36DB449F...`), `Restore-VbNextVS.ps1 -Action RefreshForVsUpdate` exited `0` with `REFRESH_VERIFIED`, regenerating merged `devenv.exe.config` (`C89218EA...`, 54 `Dark Matter Software` `codeBase` hrefs), verifying all five extension registrations and three hive-scoped `ImportBefore` compiler-routing files, invalidating and rebuilding only `VbNextT642\ComponentModelCache`, running a fresh `HostCompatScan` with `blocking=0` bound to `63d3154b` / `18.13.12514.329` / `47CDB3D1...` / `C89218EA...`, and restoring `Verified` / `launchReady=true`.
+- **Live post-update functionality:** Reusing the established smoke fixtures on `VbNextT642`, `vbc.exe` CLI compilation and execution passed (`VBNEXT_T642_CLI_SMOKE_OK`), public launcher started `devenv.exe` PID `12604`, IDE solution build (`LastBuildInfo=0`) and execution passed (`SMOKE_OK:VB.Next-t639u`), and basic debugger expression evaluation passed (`maybeMsg` = `"SMOKE_OK:VB.Next-t639u"`, `maybeMsg.Length` = `22`).
+- **Runtime provenance:** `VBCSCompiler.exe` ran live at PID `13796` from `18.0_63d3154bVbNextT642\Extensions\Dark Matter Software\VB.Next Compilers\1.0.0.4\VBCSCompiler.exe` (SHA-256 `F2673865...`). Zero VB.Next, VisualBasic, or ExpressionEvaluator errors appeared in `Microsoft.VisualStudio.Default.err` or `refresh-updateconfiguration-activitylog.xml`.
+- **Disposable cleanup & protected-environment preservation:** `Uninstall-VbNextVS.ps1` removed `VbNextT642` completely (`RemovedCount=7`, `UnrelatedImportsPreserved=12`). Protected `VbNextStable` (`10AC2CDE...`, 1,221 files, 260,572,685 B) and its host pin (`08C104DB...`) remained untouched.
+
+### 7.3 Verified Host Promotion (`t644u`) `[OWNER-DECISION / VERIFIED]`
+
+- **Promoted built-in verified host list:** `$script:VbNextSupportedVsVersions = @('18.13.12503.80', '18.13.12514.329')` in `vbnext/installer/vs/VbNext.Installer.Common.ps1`.
+- **Retained:** `18.13.12503.80` (`18.13.0`) remains verified.
+- **Not approved:** Visual Studio Insiders (`18.14.12504.191`, `18.14.12515.351`) and all other unlisted versions remain unverified and fail closed with `[UNVERIFIED_HOST_VERSION]`.
+- **Explicit compatibility-testing mechanism preserved:** `-HostApprovalPath` / `host-approval.json` remains intact for locally authorized compatibility testing without mutating the built-in verified host list.
+- **Automated verification:** `Test-VbNextVsInstaller.ps1` passed `80/80` tests (exit code `0`, log SHA-256 `49AF07F35130F45F94B5AFE0B7491FB896704B3112CEBE6B2C7F88DA428E67BB`), including focused tests confirming both `18.13.12503.80` and `18.13.12514.329` are accepted, Insiders `18.14.12515.351` and unlisted `18.13.12599.0` are rejected fail-closed, and explicit approval records remain functional.
+
+### 7.4 Retained Stage 6 Qualifications `[OWNER-DECISION]`
+
+- **Servicing update, not minor-version update:** `18.13.12503.80` -> `18.13.12514.329` (`18.13.0` -> `18.13.2`) is a servicing-update verification. Minor-version Visual Studio update compatibility remains an outstanding qualification.
+- **Concurrent Insiders update:** Insiders instance `e34b10de` concurrently updated from `18.14.12504.191` to `18.14.12515.351` at 3:57:43 PM CST; all three Insiders custom hives (`RoslynDev`, `VbNextLS`, `VbNextP2`) remained untouched.
+- **Expected Microsoft ordinary-hive metadata cache changes:** Ordinary Community hive `18.0_63d3154b\Extensions` refreshed only Microsoft's extension metadata caches (`extensions.configurationchanged`, `ExtensionMetadata2.0.mpack`, `ExtensionMetadataCache.mpack`), with zero VB.Next files present.
+- **Managed assembly provenance scope:** Managed VB.Next assembly loading is supported by MEF cache evidence (`Microsoft.VisualStudio.Default.err`, 24 `Dark Matter Software` assemblies) and merged `devenv.exe.config` (`54` `codeBase` hrefs) rather than complete direct Win32 runtime module enumeration (Win32 `Process.Modules` does not enumerate IL-only managed assemblies).
+- **`VbNextStable` refresh requirement:** `VbNextStable` was intentionally preserved without modification and requires an appropriate refresh before use on the updated `18.13.12514.329` host.
+- **Preserved historical qualifications and separate Preview 5 blockers:** All earlier IDE-4 qualifications (Stages 2–5) and separate Preview 5 blockers remain unchanged.

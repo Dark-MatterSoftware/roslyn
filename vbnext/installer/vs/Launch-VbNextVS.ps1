@@ -36,15 +36,21 @@ if (-not [Environment]::Is64BitOperatingSystem) {
 }
 
 $vs = Resolve-VbNextTargetVsInstance -ReqInstanceId $InstanceId -ReqPath $VsInstallPath -SupportedVersions $script:VbNextSupportedVsVersions
-if ($script:VbNextSupportedVsVersions -notcontains $vs.installationVersion) {
-    throw "[UNVERIFIED_HOST_VERSION] Visual Studio version '$($vs.installationVersion)' at '$($vs.installationPath)' is not in the verified host list ($($script:VbNextSupportedVsVersions -join ', '))."
-}
 if (-not (Test-Path -LiteralPath $vs.devEnv -PathType Leaf)) {
     throw "[PREREQ_MISSING] devenv.exe not found at '$($vs.devEnv)'."
 }
 
 $major = [int]($vs.installationVersion.Split('.')[0])
 $paths = Get-VbNextInstallPaths -InstanceId $vs.instanceId -MajorVersion $major -RootSuffix $RootSuffix -StateRoot $StateRoot
+
+$isBuiltInVerifiedHost = ($script:VbNextSupportedVsVersions -contains $vs.installationVersion)
+$liveApprovalRecord = $null
+if (-not $isBuiltInVerifiedHost) {
+    if (-not (Test-Path -LiteralPath $paths.hostApprovalPath -PathType Leaf)) {
+        throw "[UNVERIFIED_HOST_VERSION] Visual Studio version '$($vs.installationVersion)' at '$($vs.installationPath)' is not in the verified host list ($($script:VbNextSupportedVsVersions -join ', '))."
+    }
+    $liveApprovalRecord = Test-VbNextHostApprovalRecord -ApprovalPath $paths.hostApprovalPath -ExpectedInstanceId $vs.instanceId -ExpectedHostVersion $vs.installationVersion -ExpectedInstallPath $vs.installationPath
+}
 $protectedBefore = Get-VbNextProtectedSnapshot -OrdinaryHiveExtPath $paths.ordinaryHiveExt -VsInstallPath $vs.installationPath
 
 # --- 2) Validate Ownership ---
@@ -84,7 +90,21 @@ if ([string]$state.hostInstanceId -ine $vs.instanceId -or [string]$pin.hostInsta
     throw "[HOST_IDENTITY_MISMATCH] Recorded hostInstanceId (state='$($state.hostInstanceId)', pin='$($pin.hostInstanceId)') does not match live host '$($vs.instanceId)'."
 }
 if ([string]$state.hostVersion -ne $vs.installationVersion -or [string]$pin.hostVersion -ne $vs.installationVersion) {
-    throw "[HOST_VERSION_DRIFT] Recorded hostVersion (state='$($state.hostVersion)', pin='$($pin.hostVersion)') does not match live Visual Studio version '$($vs.installationVersion)'. Run repair/reinstall before launching."
+    throw "[HOST_VERSION_DRIFT] Recorded hostVersion (state='$($state.hostVersion)', pin='$($pin.hostVersion)') does not match live Visual Studio version '$($vs.installationVersion)'. Run RefreshForVsUpdate or repair/reinstall before launching."
+}
+$stateNeedsApproval = (-not $isBuiltInVerifiedHost) -or ($state.PSObject.Properties.Name -contains 'hostCompatibilityDecision' -and $null -ne $state.hostCompatibilityDecision -and [string]$state.hostCompatibilityDecision.source -eq 'ExplicitApprovalRecord')
+if ($stateNeedsApproval) {
+    if ($null -eq $liveApprovalRecord) {
+        if (-not (Test-Path -LiteralPath $paths.hostApprovalPath -PathType Leaf)) {
+            throw "[HOST_APPROVAL_MISSING] Expected persisted host compatibility approval record missing at '$($paths.hostApprovalPath)'."
+        }
+        $liveApprovalRecord = Test-VbNextHostApprovalRecord -ApprovalPath $paths.hostApprovalPath -ExpectedInstanceId $vs.instanceId -ExpectedHostVersion $vs.installationVersion -ExpectedInstallPath $vs.installationPath
+    }
+    $recDecision = if ($state.PSObject.Properties.Name -contains 'hostCompatibilityDecision') { $state.hostCompatibilityDecision } else { $null }
+    $pinDecisionSha = if ($pin.PSObject.Properties.Name -contains 'hostCompatibilityDecisionSha256') { [string]$pin.hostCompatibilityDecisionSha256 } else { '' }
+    if ($null -eq $recDecision -or [string]$recDecision.approvalFileSha256 -ine [string]$liveApprovalRecord.approvalFileSha256 -or $pinDecisionSha -ine [string]$liveApprovalRecord.approvalFileSha256) {
+        throw "[HOST_APPROVAL_TAMPERED] Persisted host compatibility approval record SHA-256 '$($liveApprovalRecord.approvalFileSha256)' does not match recorded state/pin approval digest."
+    }
 }
 $normLivePath = [System.IO.Path]::GetFullPath($vs.installationPath).TrimEnd('\')
 $normStatePath = [System.IO.Path]::GetFullPath([string]$state.hostInstallationPath).TrimEnd('\')

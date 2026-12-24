@@ -20,8 +20,9 @@ $launcher  = Join-Path $PSScriptRoot 'Launch-VbNextVS.ps1'
 $rollback  = Join-Path $PSScriptRoot 'Rollback-VbNextVS.ps1'
 $uninstall = Join-Path $PSScriptRoot 'Uninstall-VbNextVS.ps1'
 $restore   = Join-Path $PSScriptRoot 'Restore-VbNextVS.ps1'
+$refresh   = Join-Path $PSScriptRoot 'Refresh-VbNextVS.ps1'
 
-foreach ($s in @($installer, $launcher, $rollback, $uninstall, $restore)) {
+foreach ($s in @($installer, $launcher, $rollback, $uninstall, $restore, $refresh)) {
     if (-not (Test-Path -LiteralPath $s -PathType Leaf)) { throw "Required script not found: $s" }
 }
 
@@ -33,9 +34,9 @@ $vsParsed = $vsRaw | ConvertFrom-Json
 $vsAll = @()
 if ($null -ne $vsParsed) { foreach ($v in $vsParsed) { $vsAll += $v } }
 $vs18 = @($vsAll | Where-Object { [string]$_.installationVersion -like '18.*' })
-$supportedVs = @($vs18 | Where-Object { [string]$_.installationVersion -eq '18.13.12503.80' }) | Select-Object -First 1
-if (-not $supportedVs) { throw "Verified VS 18.13.12503.80 instance not found for safety test suite." }
-$unverifiedVs = @($vs18 | Where-Object { [string]$_.installationVersion -ne '18.13.12503.80' }) | Select-Object -First 1
+$supportedVs = @($vs18 | Where-Object { $script:VbNextSupportedVsVersions -contains [string]$_.installationVersion }) | Select-Object -First 1
+if (-not $supportedVs) { throw "No built-in verified VS instance ($($script:VbNextSupportedVsVersions -join ', ')) found for safety test suite." }
+$unverifiedVs = @($vs18 | Where-Object { $script:VbNextSupportedVsVersions -notcontains [string]$_.installationVersion }) | Select-Object -First 1
 
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("vbnext_inst_tests_" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work -Force | Out-Null
@@ -96,7 +97,7 @@ function New-SyntheticOwnedFixture {
         [string]$VsixVer = '1.0.0.4',
         [string]$Status = 'Verified',
         [bool]$LaunchReady = $true,
-        [string]$RecordedHostVersion = '18.13.12503.80'
+        [string]$RecordedHostVersion = [string]$supportedVs.installationVersion
     )
     $instId = [string]$supportedVs.instanceId
     $vsPath = [string]$supportedVs.installationPath
@@ -325,7 +326,7 @@ try {
         $fx.state.hostVersion = '18.13.99999.0'
         Write-VbNextJsonFile -Path $fx.paths.stateFilePath -Object $fx.state
         Assert-ScriptRejects -ScriptPath $launcher -Name 'LauncherRejectsHostVersionDrift' -ArgList @('-RootSuffix', $launchSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $launchStateRoot, '-DryRun') -ExpectedToken '[HOST_VERSION_DRIFT]'
-        $fx.state.hostVersion = '18.13.12503.80'
+        $fx.state.hostVersion = [string]$supportedVs.installationVersion
         Write-VbNextJsonFile -Path $fx.paths.stateFilePath -Object $fx.state
 
         # Enforce package/payload corruption rejection (tamper a file)
@@ -375,7 +376,7 @@ try {
             hiveLeaf                    = $rbFx.paths.hiveLeaf
             roslynHive                  = $rbFx.paths.roslynHive
             hostInstanceId              = [string]$supportedVs.instanceId
-            hostVersion                 = '18.13.12503.80'
+            hostVersion                 = [string]$supportedVs.installationVersion
             previousProductVersion      = '1.0.0-preview.4'
             previousBuildIdentity       = '1.0.0-preview.4-dev.test'
             previousInternalVsixVersion = '1.0.0.4'
@@ -601,6 +602,340 @@ try {
         }
         Remove-SyntheticFixture -Fixture $lFx
     }
+
+    # =========================================================================
+    # SECTION G: STAGE 6 HOST-VERSION DRIFT & REFRESHFORVSUPDATE TESTS (t642u)
+    # =========================================================================
+    Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshRejectsProtectedVbNextStable' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', 'VbNextStable') -ExpectedToken '[PROTECTED_HIVE]'
+
+    $refSuffix = 'VbNextRef_' + ([Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $refStateRoot = Join-Path $work 'state_refresh'
+    $rFx = $null
+    $refLockProc = $null
+    try {
+        $rFx = New-SyntheticOwnedFixture -Suffix $refSuffix -StateRoot $refStateRoot
+
+        # Extract real HostCompatScan tools from ValidBundleZipPath for genuine refresh validation
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $bundleZip = [System.IO.Compression.ZipFile]::OpenRead($ValidBundleZipPath)
+        try {
+            $toolsPrefix = 'tools/HostCompatScan/'
+            New-Item -ItemType Directory -Path $rFx.paths.toolsDir -Force | Out-Null
+            foreach ($entry in $bundleZip.Entries) {
+                if ($entry.FullName.StartsWith($toolsPrefix, [System.StringComparison]::OrdinalIgnoreCase) -and -not [string]::IsNullOrEmpty($entry.Name)) {
+                    $rel = $entry.FullName.Substring($toolsPrefix.Length).Replace('/', '\')
+                    $dest = Join-Path $rFx.paths.toolsDir $rel
+                    $destDir = Split-Path -Parent $dest
+                    if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+                    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $true)
+                }
+            }
+        } finally {
+            $bundleZip.Dispose()
+        }
+
+        # Populate a synthetic rollback snapshot to verify RefreshForVsUpdate preserves it
+        $refSnapDir = $rFx.paths.prevSnapshotDir
+        New-Item -ItemType Directory -Path $refSnapDir -Force | Out-Null
+        $snapSentinel = Join-Path $refSnapDir 'snapshot-sentinel.txt'
+        [System.IO.File]::WriteAllText($snapSentinel, 'preserve-me-across-refresh', $script:VbNextUtf8NoBom)
+        $rFx.state.rollbackSnapshotPath = $refSnapDir
+        Write-VbNextJsonFile -Path $rFx.paths.stateFilePath -Object $rFx.state
+
+        # 1) Incompatible / unverified host rejected without approval record
+        if ($null -ne $unverifiedVs) {
+            Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshRejectsUnverifiedHostWithoutApproval' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$unverifiedVs.installationPath, '-StateRoot', $refStateRoot) -ExpectedToken '[UNVERIFIED_HOST_VERSION]'
+
+            # Approval with decision=Denied rejected
+            $deniedAppPath = Join-Path $work 'approval-denied.json'
+            Write-VbNextJsonFile -Path $deniedAppPath -Object ([ordered]@{
+                schemaVersion        = '1.0'
+                decision             = 'Denied'
+                hostInstanceId       = [string]$unverifiedVs.instanceId
+                hostVersion          = [string]$unverifiedVs.installationVersion
+                hostInstallationPath = [string]$unverifiedVs.installationPath
+                approvedBy           = 'TestHarness'
+                approvedUtc          = (Get-Date).ToUniversalTime().ToString('o')
+                classification       = 'Test'
+                reason               = 'Explicit denial test'
+            })
+            Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshRejectsDeniedApprovalRecord' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$unverifiedVs.installationPath, '-StateRoot', $refStateRoot, '-HostApprovalPath', $deniedAppPath) -ExpectedToken '[HOST_APPROVAL_REJECTED]'
+
+            # Approval with mismatched hostVersion rejected
+            $mismatchAppPath = Join-Path $work 'approval-mismatch.json'
+            Write-VbNextJsonFile -Path $mismatchAppPath -Object ([ordered]@{
+                schemaVersion        = '1.0'
+                decision             = 'Approved'
+                hostInstanceId       = [string]$unverifiedVs.instanceId
+                hostVersion          = '18.99.0.0'
+                hostInstallationPath = [string]$unverifiedVs.installationPath
+                approvedBy           = 'TestHarness'
+                approvedUtc          = (Get-Date).ToUniversalTime().ToString('o')
+                classification       = 'Test'
+                reason               = 'Mismatch version test'
+            })
+            Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshRejectsMismatchedHostVersionApproval' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$unverifiedVs.installationPath, '-StateRoot', $refStateRoot, '-HostApprovalPath', $mismatchAppPath) -ExpectedToken '[HOST_APPROVAL_MISMATCH]'
+
+            # Approval missing required fields rejected
+            $invalidAppPath = Join-Path $work 'approval-invalid.json'
+            Write-VbNextJsonFile -Path $invalidAppPath -Object ([ordered]@{
+                schemaVersion = '1.0'
+                decision      = 'Approved'
+                hostVersion   = [string]$unverifiedVs.installationVersion
+            })
+            Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshRejectsInvalidApprovalRecord' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$unverifiedVs.installationPath, '-StateRoot', $refStateRoot, '-HostApprovalPath', $invalidAppPath) -ExpectedToken '[HOST_APPROVAL_INVALID]'
+
+            # Direct gate check: valid approval record accepted for unverified host WITHOUT mutating $script:VbNextSupportedVsVersions
+            $validUnvAppPath = Join-Path $work 'approval-unverified-valid.json'
+            Write-VbNextJsonFile -Path $validUnvAppPath -Object ([ordered]@{
+                schemaVersion        = '1.0'
+                decision             = 'Approved'
+                hostInstanceId       = [string]$unverifiedVs.instanceId
+                hostVersion          = [string]$unverifiedVs.installationVersion
+                hostInstallationPath = [string]$unverifiedVs.installationPath
+                approvedBy           = 'TestHarness'
+                approvedUtc          = (Get-Date).ToUniversalTime().ToString('o')
+                classification       = 'SyntheticGateCheck'
+                reason               = 'Verify explicit gate does not mutate built-in host list'
+            })
+            $beforeSupported = @($script:VbNextSupportedVsVersions) -join ','
+            $gateRes = Resolve-VbNextHostCompatibilityDecision -VsInstance $unverifiedVs -SupportedVersions $script:VbNextSupportedVsVersions -HostApprovalPath $validUnvAppPath
+            $afterSupported = @($script:VbNextSupportedVsVersions) -join ','
+            if ($gateRes.source -ne 'ExplicitApprovalRecord' -or $beforeSupported -ne $afterSupported -or ($script:VbNextSupportedVsVersions -contains [string]$unverifiedVs.installationVersion)) {
+                throw "SAFETY_TEST_FAILED [RefreshGateDoesNotMutateSupportedList]: source=$($gateRes.source) before=$beforeSupported after=$afterSupported"
+            }
+            $passCount++
+            Write-Output "SAFETY_TEST_PASS [RefreshGateAcceptsExplicitApprovalWithoutMutatingBuiltInList]: source=$($gateRes.source)"
+        }
+
+        # 2) Host-version drift: simulate prior host 18.13.12500.0 while live host is 18.13.12503.80
+        $rFx.state.hostVersion = '18.13.12500.0'
+        $rFx.state.hostCompatScan.hostVersion = '18.13.12500.0'
+        $rFx.pin.hostVersion = '18.13.12500.0'
+        Write-VbNextJsonFile -Path $rFx.paths.stateFilePath -Object $rFx.state
+        Write-VbNextJsonFile -Path $rFx.paths.pinFilePath -Object $rFx.pin
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'LauncherRejectsHostVersionDriftBeforeRefresh' -ArgList @('-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot, '-DryRun') -ExpectedToken '[HOST_VERSION_DRIFT]'
+
+        # 3) Corrupted installed inventory rejected BEFORE mutation
+        $vbcPath = Join-Path $rFx.compilerDir 'vbc.exe'
+        $savedStateBytes = [System.IO.File]::ReadAllBytes($rFx.paths.stateFilePath)
+        [System.IO.File]::WriteAllText($vbcPath, 'tampered-for-refresh', $script:VbNextUtf8NoBom)
+        Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshRejectsCorruptedInstalledInventory' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot) -ExpectedToken '[INSTALLED_INVENTORY_MISMATCH]'
+        [System.IO.File]::WriteAllText($vbcPath, 'stub', $script:VbNextUtf8NoBom)
+        $afterCorruptBytes = [System.IO.File]::ReadAllBytes($rFx.paths.stateFilePath)
+        if ([System.BitConverter]::ToString($savedStateBytes) -ne [System.BitConverter]::ToString($afterCorruptBytes)) {
+            throw 'SAFETY_TEST_FAILED [RefreshCorruptInventoryPreservesState]: state file mutated on pre-mutation rejection'
+        }
+        $passCount++
+        Write-Output 'SAFETY_TEST_PASS [RefreshCorruptInventoryPreservesState]: state unchanged'
+
+        # 4) Locked DLL rejected by preflight BEFORE mutation (holder not terminated, state preserved)
+        $refLockDll = Join-Path $rFx.compilerDir 'Microsoft.Build.Tasks.CodeAnalysis.dll'
+        $refLockReady = Join-Path $work 'ref_lock.ready'
+        $refLockRelease = Join-Path $work 'ref_lock.release'
+        $refLockScript = Join-Path $work 'ref_lock_holder.ps1'
+        $refLockBody = @(
+            'param([string]$TargetFile, [string]$ReadyFile, [string]$ReleaseFile)',
+            '$fs = [System.IO.File]::Open($TargetFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)',
+            'try {',
+            '    [System.IO.File]::WriteAllText($ReadyFile, "$PID")',
+            '    while (-not (Test-Path -LiteralPath $ReleaseFile)) { Start-Sleep -Milliseconds 100 }',
+            '} finally { $fs.Dispose() }'
+        ) -join [char]10
+        [System.IO.File]::WriteAllText($refLockScript, $refLockBody, $script:VbNextUtf8NoBom)
+        $refLockProc = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $refLockScript + '"'), '-TargetFile', ('"' + $refLockDll + '"'), '-ReadyFile', ('"' + $refLockReady + '"'), '-ReleaseFile', ('"' + $refLockRelease + '"')) -WindowStyle Hidden -PassThru
+        $rDead = (Get-Date).AddSeconds(15)
+        while (-not (Test-Path -LiteralPath $refLockReady) -and (Get-Date) -lt $rDead) { Start-Sleep -Milliseconds 100 }
+        if (-not (Test-Path -LiteralPath $refLockReady)) { throw 'Refresh lock holder failed to acquire lock.' }
+        $refStatePreLock = (Get-FileHash -LiteralPath $rFx.paths.stateFilePath -Algorithm SHA256).Hash
+        Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshPreflightRejectsLockedDll' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot) -ExpectedToken '[TARGET_RESOURCES_LOCKED]' -AdditionalTokens @('Microsoft.Build.Tasks.CodeAnalysis.dll', "PID=$($refLockProc.Id)")
+        if ($refLockProc.HasExited) { throw 'SAFETY_TEST_FAILED [RefreshLockHolderTerminated]: holder process was terminated!' }
+        $refStatePostLock = (Get-FileHash -LiteralPath $rFx.paths.stateFilePath -Algorithm SHA256).Hash
+        if ($refStatePreLock -ne $refStatePostLock) { throw 'SAFETY_TEST_FAILED [RefreshLockPreservesState]: state changed after lock rejection!' }
+        Set-Content -LiteralPath $refLockRelease -Value 'release' -Encoding ASCII
+        $null = $refLockProc.WaitForExit(10000)
+        if (-not $refLockProc.HasExited) { Stop-Process -Id $refLockProc.Id -Force -ErrorAction SilentlyContinue }
+        $refLockProc = $null
+        $passCount++
+        Write-Output 'SAFETY_TEST_PASS [RefreshPreflightPreservesStateAndHolder]: lock rejected cleanly'
+
+        # 5) Interrupted refresh (fault hook after MEF clear): leaves RefreshFailed / launchReady=false and launcher blocked
+        New-Item -ItemType Directory -Path $rFx.paths.mefCache -Force | Out-Null
+        $mefSentinel = Join-Path $rFx.paths.mefCache 'stale-mef-cache.bin'
+        [System.IO.File]::WriteAllText($mefSentinel, 'stale-mef', $script:VbNextUtf8NoBom)
+        $refFaultCfg = Join-Path $refStateRoot 'refresh-fault.json'
+        Write-VbNextJsonFile -Path $refFaultCfg -Object ([ordered]@{
+            testHarness = 'Test-VbNextVsInstaller'
+            stage       = 'RefreshAfterMefClear'
+            token       = '[SIMULATED_REFRESH_INTERRUPTION]'
+            message     = 'Simulated refresh interruption after MEF clear'
+            oneShot     = $true
+        })
+        $prevRefFault = $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG
+        try {
+            $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG = $refFaultCfg
+            Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshInterruptedAfterMefClearFailsClosed' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot) -ExpectedToken '[SIMULATED_REFRESH_INTERRUPTION]'
+        } finally {
+            if ($null -eq $prevRefFault) { Remove-Item Env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG -ErrorAction SilentlyContinue } else { $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG = $prevRefFault }
+        }
+        $intState = Get-Content -LiteralPath $rFx.paths.stateFilePath -Raw | ConvertFrom-Json
+        $intPin   = Get-Content -LiteralPath $rFx.paths.pinFilePath -Raw | ConvertFrom-Json
+        if ($intState.status -ne 'RefreshFailed' -or $intState.launchReady -ne $false -or $intPin.status -ne 'RefreshFailed' -or $intPin.launchReady -ne $false) {
+            throw "SAFETY_TEST_FAILED [InterruptedRefreshState]: expected RefreshFailed/false, got state=$($intState.status)/$($intState.launchReady), pin=$($intPin.status)/$($intPin.launchReady)"
+        }
+        if (Test-Path -LiteralPath $mefSentinel) {
+            throw 'SAFETY_TEST_FAILED [InterruptedRefreshMefCleared]: isolated MEF cache sentinel was not cleared'
+        }
+        if (-not (Test-Path -LiteralPath $snapSentinel)) {
+            throw 'SAFETY_TEST_FAILED [InterruptedRefreshPreservedRollbackSnapshot]: rollback snapshot sentinel missing'
+        }
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'LauncherBlockedAfterInterruptedRefresh' -ArgList @('-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot, '-DryRun') -ExpectedToken '[LAUNCH_BLOCKED_NOT_VERIFIED]'
+        $passCount++
+        Write-Output 'SAFETY_TEST_PASS [InterruptedRefreshLeavesRecoverableBlockedState]: RefreshFailed/launchReady=false, snapshot preserved'
+
+        # 6) Failed refresh (missing HostCompatScan.exe during refresh): keeps RefreshFailed / launchReady=false and launcher blocked
+        $savedScanExe = Join-Path $work 'HostCompatScan.exe.bak'
+        Move-Item -LiteralPath $rFx.paths.hostCompatScanExe -Destination $savedScanExe -Force
+        try {
+            Assert-ScriptRejects -ScriptPath $restore -Name 'RefreshFailsWhenHostCompatScanMissing' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot) -ExpectedToken '[HOSTCOMPATSCAN_MISSING]'
+        } finally {
+            Move-Item -LiteralPath $savedScanExe -Destination $rFx.paths.hostCompatScanExe -Force
+        }
+        $failState = Get-Content -LiteralPath $rFx.paths.stateFilePath -Raw | ConvertFrom-Json
+        if ($failState.status -ne 'RefreshFailed' -or $failState.launchReady -ne $false) {
+            throw "SAFETY_TEST_FAILED [FailedRefreshState]: expected RefreshFailed/false, got $($failState.status)/$($failState.launchReady)"
+        }
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'LauncherBlockedAfterFailedRefresh' -ArgList @('-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot, '-DryRun') -ExpectedToken '[LAUNCH_BLOCKED_NOT_VERIFIED]'
+
+        # 7) Successful refresh recovering from RefreshFailed + host-version drift, using explicit approval record
+        # Populate real PE extension binaries from ValidBundleZipPath so HostCompatScan.exe performs a genuine scan
+        if (Test-Path -LiteralPath $rFx.paths.dmsTarget) { Remove-Item -LiteralPath $rFx.paths.dmsTarget -Recurse -Force }
+        New-Item -ItemType Directory -Path $rFx.paths.dmsTarget -Force | Out-Null
+        $extZip = [System.IO.Compression.ZipFile]::OpenRead($ValidBundleZipPath)
+        try {
+            $extPrefix = 'extensions/Dark Matter Software/'
+            foreach ($entry in $extZip.Entries) {
+                if ($entry.FullName.StartsWith($extPrefix, [System.StringComparison]::OrdinalIgnoreCase) -and -not [string]::IsNullOrEmpty($entry.Name)) {
+                    $rel = $entry.FullName.Substring($extPrefix.Length).Replace('/', '\')
+                    $dest = Join-Path $rFx.paths.dmsTarget $rel
+                    $destDir = Split-Path -Parent $dest
+                    if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
+                    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $true)
+                }
+            }
+        } finally {
+            $extZip.Dispose()
+        }
+        $rFx.extDigest = (Get-VbNextDirectoryDigest -DirPath $rFx.paths.dmsTarget).digest
+        $curFailState = Get-Content -LiteralPath $rFx.paths.stateFilePath -Raw | ConvertFrom-Json
+        $curFailState.installedExtensionsDigest = $rFx.extDigest
+        Write-VbNextJsonFile -Path $rFx.paths.stateFilePath -Object $curFailState
+        New-Item -ItemType Directory -Path $rFx.paths.mefCache -Force | Out-Null
+        [System.IO.File]::WriteAllText($mefSentinel, 'stale-mef-2', $script:VbNextUtf8NoBom)
+        $validAppPath = Join-Path $work 'approval-supported-valid.json'
+        Write-VbNextJsonFile -Path $validAppPath -Object ([ordered]@{
+            schemaVersion        = '1.0'
+            decision             = 'Approved'
+            hostInstanceId       = [string]$supportedVs.instanceId
+            hostVersion          = [string]$supportedVs.installationVersion
+            hostInstallationPath = [string]$supportedVs.installationPath
+            approvedBy           = 'Test-VbNextVsInstaller'
+            approvedUtc          = (Get-Date).ToUniversalTime().ToString('o')
+            classification       = 'VerifiedHostRefreshTest'
+            reason               = 'Automated end-to-end RefreshForVsUpdate verification'
+        })
+        Assert-ScriptSucceeds -ScriptPath $restore -Name 'RefreshSucceedsAndRecoversLaunchReadiness' -ArgList @('-Action', 'RefreshForVsUpdate', '-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot, '-HostApprovalPath', $validAppPath) -ExpectedToken 'REFRESH_VERIFIED:'
+        $okState = Get-Content -LiteralPath $rFx.paths.stateFilePath -Raw | ConvertFrom-Json
+        $okPin   = Get-Content -LiteralPath $rFx.paths.pinFilePath -Raw | ConvertFrom-Json
+        if ($okState.status -ne 'Verified' -or $okState.launchReady -ne $true -or $okPin.status -ne 'Verified' -or $okPin.launchReady -ne $true) {
+            throw "SAFETY_TEST_FAILED [RefreshSuccessState]: expected Verified/true"
+        }
+        if ([string]$okState.hostVersion -ne [string]$supportedVs.installationVersion -or [string]$okState.previousHostVersion -ne '18.13.12500.0') {
+            throw "SAFETY_TEST_FAILED [RefreshSuccessHostVersion]: hostVersion=$($okState.hostVersion) previous=$($okState.previousHostVersion)"
+        }
+        if ($okState.hostCompatScan.blocking -ne 0 -or [string]$okState.hostCompatScan.hostVersion -ne [string]$supportedVs.installationVersion -or [string]$okState.hostCompatScan.installedExtensionsDigest -ne $rFx.extDigest) {
+            throw 'SAFETY_TEST_FAILED [RefreshSuccessCompatBinding]: hostCompatScan not bound to refreshed host/inventory'
+        }
+        if (Test-Path -LiteralPath $mefSentinel) {
+            throw 'SAFETY_TEST_FAILED [RefreshSuccessMefCleared]: MEF sentinel still present'
+        }
+        if (-not (Test-Path -LiteralPath $snapSentinel)) {
+            throw 'SAFETY_TEST_FAILED [RefreshSuccessRollbackPreserved]: rollback snapshot sentinel missing'
+        }
+        $passCount++
+        Write-Output "SAFETY_TEST_PASS [RefreshVerifiedStateBindingAndSnapshotPreserved]: prev=$($okState.previousHostVersion) -> live=$($okState.hostVersion)"
+
+        # Launcher now approves launch
+        Assert-ScriptSucceeds -ScriptPath $launcher -Name 'LauncherApprovedAfterSuccessfulRefresh' -ArgList @('-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot, '-DryRun') -ExpectedToken 'LAUNCH_DRYRUN_APPROVED:'
+
+        # 8) Tampered persisted host-approval.json rejected by launcher
+        $appRaw = Get-Content -LiteralPath $rFx.paths.hostApprovalPath -Raw
+        [System.IO.File]::WriteAllText($rFx.paths.hostApprovalPath, ($appRaw + ' '), $script:VbNextUtf8NoBom)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'LauncherRejectsTamperedApprovalRecord' -ArgList @('-RootSuffix', $refSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $refStateRoot, '-DryRun') -ExpectedToken '[HOST_APPROVAL_TAMPERED]'
+    } finally {
+        if ($null -ne $refLockProc) {
+            try { if (-not $refLockProc.HasExited) { Stop-Process -Id $refLockProc.Id -Force -ErrorAction SilentlyContinue } } catch { }
+        }
+        Remove-SyntheticFixture -Fixture $rFx
+    }
+
+    # --- Stage 6 Verified Host Promotion Tests (t644u) ---
+    if (($script:VbNextSupportedVsVersions -notcontains '18.13.12503.80') -or ($script:VbNextSupportedVsVersions -notcontains '18.13.12514.329') -or ($script:VbNextSupportedVsVersions.Count -ne 2)) {
+        throw "SAFETY_TEST_FAILED [VerifiedHostListExact]: unexpected built-in list: $($script:VbNextSupportedVsVersions -join ', ')"
+    }
+    if (($script:VbNextSupportedVsVersions -contains '18.14.12515.351') -or ($script:VbNextSupportedVsVersions -contains '18.14.12504.191')) {
+        throw 'SAFETY_TEST_FAILED [InsidersNotInVerifiedHostList]: Insiders version must not be in built-in verified host list'
+    }
+    $passCount++
+    Write-Output "SAFETY_TEST_PASS [VerifiedHostListExact]: $($script:VbNextSupportedVsVersions -join ', ')"
+
+    foreach ($ver in @('18.13.12503.80', '18.13.12514.329')) {
+        $synVs = [pscustomobject]@{ instanceId = '63d3154b'; installationVersion = $ver; installationPath = [string]$supportedVs.installationPath }
+        $dec = Resolve-VbNextHostCompatibilityDecision -VsInstance $synVs -SupportedVersions $script:VbNextSupportedVsVersions
+        if ($dec.source -ne 'BuiltInVerifiedHostList') {
+            throw "SAFETY_TEST_FAILED [BuiltInVerifiedAccepts_$ver]: expected BuiltInVerifiedHostList, got $($dec.source)"
+        }
+        $passCount++
+        Write-Output "SAFETY_TEST_PASS [BuiltInVerifiedAccepts_$ver]: allowed via $($dec.source)"
+    }
+
+    foreach ($badVer in @('18.14.12515.351', '18.13.12599.0')) {
+        $synBad = [pscustomobject]@{ instanceId = 'e34b10de'; installationVersion = $badVer; installationPath = 'C:\NonExistent\VS' }
+        $rejected = $false
+        try {
+            $null = Resolve-VbNextHostCompatibilityDecision -VsInstance $synBad -SupportedVersions $script:VbNextSupportedVsVersions
+        } catch {
+            if ($_.Exception.Message -match '\[UNVERIFIED_HOST_VERSION\]') { $rejected = $true }
+            else { throw }
+        }
+        if (-not $rejected) {
+            throw "SAFETY_TEST_FAILED [UnverifiedHostRejected_$badVer]: expected [UNVERIFIED_HOST_VERSION]"
+        }
+        $passCount++
+        Write-Output "SAFETY_TEST_PASS [UnverifiedHostRejected_$badVer]: rejected with [UNVERIFIED_HOST_VERSION]"
+    }
+
+    $synUnv = [pscustomobject]@{ instanceId = 'deadbeef'; installationVersion = '18.13.12599.0'; installationPath = 'C:\Synthetic\VS18' }
+    $synAppPath = Join-Path $work 'approval-synthetic-18.13.12599.0.json'
+    Write-VbNextJsonFile -Path $synAppPath -Object ([ordered]@{
+        schemaVersion        = '1.0'
+        decision             = 'Approved'
+        hostInstanceId       = 'deadbeef'
+        hostVersion          = '18.13.12599.0'
+        hostInstallationPath = 'C:\Synthetic\VS18'
+        approvedBy           = 'TestHarness'
+        approvedUtc          = (Get-Date).ToUniversalTime().ToString('o')
+        classification       = 'CompatibilityTestingOnly'
+        reason               = 'Verify explicit approval mechanism remains intact after host promotion'
+    })
+    $beforeList = @($script:VbNextSupportedVsVersions) -join ','
+    $synDec = Resolve-VbNextHostCompatibilityDecision -VsInstance $synUnv -SupportedVersions $script:VbNextSupportedVsVersions -HostApprovalPath $synAppPath
+    $afterList = @($script:VbNextSupportedVsVersions) -join ','
+    if ($synDec.source -ne 'ExplicitApprovalRecord' -or $beforeList -ne $afterList) {
+        throw 'SAFETY_TEST_FAILED [ExplicitApprovalPreservedAfterPromotion]: unexpected decision or list mutation'
+    }
+    $passCount++
+    Write-Output "SAFETY_TEST_PASS [ExplicitApprovalPreservedAfterPromotion]: source=$($synDec.source)"
     Write-Output "ALL_INSTALLER_SAFETY_TESTS_PASSED: $passCount/$passCount"
 } finally {
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
