@@ -394,7 +394,11 @@ function Invoke-VbNextHostCompatScan {
         [Parameter(Mandatory = $true)][string]$DmsTargetDir,
         [Parameter(Mandatory = $true)][string]$MergedConfigPath,
         [Parameter(Mandatory = $true)][string]$OutTxtPath,
-        [Parameter(Mandatory = $true)][string]$OutJsonPath
+        [Parameter(Mandatory = $true)][string]$OutJsonPath,
+        [Parameter(Mandatory = $true)][string]$HostInstanceId,
+        [Parameter(Mandatory = $true)][string]$HostVersion,
+        [Parameter(Mandatory = $true)][string]$InternalVsixVersion,
+        [Parameter(Mandatory = $true)][string]$InstalledExtensionsDigest
     )
     if (-not (Test-Path -LiteralPath $ScanExePath -PathType Leaf)) {
         throw "[HOSTCOMPATSCAN_MISSING] HostCompatScan.exe not found at '$ScanExePath'."
@@ -414,15 +418,24 @@ function Invoke-VbNextHostCompatScan {
         throw "[HOSTCOMPATSCAN_FAILED] HostCompatScan.exe failed with exit code $scanExit : $($scanOut -join ' ')"
     }
     $scanObj = Get-Content -LiteralPath $OutJsonPath -Raw | ConvertFrom-Json
+    $mergedConfigSha256 = (Get-FileHash -LiteralPath $MergedConfigPath -Algorithm SHA256).Hash
+    $normHostPath = [System.IO.Path]::GetFullPath($VsInstallPath).TrimEnd('\')
     $summary = [ordered]@{
-        blocking        = [int]$scanObj.blocking
-        boundedRazor    = [int]$scanObj.boundedRazor
-        outsideScanRoot = [int]$scanObj.outsideScanRoot
-        outOfProcess    = [int]$scanObj.outOfProcess
-        advisory        = [int]$scanObj.advisory
-        findingCount    = [int]$scanObj.findingCount
-        jsonPath        = $OutJsonPath
-        textPath        = $OutTxtPath
+        blocking                  = [int]$scanObj.blocking
+        boundedRazor              = [int]$scanObj.boundedRazor
+        outsideScanRoot           = [int]$scanObj.outsideScanRoot
+        outOfProcess              = [int]$scanObj.outOfProcess
+        advisory                  = [int]$scanObj.advisory
+        findingCount              = [int]$scanObj.findingCount
+        hostInstanceId            = $HostInstanceId
+        hostVersion               = $HostVersion
+        hostInstallationPath      = $normHostPath
+        internalVsixVersion       = $InternalVsixVersion
+        installedExtensionsDigest = $InstalledExtensionsDigest
+        mergedConfigSha256        = $mergedConfigSha256
+        scannedAtUtc              = (Get-Date).ToUniversalTime().ToString('o')
+        jsonPath                  = $OutJsonPath
+        textPath                  = $OutTxtPath
     }
     if ($summary.blocking -gt 0) {
         throw "[HOSTCOMPATSCAN_BLOCKING] HostCompatScan reported $($summary.blocking) blocking finding(s)."
@@ -463,25 +476,357 @@ function Invoke-VbNextInternalTestFaultHook {
         [Parameter(Mandatory = $true)][string]$Stage,
         [Parameter(Mandatory = $true)][string]$StateRoot
     )
-    $cfgPath = $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG
-    if ([string]::IsNullOrWhiteSpace($cfgPath)) { return }
-    if (-not (Test-Path -LiteralPath $cfgPath -PathType Leaf)) { return }
-    $normCfg = [System.IO.Path]::GetFullPath($cfgPath)
-    $normState = [System.IO.Path]::GetFullPath($StateRoot).TrimEnd('\') + '\'
-    if (-not $normCfg.StartsWith($normState, [System.StringComparison]::OrdinalIgnoreCase)) {
+    $testHooksPath = Join-Path $PSScriptRoot 'VbNext.Installer.TestHooks.ps1'
+    if (-not (Test-Path -LiteralPath $testHooksPath -PathType Leaf)) {
         return
     }
+    . $testHooksPath
+    Invoke-VbNextInternalTestFaultHookImpl -Stage $Stage -StateRoot $StateRoot
+}
+
+function Initialize-VbNextRestartManagerHelper {
+    if ('VbNext.Installer.RestartManagerHelper' -as [type]) { return }
+    $src = @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+
+namespace VbNext.Installer
+{
+    public sealed class LockingProcessInfo
+    {
+        public int Pid { get; set; }
+        public string Name { get; set; }
+    }
+
+    public static class RestartManagerHelper
+    {
+        private const int ERROR_MORE_DATA = 234;
+        private const int CCH_RM_MAX_APP_NAME = 255;
+        private const int CCH_RM_MAX_SVC_NAME = 63;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RM_UNIQUE_PROCESS
+        {
+            public int dwProcessId;
+            public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct RM_PROCESS_INFO
+        {
+            public RM_UNIQUE_PROCESS Process;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = CCH_RM_MAX_APP_NAME + 1)]
+            public string strAppName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = CCH_RM_MAX_SVC_NAME + 1)]
+            public string strServiceShortName;
+            public int ApplicationType;
+            public uint AppStatus;
+            public uint TSSessionId;
+            [MarshalAs(UnmanagedType.Bool)]
+            public bool bRestartable;
+        }
+
+        [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+        private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+
+        [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+        private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, IntPtr rgApplications, uint nServices, string[] rgsServiceNames);
+
+        [DllImport("rstrtmgr.dll")]
+        private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[] rgAffectedApps, ref uint lpdwRebootReasons);
+
+        [DllImport("rstrtmgr.dll")]
+        private static extern int RmEndSession(uint pSessionHandle);
+
+        public static List<LockingProcessInfo> GetLockingProcesses(string[] filePaths)
+        {
+            var results = new List<LockingProcessInfo>();
+            if (filePaths == null || filePaths.Length == 0) return results;
+
+            uint handle;
+            string key = Guid.NewGuid().ToString("N");
+            if (RmStartSession(out handle, 0, key) != 0) return results;
+            try
+            {
+                if (RmRegisterResources(handle, (uint)filePaths.Length, filePaths, 0, IntPtr.Zero, 0, null) != 0)
+                    return results;
+
+                uint needed = 0;
+                uint count = 0;
+                uint rebootReasons = 0;
+                int res = RmGetList(handle, out needed, ref count, null, ref rebootReasons);
+                if (res == ERROR_MORE_DATA && needed > 0)
+                {
+                    var infos = new RM_PROCESS_INFO[needed];
+                    count = needed;
+                    res = RmGetList(handle, out needed, ref count, infos, ref rebootReasons);
+                    if (res == 0)
+                    {
+                        var seen = new HashSet<int>();
+                        for (int i = 0; i < count; i++)
+                        {
+                            int pid = infos[i].Process.dwProcessId;
+                            if (seen.Add(pid))
+                            {
+                                results.Add(new LockingProcessInfo
+                                {
+                                    Pid = pid,
+                                    Name = infos[i].strAppName ?? string.Empty
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                RmEndSession(handle);
+            }
+            return results;
+        }
+    }
+}
+"@
+    Add-Type -TypeDefinition $src -Language CSharp -ErrorAction Stop
+}
+
+function Get-VbNextTargetLockReport {
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$TargetPaths,
+        [Parameter(Mandatory = $true)][string]$RootSuffix,
+        [string]$HiveLeaf = ''
+    )
+
+    $normDirs = New-Object System.Collections.Generic.List[string]
+    $explicitFiles = New-Object System.Collections.Generic.List[string]
+    foreach ($tp in $TargetPaths) {
+        if ([string]::IsNullOrWhiteSpace($tp)) { continue }
+        if (Test-Path -LiteralPath $tp -PathType Container) {
+            $norm = [System.IO.Path]::GetFullPath($tp).TrimEnd('\') + '\'
+            if (-not $normDirs.Contains($norm)) { $normDirs.Add($norm) }
+        } elseif (Test-Path -LiteralPath $tp -PathType Leaf) {
+            $normF = [System.IO.Path]::GetFullPath($tp)
+            if (-not $explicitFiles.Contains($normF)) { $explicitFiles.Add($normF) }
+        }
+    }
+
+    # 1) Non-destructive file-availability probe (never modifies file contents or attributes)
+    $lockedFiles = New-Object System.Collections.Generic.List[string]
+    $filesToProbe = New-Object System.Collections.Generic.List[System.IO.FileInfo]
+    foreach ($d in $normDirs) {
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Recurse -ErrorAction SilentlyContinue)) {
+            $filesToProbe.Add($f)
+        }
+    }
+    foreach ($ef in $explicitFiles) {
+        try { $filesToProbe.Add((Get-Item -LiteralPath $ef -ErrorAction Stop)) } catch { }
+    }
+
+    foreach ($f in $filesToProbe) {
+        $isReadOnly = (($f.Attributes -band [System.IO.FileAttributes]::ReadOnly) -ne 0)
+        $access = if ($isReadOnly) { [System.IO.FileAccess]::Read } else { [System.IO.FileAccess]::ReadWrite }
+        $fs = $null
+        try {
+            $fs = [System.IO.File]::Open($f.FullName, [System.IO.FileMode]::Open, $access, [System.IO.FileShare]::None)
+        } catch [System.IO.IOException] {
+            $lockedFiles.Add($f.FullName)
+        } catch [System.UnauthorizedAccessException] {
+            $lockedFiles.Add($f.FullName)
+        } finally {
+            if ($null -ne $fs) { $fs.Dispose() }
+        }
+    }
+
+    # 2) Query Windows Restart Manager for exact processes holding locked files (best-effort, read-only)
+    $rmHoldersByPid = @{}
+    if ($lockedFiles.Count -gt 0) {
+        try {
+            Initialize-VbNextRestartManagerHelper
+            $sample = @($lockedFiles | Select-Object -First 20)
+            $rmList = [VbNext.Installer.RestartManagerHelper]::GetLockingProcesses([string[]]$sample)
+            foreach ($item in $rmList) {
+                if ($item.Pid -ne $PID) {
+                    $rmHoldersByPid[[int]$item.Pid] = [string]$item.Name
+                }
+            }
+        } catch {
+            # Best-effort; fall back to Win32_Process + Process.Modules observation
+        }
+    }
+
+    # 3) Observe relevant processes without terminating any process
+    $confirmedBlocking = New-Object System.Collections.Generic.List[object]
+    $uncertainBuildProcesses = New-Object System.Collections.Generic.List[object]
+    $seenConfirmedPids = New-Object 'System.Collections.Generic.HashSet[int]'
+
+    $allProcs = @()
     try {
-        $cfg = Get-Content -LiteralPath $normCfg -Raw | ConvertFrom-Json
+        $allProcs = @(Get-CimInstance -ClassName Win32_Process -ErrorAction SilentlyContinue)
     } catch {
+        $allProcs = @()
+    }
+    $procByPid = @{}
+    foreach ($p in $allProcs) {
+        $procByPid[[int]$p.ProcessId] = $p
+    }
+
+    # Add Restart Manager identified holders first
+    foreach ($kv in $rmHoldersByPid.GetEnumerator()) {
+        $holderPid = [int]$kv.Key
+        if ($seenConfirmedPids.Add($holderPid)) {
+            $wp = if ($procByPid.ContainsKey($holderPid)) { $procByPid[$holderPid] } else { $null }
+            $pName = if ($null -ne $wp) { [string]$wp.Name } else { [string]$kv.Value }
+            $pCmd = if ($null -ne $wp) { [string]$wp.CommandLine } else { '' }
+            $pExe = if ($null -ne $wp) { [string]$wp.ExecutablePath } else { '' }
+            $confirmedBlocking.Add([ordered]@{
+                pid            = $holderPid
+                name           = $pName
+                ownership      = 'ConfirmedFileLockHolder'
+                reason         = 'RestartManager reported active lock on target file(s)'
+                executablePath = $pExe
+                commandLine    = $pCmd
+            })
+        }
+    }
+
+    $suffixPattern = '(?i)(?:^|\s)[/-]RootSuffix(?:=|\s+)"?' + [regex]::Escape($RootSuffix) + '"?(?:\s|$)'
+    $relevantNames = @('devenv.exe', 'msbuild.exe', 'vbcscompiler.exe')
+
+    foreach ($p in $allProcs) {
+        $procId = [int]$p.ProcessId
+        if ($procId -eq $PID) { continue }
+        $pName = [string]$p.Name
+        $pNameLower = $pName.ToLowerInvariant()
+        $pExe = [string]$p.ExecutablePath
+        $pCmd = [string]$p.CommandLine
+
+        $exeInTarget = $false
+        if (-not [string]::IsNullOrWhiteSpace($pExe)) {
+            foreach ($d in $normDirs) {
+                if ($pExe.StartsWith($d, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $exeInTarget = $true
+                    break
+                }
+            }
+        }
+
+        if ($exeInTarget) {
+            if ($seenConfirmedPids.Add($procId)) {
+                $confirmedBlocking.Add([ordered]@{
+                    pid            = $procId
+                    name           = $pName
+                    ownership      = 'ConfirmedTargetHive'
+                    reason         = 'Executable runs directly from target hive directory'
+                    executablePath = $pExe
+                    commandLine    = $pCmd
+                })
+            }
+            continue
+        }
+
+        if ($pNameLower -eq 'devenv.exe' -and -not [string]::IsNullOrWhiteSpace($pCmd) -and ($pCmd -match $suffixPattern)) {
+            if ($seenConfirmedPids.Add($procId)) {
+                $confirmedBlocking.Add([ordered]@{
+                    pid            = $procId
+                    name           = $pName
+                    ownership      = 'ConfirmedTargetHive'
+                    reason         = "Visual Studio running against /RootSuffix $RootSuffix"
+                    executablePath = $pExe
+                    commandLine    = $pCmd
+                })
+            }
+            continue
+        }
+
+        $isBuildOrIde = ($relevantNames -contains $pNameLower) -or $pNameLower.StartsWith('servicehub.')
+        if ($isBuildOrIde -and $normDirs.Count -gt 0) {
+            $loadedFromTarget = $null
+            try {
+                $gp = Get-Process -Id $procId -ErrorAction Stop
+                foreach ($m in @($gp.Modules)) {
+                    $mf = [string]$m.FileName
+                    if ([string]::IsNullOrWhiteSpace($mf)) { continue }
+                    foreach ($d in $normDirs) {
+                        if ($mf.StartsWith($d, [System.StringComparison]::OrdinalIgnoreCase)) {
+                            $loadedFromTarget = $mf
+                            break
+                        }
+                    }
+                    if ($null -ne $loadedFromTarget) { break }
+                }
+            } catch {
+                # Module inspection may be unavailable for elevated or exited processes; treat ownership as uncertain
+            }
+
+            if ($null -ne $loadedFromTarget) {
+                if ($seenConfirmedPids.Add($procId)) {
+                    $confirmedBlocking.Add([ordered]@{
+                        pid            = $procId
+                        name           = $pName
+                        ownership      = 'ConfirmedTargetHive'
+                        reason         = "Loaded module from target hive: $loadedFromTarget"
+                        executablePath = $pExe
+                        commandLine    = $pCmd
+                    })
+                }
+                continue
+            }
+
+            if ($pNameLower -in @('msbuild.exe', 'vbcscompiler.exe') -and -not $seenConfirmedPids.Contains($procId)) {
+                $uncertainBuildProcesses.Add([ordered]@{
+                    pid            = $procId
+                    name           = $pName
+                    ownership      = 'UncertainOwnership'
+                    reason         = 'Observable MSBuild/compiler process whose hive ownership is uncertain (not terminated)'
+                    executablePath = $pExe
+                    commandLine    = $pCmd
+                })
+            }
+        }
+    }
+
+    return [ordered]@{
+        isBlocked               = ($lockedFiles.Count -gt 0 -or $confirmedBlocking.Count -gt 0)
+        lockedFiles             = $lockedFiles.ToArray()
+        confirmedBlocking       = $confirmedBlocking.ToArray()
+        uncertainBuildProcesses = $uncertainBuildProcesses.ToArray()
+    }
+}
+
+function Assert-VbNextTargetResourcesAvailable {
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet('Install','Upgrade','Rollback','Uninstall')][string]$Operation,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$TargetPaths,
+        [Parameter(Mandatory = $true)][string]$RootSuffix,
+        [string]$HiveLeaf = ''
+    )
+
+    $report = Get-VbNextTargetLockReport -TargetPaths $TargetPaths -RootSuffix $RootSuffix -HiveLeaf $HiveLeaf
+    if (-not $report.isBlocked) {
         return
     }
-    if ($cfg.testHarness -ne 'Test-VbNextVsInstaller') { return }
-    if ([string]$cfg.stage -ne $Stage) { return }
-    if ($cfg.PSObject.Properties.Name -contains 'oneShot' -and $cfg.oneShot -eq $true) {
-        Remove-Item -LiteralPath $normCfg -Force -ErrorAction SilentlyContinue
+
+    $parts = New-Object System.Collections.Generic.List[string]
+    $parts.Add("[TARGET_RESOURCES_LOCKED] $Operation deferred before modifying existing installation for RootSuffix '$RootSuffix' (existing installation preserved unchanged; no processes were terminated).")
+
+    if ($report.lockedFiles.Count -gt 0) {
+        $shown = @($report.lockedFiles | Select-Object -First 8)
+        $more = if ($report.lockedFiles.Count -gt 8) { " (+$($report.lockedFiles.Count - 8) more)" } else { '' }
+        $parts.Add("LockedFiles($($report.lockedFiles.Count)): $($shown -join '; ')$more.")
     }
-    $token = if (-not [string]::IsNullOrWhiteSpace([string]$cfg.token)) { [string]$cfg.token } else { '[SIMULATED_FAILURE]' }
-    $msg = if (-not [string]::IsNullOrWhiteSpace([string]$cfg.message)) { [string]$cfg.message } else { "Isolated test fault injected at stage '$Stage'." }
-    throw "$token $msg"
+
+    if ($report.confirmedBlocking.Count -gt 0) {
+        $bpDesc = @($report.confirmedBlocking | ForEach-Object { "PID=$($_.pid) Name=$($_.name) Ownership=$($_.ownership) Reason=$($_.reason)" })
+        $parts.Add("BlockingProcesses($($report.confirmedBlocking.Count)): $($bpDesc -join ' | ').")
+    }
+
+    if ($report.uncertainBuildProcesses.Count -gt 0) {
+        $upDesc = @($report.uncertainBuildProcesses | ForEach-Object { "PID=$($_.pid) Name=$($_.name) Ownership=$($_.ownership)" })
+        $parts.Add("ObservableUncertainBuildProcesses($($report.uncertainBuildProcesses.Count)): $($upDesc -join ' | ').")
+    }
+
+    $parts.Add("Action: Close Visual Studio instances using /RootSuffix $RootSuffix, allow or cleanly stop any MSBuild (/nodeReuse) or VBCSCompiler build nodes holding target files (verify ownership before stopping any process), then re-run $Operation.")
+    throw ($parts -join ' ')
 }

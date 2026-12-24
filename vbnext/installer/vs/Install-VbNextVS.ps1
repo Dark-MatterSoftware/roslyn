@@ -51,9 +51,14 @@ $BundleZipPath = [System.IO.Path]::GetFullPath($BundleZipPath)
 if (-not (Test-Path -LiteralPath $BundleZipPath -PathType Leaf)) {
     throw "[PACKAGE_MISSING] Bundle ZIP not found: $BundleZipPath"
 }
-$verifierPath = Join-Path $PSScriptRoot '..\..\packaging\vs\Test-VbNextVsPackage.ps1'
-if (-not (Test-Path -LiteralPath $verifierPath -PathType Leaf)) {
-    throw "[VERIFIER_MISSING] Expected package verifier not found: $verifierPath"
+$coLocatedVerifier = Join-Path $PSScriptRoot 'Test-VbNextVsPackage.ps1'
+$repoVerifier = Join-Path $PSScriptRoot '..\..\packaging\vs\Test-VbNextVsPackage.ps1'
+if (Test-Path -LiteralPath $coLocatedVerifier -PathType Leaf) {
+    $verifierPath = $coLocatedVerifier
+} elseif (Test-Path -LiteralPath $repoVerifier -PathType Leaf) {
+    $verifierPath = $repoVerifier
+} else {
+    throw "[VERIFIER_MISSING] Expected package verifier not found at '$coLocatedVerifier' or '$repoVerifier'."
 }
 $prevEap = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
@@ -104,6 +109,25 @@ if (Test-Path -LiteralPath (Join-Path $paths.prevSnapshotDir 'snapshot-manifest.
     $existingPrevSnapshotPath = $paths.prevSnapshotDir
 }
 
+# --- 3b) File-Availability & Process Lock Preflight BEFORE Mutating State or Hive ---
+if (-not $DryRunValidationOnly) {
+    $preflightTargets = New-Object System.Collections.Generic.List[string]
+    foreach ($cand in @($paths.dmsTarget, $paths.toolsDir)) {
+        if (Test-Path -LiteralPath $cand) { $preflightTargets.Add($cand) }
+    }
+    foreach ($mf in $paths.msBuildImportFiles) {
+        if (Test-Path -LiteralPath $mf -PathType Leaf) { $preflightTargets.Add($mf) }
+    }
+    $legacyMsDirCheck = Join-Path $paths.extRoot 'Microsoft'
+    if (Test-Path -LiteralPath $legacyMsDirCheck -PathType Container) {
+        foreach ($legacyName in @('Roslyn Compilers','Roslyn Dependencies','Roslyn Expression Evaluators','Roslyn Language Services','Roslyn ServiceHub Services')) {
+            $lp = Join-Path $legacyMsDirCheck $legacyName
+            if (Test-Path -LiteralPath $lp) { $preflightTargets.Add($lp) }
+        }
+    }
+    $preflightOp = if ($priorHiveExisted -and $null -ne $priorStateDoc -and $priorStateDoc.status -eq 'Verified' -and $priorStateDoc.launchReady -eq $true) { 'Upgrade' } else { 'Install' }
+    Assert-VbNextTargetResourcesAvailable -Operation $preflightOp -TargetPaths @($preflightTargets) -RootSuffix $RootSuffix -HiveLeaf $paths.hiveLeaf
+}
 $completedSteps = New-Object System.Collections.Generic.List[string]
 $stateDoc = [ordered]@{
     schemaVersion             = '1.1'
@@ -297,7 +321,7 @@ try {
     # Validate freshly regenerated merged devenv.exe.config with persisted HostCompatScan.exe
     $scanTxt = Join-Path $paths.stateRoot 'hostcompat-scan.txt'
     $scanJson = Join-Path $paths.stateRoot 'hostcompat-scan.json'
-    $scanSummary = Invoke-VbNextHostCompatScan -ScanExePath $paths.hostCompatScanExe -VsInstallPath $vs.installationPath -DmsTargetDir $paths.dmsTarget -MergedConfigPath $paths.mergedConfig -OutTxtPath $scanTxt -OutJsonPath $scanJson
+    $scanSummary = Invoke-VbNextHostCompatScan -ScanExePath $paths.hostCompatScanExe -VsInstallPath $vs.installationPath -DmsTargetDir $paths.dmsTarget -MergedConfigPath $paths.mergedConfig -OutTxtPath $scanTxt -OutJsonPath $scanJson -HostInstanceId $vs.instanceId -HostVersion $vs.installationVersion -InternalVsixVersion $vsixVer -InstalledExtensionsDigest $installedDigest.digest
     $stateDoc.hostCompatScan = $scanSummary
     $pinDoc.hostCompatScanBlocking = $scanSummary.blocking
     $completedSteps.Add('HostCompatScanPassed')

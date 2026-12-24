@@ -47,7 +47,8 @@ function Assert-ScriptRejects {
         [string]$ScriptPath,
         [string]$Name,
         [string[]]$ArgList,
-        [string]$ExpectedToken
+        [string]$ExpectedToken,
+        [string[]]$AdditionalTokens = @()
     )
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -60,6 +61,7 @@ function Assert-ScriptRejects {
     if ($txt -notmatch [regex]::Escape($ExpectedToken)) {
         throw "SAFETY_TEST_WRONG_ERROR [$Name]: expected '$ExpectedToken', got: $txt"
     }
+    foreach ($at in $AdditionalTokens) { if ($txt -notmatch [regex]::Escape($at)) { throw "SAFETY_TEST_MISSING_TOKEN [$Name]: expected '$at', got: $txt" } }
     $script:passCount++
     Write-Output "SAFETY_TEST_PASS [$Name]: rejected -> $ExpectedToken"
 }
@@ -155,7 +157,17 @@ function New-SyntheticOwnedFixture {
         sourceCommit              = 'testcommit'
         shortcuts                 = @()
         msbuildImportFiles        = $imports
-        hostCompatScan            = [ordered]@{ blocking = 0; findingCount = 0 }
+        hostCompatScan            = [ordered]@{
+            blocking                  = 0
+            findingCount              = 0
+            hostInstanceId            = $instId
+            hostVersion               = $RecordedHostVersion
+            hostInstallationPath      = $vsPath
+            internalVsixVersion       = $VsixVer
+            installedExtensionsDigest = $extDigest
+            mergedConfigSha256        = (Get-FileHash -LiteralPath $p.mergedConfig -Algorithm SHA256).Hash
+            scannedAtUtc              = (Get-Date).ToUniversalTime().ToString('o')
+        }
     }
     Write-VbNextJsonFile -Path $p.stateFilePath -Object $state
 
@@ -427,6 +439,168 @@ try {
         Remove-SyntheticFixture -Fixture $uFx
     }
 
+    # =========================================================================
+    # SECTION E: STAGE 5 COMPATIBILITY BINDING & PUBLIC FAULT-HOOK EXCLUSION
+    # =========================================================================
+    $bindSuffix = 'VbNextBind_' + ([Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $bindStateRoot = Join-Path $work 'state_bind'
+    $bFx = $null
+    try {
+        $bFx = New-SyntheticOwnedFixture -Suffix $bindSuffix -StateRoot $bindStateRoot
+        Assert-ScriptSucceeds -ScriptPath $launcher -Name 'LaunchBoundCompatScanPasses' -ArgList @('-RootSuffix', $bindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $bindStateRoot, '-DryRun') -ExpectedToken 'LAUNCH_DRYRUN_APPROVED:'
+
+        # 1) Mismatched compat hostInstanceId
+        $bFx.state.hostCompatScan.hostInstanceId = 'deadbeef'
+        Write-VbNextJsonFile -Path $bFx.paths.stateFilePath -Object $bFx.state
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'LaunchBlockedCompatHostInstanceIdMismatch' -ArgList @('-RootSuffix', $bindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $bindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+        $bFx.state.hostCompatScan.hostInstanceId = [string]$supportedVs.instanceId
+
+        # 2) Mismatched compat hostVersion
+        $bFx.state.hostCompatScan.hostVersion = '18.13.99999.0'
+        Write-VbNextJsonFile -Path $bFx.paths.stateFilePath -Object $bFx.state
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'LaunchBlockedCompatHostVersionMismatch' -ArgList @('-RootSuffix', $bindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $bindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+        $bFx.state.hostCompatScan.hostVersion = [string]$supportedVs.installationVersion
+
+        # 3) Mismatched compat installedExtensionsDigest
+        $bFx.state.hostCompatScan.installedExtensionsDigest = '0000000000000000000000000000000000000000000000000000000000000000'
+        Write-VbNextJsonFile -Path $bFx.paths.stateFilePath -Object $bFx.state
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'LaunchBlockedCompatInventoryDigestMismatch' -ArgList @('-RootSuffix', $bindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $bindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+        $bFx.state.hostCompatScan.installedExtensionsDigest = $bFx.extDigest
+
+        # 4) Mismatched compat mergedConfigSha256
+        $bFx.state.hostCompatScan.mergedConfigSha256 = '1111111111111111111111111111111111111111111111111111111111111111'
+        Write-VbNextJsonFile -Path $bFx.paths.stateFilePath -Object $bFx.state
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'LaunchBlockedCompatMergedConfigHashMismatch' -ArgList @('-RootSuffix', $bindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $bindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+    } finally {
+        Remove-SyntheticFixture -Fixture $bFx
+    }
+
+    # 5) Standalone public distribution copy (WITHOUT VbNext.Installer.TestHooks.ps1) ignores VBNEXT_INTERNAL_TEST_FAULT_CONFIG and runs self-contained
+    $pubCopyDir = Join-Path $work 'public_dist_copy'
+    New-Item -ItemType Directory -Path $pubCopyDir -Force | Out-Null
+    foreach ($pf in @('VbNext.Installer.Common.ps1', 'Install-VbNextVS.ps1', 'Launch-VbNextVS.ps1', 'Rollback-VbNextVS.ps1', 'Uninstall-VbNextVS.ps1', 'Restore-VbNextVS.ps1')) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $pf) -Destination (Join-Path $pubCopyDir $pf) -Force
+    }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\packaging\vs\Test-VbNextVsPackage.ps1') -Destination (Join-Path $pubCopyDir 'Test-VbNextVsPackage.ps1') -Force
+    $pubStateRoot = Join-Path $work 'state_pub_nofault'
+    New-Item -ItemType Directory -Path $pubStateRoot -Force | Out-Null
+    $pubFaultCfg = Join-Path $pubStateRoot 'test-fault.json'
+    Write-VbNextJsonFile -Path $pubFaultCfg -Object ([ordered]@{
+        testHarness = 'Test-VbNextVsInstaller'
+        stage       = 'BeforeMutation'
+        token       = '[SIMULATED_FAILURE]'
+        message     = 'Should be ignored in public distribution'
+        oneShot     = $false
+    })
+    $prevPubFault = $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG
+    try {
+        $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG = $pubFaultCfg
+        Assert-ScriptSucceeds -ScriptPath (Join-Path $pubCopyDir 'Install-VbNextVS.ps1') -Name 'PublicDistributionExcludesFaultHookAndIsSelfContained' -ArgList @('-BundleZipPath', $ValidBundleZipPath, '-RootSuffix', 'VbNextPubDry', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $pubStateRoot, '-DryRunValidationOnly') -ExpectedToken 'DRYRUN_VALIDATED:'
+    } finally {
+        if ($null -eq $prevPubFault) { Remove-Item Env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG -ErrorAction SilentlyContinue } else { $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG = $prevPubFault }
+    }
+
+    # =========================================================================
+    # SECTION F: FILE-LOCK PREFLIGHT & PROCESS-OWNERSHIP SAFEGUARDS (t640u)
+    # =========================================================================
+    $lockSuffix = 'VbNextLock_' + ([Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $lockStateRoot = Join-Path $work 'state_lock'
+    $lFx = $null
+    $lockProc = $null
+    try {
+        $lFx = New-SyntheticOwnedFixture -Suffix $lockSuffix -StateRoot $lockStateRoot
+        $lSnapDir = $lFx.paths.prevSnapshotDir
+        New-Item -ItemType Directory -Path (Join-Path $lSnapDir 'extensions') -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $lSnapDir 'extensions\dummy.txt'), 'snapshot-v1', $script:VbNextUtf8NoBom)
+        $lSnapDig = (Get-VbNextDirectoryDigest -DirPath (Join-Path $lSnapDir 'extensions')).digest
+        Write-VbNextJsonFile -Path (Join-Path $lSnapDir 'install-state.json') -Object $lFx.state
+        Write-VbNextJsonFile -Path (Join-Path $lSnapDir 'snapshot-manifest.json') -Object ([ordered]@{ schemaVersion='1.0'; verified=$true; rootSuffix=$lockSuffix; hiveLeaf=$lFx.paths.hiveLeaf; roslynHive=$lFx.paths.roslynHive; hostInstanceId=[string]$supportedVs.instanceId; hostVersion=[string]$supportedVs.installationVersion; previousProductVersion='1.0.0-preview.4'; previousBuildIdentity='1.0.0-preview.4-dev.test'; previousInternalVsixVersion='1.0.0.4'; previousInventoryDigest='testinv'; previousSourceCommit='testcommit'; extensionsDigest=$lSnapDig })
+        New-Item -ItemType Directory -Path (Split-Path -Parent $lFx.paths.hostCompatScanExe) -Force | Out-Null
+        [System.IO.File]::WriteAllText($lFx.paths.hostCompatScanExe, 'placeholder', $script:VbNextUtf8NoBom)
+        $lockedDll = Join-Path $lFx.paths.dmsTarget 'VB.Next Compilers\1.0.0.4\Microsoft.Build.Tasks.CodeAnalysis.dll'
+        Set-Content -LiteralPath $lockedDll -Value 'synthetic-codeanalysis-task-dll' -Encoding ASCII
+        $beforeLockDigest = (Get-VbNextDirectoryDigest -DirPath $lFx.paths.dmsTarget).digest
+        $lFx.state.installedExtensionsDigest = $beforeLockDigest
+        $lFx.state.hostCompatScan.installedExtensionsDigest = $beforeLockDigest
+        Write-VbNextJsonFile -Path $lFx.paths.stateFilePath -Object $lFx.state
+        $beforeStateRaw = Get-Content -LiteralPath $lFx.paths.stateFilePath -Raw
+        $beforePinRaw = Get-Content -LiteralPath $lFx.paths.pinFilePath -Raw
+
+        # Spawn an owned child process holding an exclusive lock on Microsoft.Build.Tasks.CodeAnalysis.dll
+        $readyFile = Join-Path $work 'lock-ready.txt'
+        $releaseFile = Join-Path $work 'lock-release.txt'
+        $holderScript = Join-Path $work 'hold-lock.ps1'
+        @(
+            'param([string]$TargetFile, [string]$ReadyPath, [string]$ReleasePath)'
+            '$fs = [System.IO.File]::Open($TargetFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)'
+            'try {'
+            '    Set-Content -LiteralPath $ReadyPath -Value $PID -Encoding ASCII'
+            '    $deadline = (Get-Date).AddSeconds(90)'
+            '    while (-not (Test-Path -LiteralPath $ReleasePath) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }'
+            '} finally {'
+            '    $fs.Dispose()'
+            '}'
+        ) | Set-Content -LiteralPath $holderScript -Encoding UTF8
+
+        $lockProc = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $holderScript + '"'), '-TargetFile', ('"' + $lockedDll + '"'), '-ReadyPath', ('"' + $readyFile + '"'), '-ReleasePath', ('"' + $releaseFile + '"')) -PassThru -WindowStyle Hidden
+        $waitUntil = (Get-Date).AddSeconds(15)
+        while (-not (Test-Path -LiteralPath $readyFile) -and (Get-Date) -lt $waitUntil) { Start-Sleep -Milliseconds 100 }
+        if (-not (Test-Path -LiteralPath $readyFile)) { throw 'Controlled file-lock holder did not signal ready.' }
+        $holderPid = [int]$lockProc.Id
+
+        # 1) Upgrade preflight rejects with [TARGET_RESOURCES_LOCKED], reports file & PID, does NOT kill holder, preserves Verified state
+        Assert-ScriptRejects -ScriptPath $installer -Name 'UpgradePreflightRejectsLockedDll' -ArgList @('-BundleZipPath', $ValidBundleZipPath, '-RootSuffix', $lockSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $lockStateRoot) -ExpectedToken '[TARGET_RESOURCES_LOCKED]' -AdditionalTokens @('Microsoft.Build.Tasks.CodeAnalysis.dll', "PID=$holderPid")
+
+        $lockProc.Refresh()
+        if ($lockProc.HasExited) { throw 'FAIL [UpgradePreflightDoesNotKillProcess]: Lock holder process was terminated!' }
+        $afterUpgState = Get-Content -LiteralPath $lFx.paths.stateFilePath -Raw
+        $afterUpgPin = Get-Content -LiteralPath $lFx.paths.pinFilePath -Raw
+        if ($afterUpgState -ne $beforeStateRaw -or $afterUpgPin -ne $beforePinRaw -or -not (Test-Path -LiteralPath $lockedDll -PathType Leaf)) {
+            throw 'FAIL [UpgradePreflightPreservesExistingInstallation]: State, pin, or extensions digest changed during rejected upgrade preflight!'
+        }
+        $script:passCount++
+        Write-Output 'PASS: UpgradePreflightPreservesStateAndProcess'
+
+        # 2) Rollback preflight rejects with [TARGET_RESOURCES_LOCKED], does NOT kill holder, preserves Verified state
+        Assert-ScriptRejects -ScriptPath $rollback -Name 'RollbackPreflightRejectsLockedDll' -ArgList @('-RootSuffix', $lockSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $lockStateRoot) -ExpectedToken '[TARGET_RESOURCES_LOCKED]' -AdditionalTokens @('Microsoft.Build.Tasks.CodeAnalysis.dll', "PID=$holderPid")
+
+        $lockProc.Refresh()
+        if ($lockProc.HasExited) { throw 'FAIL [RollbackPreflightDoesNotKillProcess]: Lock holder process was terminated!' }
+        $afterRbState = Get-Content -LiteralPath $lFx.paths.stateFilePath -Raw
+        $afterRbPin = Get-Content -LiteralPath $lFx.paths.pinFilePath -Raw
+        if ($afterRbState -ne $beforeStateRaw -or $afterRbPin -ne $beforePinRaw -or -not (Test-Path -LiteralPath $lockedDll -PathType Leaf)) {
+            throw 'FAIL [RollbackPreflightPreservesState]: State, pin, or extensions digest changed during rejected rollback preflight!'
+        }
+        $script:passCount++
+        Write-Output 'PASS: RollbackPreflightPreservesStateAndProcess'
+
+        # 3) Uninstall preflight rejects with [TARGET_RESOURCES_LOCKED], does NOT kill holder, preserves all owned resources
+        Assert-ScriptRejects -ScriptPath $uninstall -Name 'UninstallPreflightRejectsLockedFile' -ArgList @('-RootSuffix', $lockSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $lockStateRoot) -ExpectedToken '[TARGET_RESOURCES_LOCKED]' -AdditionalTokens @('Microsoft.Build.Tasks.CodeAnalysis.dll', "PID=$holderPid")
+
+        $lockProc.Refresh()
+        if ($lockProc.HasExited) { throw 'FAIL [UninstallPreflightDoesNotKillProcess]: Lock holder process was terminated!' }
+        if (-not (Test-Path -LiteralPath $lFx.paths.hiveLocal) -or -not (Test-Path -LiteralPath $lFx.paths.stateFilePath) -or -not (Test-Path -LiteralPath $lFx.paths.msBuildImportFiles[0])) {
+            throw 'FAIL [UninstallPreflightPreservesOwnedResources]: Owned resources were deleted despite lock rejection!'
+        }
+        $script:passCount++
+        Write-Output 'PASS: UninstallPreflightPreservesResourcesAndProcess'
+
+        # 4) Release controlled lock and verify Uninstall succeeds cleanly
+        Set-Content -LiteralPath $releaseFile -Value 'release' -Encoding ASCII
+        $null = $lockProc.WaitForExit(10000)
+        if (-not $lockProc.HasExited) { Stop-Process -Id $lockProc.Id -Force -ErrorAction SilentlyContinue }
+        $lockProc = $null
+        $postReleaseDigest = (Get-VbNextDirectoryDigest -DirPath $lFx.paths.dmsTarget).digest
+        if ($postReleaseDigest -ne $beforeLockDigest) { throw "FAIL [PostLockReleaseDigestPreserved]: expected $beforeLockDigest, got $postReleaseDigest" }
+        $script:passCount++
+        Write-Output "SAFETY_TEST_PASS [PostLockReleaseDigestPreserved]: digest=$postReleaseDigest"
+        Assert-ScriptSucceeds -ScriptPath $uninstall -Name 'UninstallSucceedsAfterLockReleased' -ArgList @('-RootSuffix', $lockSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $lockStateRoot) -ExpectedToken 'UNINSTALL_COMPLETED:'
+    } finally {
+        if ($null -ne $lockProc) {
+            try { if (-not $lockProc.HasExited) { Stop-Process -Id $lockProc.Id -Force -ErrorAction SilentlyContinue } } catch { }
+        }
+        Remove-SyntheticFixture -Fixture $lFx
+    }
     Write-Output "ALL_INSTALLER_SAFETY_TESTS_PASSED: $passCount/$passCount"
 } finally {
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }

@@ -71,6 +71,15 @@ if (Test-Path -LiteralPath $paths.msBuildUserRoot -PathType Container) {
 
 $removed = New-Object System.Collections.Generic.List[string]
 
+# --- 3b) File-Availability & Process Lock Preflight BEFORE Removing Owned Resources ---
+$unPreflightTargets = New-Object System.Collections.Generic.List[string]
+foreach ($cand in @($paths.dmsTarget, $paths.hiveLocal, $paths.hiveRoam, $paths.settingsDirPath, $paths.stateRoot)) {
+    if (Test-Path -LiteralPath $cand) { $unPreflightTargets.Add($cand) }
+}
+foreach ($mf in $paths.msBuildImportFiles) {
+    if (Test-Path -LiteralPath $mf -PathType Leaf) { $unPreflightTargets.Add($mf) }
+}
+Assert-VbNextTargetResourcesAvailable -Operation 'Uninstall' -TargetPaths @($unPreflightTargets) -RootSuffix $RootSuffix -HiveLeaf $paths.hiveLeaf
 # --- 4) Remove ONLY Owned Resources ---
 # 4a) Scoped MSBuild ImportBefore files for this RoslynHive only
 foreach ($mf in $paths.msBuildImportFiles) {

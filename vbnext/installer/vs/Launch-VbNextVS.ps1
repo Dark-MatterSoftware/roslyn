@@ -121,6 +121,17 @@ if (-not (Test-Path -LiteralPath $paths.mergedConfig -PathType Leaf)) {
 if ($null -eq $state.hostCompatScan -or [int]$state.hostCompatScan.blocking -ne 0) {
     throw "[HOSTCOMPATSCAN_NOT_CLEAN] Recorded HostCompatScan is missing or has blocking findings."
 }
+$compat = $state.hostCompatScan
+$liveMergedConfigSha256 = (Get-FileHash -LiteralPath $paths.mergedConfig -Algorithm SHA256).Hash
+$compatHostPath = if ($compat.PSObject.Properties.Name -contains 'hostInstallationPath' -and -not [string]::IsNullOrWhiteSpace([string]$compat.hostInstallationPath)) { [System.IO.Path]::GetFullPath([string]$compat.hostInstallationPath).TrimEnd('\') } else { '' }
+if ([string]$compat.hostInstanceId -ine $vs.instanceId -or
+    [string]$compat.hostVersion -ne $vs.installationVersion -or
+    $compatHostPath -ine $normLivePath -or
+    [string]$compat.internalVsixVersion -ne $vsixVer -or
+    [string]$compat.installedExtensionsDigest -ne $liveDigest.digest -or
+    [string]$compat.mergedConfigSha256 -ine $liveMergedConfigSha256) {
+    throw "[HOSTCOMPATSCAN_BINDING_MISMATCH] Recorded HostCompatScan is not bound to current host identity ($($vs.instanceId)), version ($($vs.installationVersion)), VSIX version ($vsixVer), installed inventory ($($liveDigest.digest)), and merged config ($liveMergedConfigSha256)."
+}
 
 # --- 6) Validate Compiler Routing ---
 $compilerDir = Join-Path $paths.dmsTarget "VB.Next Compilers\$vsixVer"

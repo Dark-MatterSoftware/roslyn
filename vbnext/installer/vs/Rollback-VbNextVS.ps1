@@ -93,6 +93,13 @@ if (Test-Path -LiteralPath $paths.stateFilePath -PathType Leaf) {
 
 $protectedBefore = Get-VbNextProtectedSnapshot -OrdinaryHiveExtPath $paths.ordinaryHiveExt -VsInstallPath $vs.installationPath
 
+# --- 2b) File-Availability & Process Lock Preflight BEFORE Mutating State or Hive ---
+$rbPreflightTargets = New-Object System.Collections.Generic.List[string]
+if (Test-Path -LiteralPath $paths.dmsTarget) { $rbPreflightTargets.Add($paths.dmsTarget) }
+foreach ($mf in $paths.msBuildImportFiles) {
+    if (Test-Path -LiteralPath $mf -PathType Leaf) { $rbPreflightTargets.Add($mf) }
+}
+Assert-VbNextTargetResourcesAvailable -Operation 'Rollback' -TargetPaths @($rbPreflightTargets) -RootSuffix $RootSuffix -HiveLeaf $paths.hiveLeaf
 # --- 3) Mark RollingBack / launchReady=false BEFORE Mutation (Safe Interrupted Rollback) ---
 $completedSteps = New-Object System.Collections.Generic.List[string]
 $rollbackStateDoc = [ordered]@{
@@ -214,7 +221,7 @@ try {
     # --- 8) Verify Restored Compatibility via HostCompatScan ---
     $scanTxt = Join-Path $paths.stateRoot 'rollback-hostcompat-scan.txt'
     $scanJson = Join-Path $paths.stateRoot 'rollback-hostcompat-scan.json'
-    $scanSummary = Invoke-VbNextHostCompatScan -ScanExePath $paths.hostCompatScanExe -VsInstallPath $vs.installationPath -DmsTargetDir $paths.dmsTarget -MergedConfigPath $paths.mergedConfig -OutTxtPath $scanTxt -OutJsonPath $scanJson
+    $scanSummary = Invoke-VbNextHostCompatScan -ScanExePath $paths.hostCompatScanExe -VsInstallPath $vs.installationPath -DmsTargetDir $paths.dmsTarget -MergedConfigPath $paths.mergedConfig -OutTxtPath $scanTxt -OutJsonPath $scanJson -HostInstanceId $vs.instanceId -HostVersion $vs.installationVersion -InternalVsixVersion $restoredVsixVer -InstalledExtensionsDigest $restoredDigest.digest
     $rollbackStateDoc.hostCompatScan = $scanSummary
     $rollbackPinDoc.hostCompatScanBlocking = $scanSummary.blocking
     $completedSteps.Add('HostCompatScanPassed')

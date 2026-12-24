@@ -129,3 +129,40 @@ Owner `t639u` accepts IDE-4 Stage 4 (`t638u`) as closed with explicit qualificat
 ### 5.4 F30-K1 Disposition `[OWNER-DECISION]`
 
 - **F30-K1 (Executable and Tested Public Rollback):** Final acceptance is explicitly **preserved as pending Stage 5 clean-hive lifecycle verification** (distinct-version upgrade, rollback, post-rollback registration and compatibility verification, live launch, and clean uninstall).
+
+---
+
+## 6. Stage 5 Closure & Explicit Qualifications (`t641u`) `[OWNER-DECISION / VERIFIED]`
+
+Owner `t641u` accepts the `t640u` IDE-4 Stage 5 functional results with explicit evidence qualifications, and authorizes evidence reconciliation, conditional scoped Stage 5 publication, and Stage 6 preparation.
+
+### 6.1 Publication Identities `[VERIFIED]`
+
+- **Stage 3 Publication Commit:** `3df7565c1830f6fb91269287b49c415b3a6299ed` (parent `5fc6f4e14d1f2a1be8ce7d8295bfbc4b4fa597c7`, committed `2026-12-24 09:42:18 -0600` CST).
+- **Stage 4 Publication Commit:** `75e39264037342fbc14a506bd1acb9f03b80d862` (parent `3df7565c1830f6fb91269287b49c415b3a6299ed`, committed `2026-12-24 10:42:28 -0600` CST). Local, tracking, and remote `vbnext/main` were verified at this commit before Stage 5 publication.
+
+### 6.2 Protected-Environment Digest Reconciliation `[VERIFIED]`
+
+- The `t640u` `baseline-before.json` recorded `VbNextStable` digest `38EF2CB7D3C29684442EB6079C05CBC426775889F12ABB9D43E8C683444CA66F`, while `baseline-after.json` recorded `0B4EB9571E5B86D1C72E060A31C0EF783CB7BDDEA6B401E93DB4B1906F3B85CE`; `t639u` recorded `10AC2CDE898F00C2FF4643E1734B3AE1AB0A88F192308D7BEE8E5ABA20FCADA3`.
+- Read-only recomputation against the current `VbNextStable` `Extensions\Microsoft` folder (1,221 files, 260,572,685 bytes, newest file `2026-12-23 19:39:52`) reproduces all three values from the same content: `Get-VbNextFolderDigest` (backslash separators, trailing LF) = `10AC2CDE...`; backslash separators without trailing LF = `38EF2CB7...`; `Get-VbNextDirectoryDigest` (forward-slash separators, no trailing LF) = `0B4EB957...`.
+- The ordinary hive likewise reproduces `276C4C1D...` (`t639u`) and `2388A46A...` (both `t640u` baselines). The discrepancy is a hashing-methodology difference (path separator and trailing line feed), not an inventory-scope or content difference. No unauthorized modification of the protected environment is established.
+
+### 6.3 Recorded Stage 5 Results `[VERIFIED as recorded / OWNER-DECISION]`
+
+- `t639u`: distinct-version upgrade `1.0.0.4` -> `1.0.0.9000` and rollback to `1.0.0.4` with restored inventory digest, restored registrations, live public-launcher execution, `VBCSCompiler.exe` runtime provenance, and clean uninstall (accepted by `t640u`).
+- Stage 5 bound recorded `hostCompatScan` results to live host identity, version, path, VSIX version, installed inventory digest, and merged config SHA-256; separated the controlled fault hook into test-only `VbNext.Installer.TestHooks.ps1`, excluded from public distribution.
+- `t640u`: non-destructive target file-lock preflight (`[TARGET_RESOURCES_LOCKED]`) added to upgrade, rollback, and uninstall before any state mutation; safety suite `54/54`; bounded `VbNextT640` run passed locked-upgrade rejection, upgrade, rollback, and uninstall with zero retries.
+
+### 6.4 Accepted Stage 5 Qualifications `[OWNER-DECISION]`
+
+- **Missing post-rejection state and pin byte-comparison evidence:** the `t640u` report states `install-state.json` and `host-pin.json` were byte-identical after the rejected locked upgrade, but no post-rejection copy or hash was saved.
+- **Missing standalone lock-release evidence:** `t640u` Step 4 (lock release) has no saved evidence file.
+- **Controlled PowerShell lock:** the `t640u` lock holder was an owned `powershell.exe` process holding an exclusive `FileStream`, not a real MSBuild node.
+- **Historical `t639u` upgrade failure and unauthorized continuation:** the first `t639u` upgrade failed because lingering MSBuild nodes locked `Microsoft.Build.Tasks.CodeAnalysis.dll`; stopping those nodes and retrying exceeded the authorized stopping boundary. The Stage 5 lifecycle is not represented as an uninterrupted pass.
+- **Launch evidence split:** live public-launcher execution evidence is from `t639u`; `t640u` launcher checks were `-DryRun` only.
+- **`t640u` report digest statement:** the `t640u` report described the `VbNextStable` digest as unchanged before versus after at `0B4EB957...`, which `baseline-before.json` does not show; reconciled in 6.2 as a methodology difference.
+- **Preserved historical qualifications:** `FunctionResolver.dll` remains unobserved; historical `BC2014` identity remains inferred; historical `PKG-1` `FormsPreviewerPackage` remains unverified; approved permanent VSIX versioning and separate Preview 5 blockers remain unchanged.
+
+### 6.5 F30-K1 Disposition `[OWNER-DECISION]`
+
+- **F30-K1 (Executable and Tested Public Rollback):** closed as **accepted** with the Stage 5 qualifications recorded in 6.4, per owner `t641u`.
