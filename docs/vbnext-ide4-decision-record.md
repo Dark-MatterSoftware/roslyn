@@ -202,3 +202,41 @@ Per owner authorization `t644u`, IDE-4 Stage 6 (Visual Studio update-resilience 
 - **Managed assembly provenance scope:** Managed VB.Next assembly loading is supported by MEF cache evidence (`Microsoft.VisualStudio.Default.err`, 24 `Dark Matter Software` assemblies) and merged `devenv.exe.config` (`54` `codeBase` hrefs) rather than complete direct Win32 runtime module enumeration (Win32 `Process.Modules` does not enumerate IL-only managed assemblies).
 - **`VbNextStable` refresh requirement:** `VbNextStable` was intentionally preserved without modification and requires an appropriate refresh before use on the updated `18.13.12514.329` host.
 - **Preserved historical qualifications and separate Preview 5 blockers:** All earlier IDE-4 qualifications (Stages 2–5) and separate Preview 5 blockers remain unchanged.
+
+---
+
+## 8. Stage 7 Standalone Distribution, User Documentation & Reproducible Assembly (`t644u` / `t645u`) `[OWNER-DECISION / VERIFIED]`
+
+On December 24, 2026 (`t645u`), the owner formally accepted IDE-4 Stage 7 as closed based on the `t644u` distribution and documentation validation and authorized Stage 7 publication prior to Stage 8 formal IDE-4 closure. `[OWNER-DECISION]`
+
+### 8.1 Stage 6 Publication Baseline `[VERIFIED]`
+
+- **Stage 6 Publication Commit:** `0b960650deab7b283191e87c12ed15a42ee55604` (parent `f39cdcf7be0c555616ff68099b00267031bb1b50`, 2026-12-24 16:42:37 CST).
+
+### 8.2 Stage 7 Artifact Inventory, Integrity & Standalone Validation `[VERIFIED]`
+
+- **Validated Standalone Distribution Structure (18 files):**
+  - `payload/`: `VbNext-VS-1.0.0-preview.4-dev.91296de8-win-x64.zip` (`108,567,009` B, SHA-256 `27B67B2845915A040F1A010540E80827DBF631E66E0A5D245687D801A2EEDF05`, containing all 5 VSIX payloads at `1.0.0.4`, `tools/HostCompatScan/*`, `bundle-manifest.json`, `VERSION.txt`, and legal notices) plus its sibling `.sha256` sidecar.
+  - `scripts/` (8 public scripts): `Install-VbNextVS.ps1`, `Launch-VbNextVS.ps1`, `Refresh-VbNextVS.ps1`, `Restore-VbNextVS.ps1`, `Rollback-VbNextVS.ps1`, `Uninstall-VbNextVS.ps1`, `VbNext.Installer.Common.ps1`, and `Test-VbNextVsPackage.ps1`. Test hooks (`VbNext.Installer.TestHooks.ps1`), test suites (`Test-VbNextVsInstaller.ps1`), `.pdb`, `.git`, credentials, and development-machine paths are explicitly excluded.
+  - Root legal, disclosure, and integrity files: `README.md`, `LICENSE.txt` (upstream MIT), `NOTICE.md`, `THIRD-PARTY-NOTICES.txt`, `UNSIGNED-PREVIEW-NOTICE.txt`, and `SHA256SUMS.txt` (17 entries covering all other files).
+  - `docs/`: `docs/vbnext-vs-installation-guide.md` and `docs/vbnext-vs-unsigned-preview-notice.md`.
+- **`t644u` Standalone Validation Results:** `stage7-distribution-validation-t644u.json` reported `STAGE7_ALL_PASSED=True` — `18/18` required files, `0` forbidden files, `17/17` `SHA256SUMS.txt` hashes matched live `Get-FileHash`, `8/8` scripts parsed with `0` PowerShell AST errors, isolated `%TEMP%` copy outside the repo passed `Test-VbNextVsPackage.ps1` (exit `0`) and `Install-VbNextVS.ps1 -DryRunValidationOnly` (exit `0` on `18.13.12514.329`), `0` development-machine path or secret hits, and `12/12` required user-documentation topics verified.
+
+### 8.3 Reproducible Standalone Distribution Assembly Procedure `[VERIFIED]`
+
+- **Assembly Infrastructure:** `vbnext/packaging/Build-VbNextPublicDistribution.ps1` reproducibly assembles the complete 18-file standalone distribution from any verified VB.Next bundle ZIP and repository-tracked scripts, legal notices, and user documentation, generates `README.md` and `SHA256SUMS.txt`, and executes built-in post-assembly inventory, forbidden-artifact, cleanliness, AST, and SHA-256 verification.
+- **Usage:**
+  ```powershell
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\vbnext\packaging\Build-VbNextPublicDistribution.ps1 `
+      -PayloadZipPath <path-to-verified-bundle.zip> `
+      -OutputDir <target-output-directory> `
+      -Force
+  ```
+- **`t645u` Reproducibility Verification:** Running `Build-VbNextPublicDistribution.ps1` against `VbNext-VS-1.0.0-preview.4-dev.91296de8-win-x64.zip` exited `0` (`DISTRIBUTION_ASSEMBLED_AND_VERIFIED`, `18` files, `17/17` `SHA256SUMS.txt` entries verified, `SHA256SUMS.txt` SHA-256 `A5C2BA770B22C3BCCEBF53549F1776FC8EED3A44032FBE4C8F75BBC1DA440B40`, `8/8` scripts parsed, `0` forbidden/cleanliness hits), and the assembled `scripts\Test-VbNextVsPackage.ps1` exited `0` against the assembled payload (`stage7-assembly-repro-check-t645u.log`, `3,540` B, SHA-256 `2BA9A6C837A2194566D40D05008134737421E7673CB268E7D72F14942E8A0E68`).
+
+### 8.4 Preserved Policies & Development Payload Distinction `[OWNER-DECISION]`
+
+- **Development Payload vs. Future Preview 5 Artifact:** The validated Stage 7 payload (`VbNext-VS-1.0.0-preview.4-dev.91296de8-win-x64.zip`, internal VSIX version `1.0.0.4`) is a **validated development payload** built on the Preview 4 baseline. It is **not** a published Preview 5 release artifact, does not advance the product version, and does not resolve separate Preview 5 blockers.
+- **Verified Host Matrix Preserved:** Built-in verified hosts remain `18.13.12503.80` (18.13.0 Release) and `18.13.12514.329` (18.13.2 Release — servicing-update verified; minor-version update compatibility remains an outstanding qualification). Insiders and unlisted versions fail closed with `[UNVERIFIED_HOST_VERSION]`. Approval-record hashes (`-HostApprovalPath`) establish local consistency/tamper detection only, not authenticated publisher approval, and locally authorized compatibility testing does not confer official support status.
+- **Unsigned-Preview Distribution Policy Preserved:** GitHub Releases first, Visual Studio Marketplace deferred, product-aligned semantic versioning, explicit unsigned-preview disclosure with SHA-256 integrity verification, and no claim of stable-release code-signing readiness.
+
