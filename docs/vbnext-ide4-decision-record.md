@@ -240,3 +240,50 @@ On December 24, 2026 (`t645u`), the owner formally accepted IDE-4 Stage 7 as clo
 - **Verified Host Matrix Preserved:** Built-in verified hosts remain `18.13.12503.80` (18.13.0 Release) and `18.13.12514.329` (18.13.2 Release — servicing-update verified; minor-version update compatibility remains an outstanding qualification). Insiders and unlisted versions fail closed with `[UNVERIFIED_HOST_VERSION]`. Approval-record hashes (`-HostApprovalPath`) establish local consistency/tamper detection only, not authenticated publisher approval, and locally authorized compatibility testing does not confer official support status.
 - **Unsigned-Preview Distribution Policy Preserved:** GitHub Releases first, Visual Studio Marketplace deferred, product-aligned semantic versioning, explicit unsigned-preview disclosure with SHA-256 integrity verification, and no claim of stable-release code-signing readiness.
 
+---
+
+## 9. Stage 8 Formal IDE-4 Closure (`t645u`) `[OWNER-DECISION / VERIFIED]`
+
+- **Final IDE-4 Status:** **CLOSED WITH EXPLICIT QUALIFICATIONS** (December 24, 2026, `t645u`) `[OWNER-DECISION]`
+- **Authorization:** Owner `t645u` accepting IDE-4 Stage 7 and authorizing Stage 8 formal IDE-4 closure based on reconciliation of all original approved IDE-4 requirements against existing Stage 0–7 evidence (no regression rerun, no additional lifecycle session, no repository-wide audit, no `VbNextStable` modification, no Preview 5 build/release, no tag, no version advancement).
+
+### 9.1 Stage 0–7 Publication Commit Chain `[VERIFIED]`
+
+| Stage | Scope | Commit SHA | Timestamp (CST) |
+|---|---|---|---|
+| Baseline | IDE-3E / IDE-3 formal closure (`t630u`) | `538dac8d4bdb6cc04ebdc12f7c8f266565608522` | 2026-12-24 06:15:31 -0600 |
+| Stages 0–1 | Decision record & O-4/O-5 documentation (`t633u`) | `91296de8b6f670e12044c4a0cf33356e3afc44df` | 2026-12-24 06:55:24 -0600 |
+| Stage 2 | Deterministic VS packaging & permanent VSIX versioning (`t635u`) | `5fc6f4e14d1f2a1be8ce7d8295bfbc4b4fa597c7` | 2026-12-24 08:11:43 -0600 |
+| Stage 3 | VS installer, safety tests & Stage 3 closure (`t638u`) | `3df7565c1830f6fb91269287b49c415b3a6299ed` | 2026-12-24 09:42:18 -0600 |
+| Stage 4 | Launcher, rollback, uninstall & safety suite (`t639u`) | `75e39264037342fbc14a506bd1acb9f03b80d862` | 2026-12-24 10:42:28 -0600 |
+| Stage 5 | Host-compat binding, file-lock preflight & F30-K1 closure (`t641u`) | `f39cdcf7be0c555616ff68099b00267031bb1b50` | 2026-12-24 13:30:14 -0600 |
+| Stage 6 | `RefreshForVsUpdate`, 18.13.2 servicing-update verification & host promotion (`t644u`) | `0b960650deab7b283191e87c12ed15a42ee55604` | 2026-12-24 16:42:37 -0600 |
+| Stage 7 | Reproducible standalone distribution assembly & user documentation (`t645u`) | `9d1525e0af24253d1c6a9ed2d8689b7359555e7a` | 2026-12-24 17:29:23 -0600 |
+
+### 9.2 Stage 8 Requirements Reconciliation Matrix `[VERIFIED]`
+
+| # | Approved IDE-4 Requirement | Status | Supporting Evidence & Commits | Retained Qualifications |
+|---|---|---|---|---|
+| 1 | `PKG-1` public installation and packaging | **Satisfied with qualification** | Stage 2 (`5fc6f4e1`), Stage 3 (`3df7565c`), Stage 7 (`9d1525e0`); `Build-VbNextPublicDistribution.ps1` repro check exit `0` | Historical IDE-3C `PKG-1` (`FormsPreviewerPackage`) remains unverified/unresolved; Stage 2 build reproducibility qualification preserved |
+| 2 | `F30-K1` accepted rollback obligation | **Satisfied with qualification** | Stage 4 (`75e39264`), Stage 5 (`f39cdcf7`); executable `Rollback-VbNextVS.ps1` / `Restore-VbNextVS.ps1 -Action Rollback` accepted in `t641u` | Stage 5 accepted qualifications preserved (controlled lock vs real MSBuild lock, `t640u` evidence boundaries) |
+| 3 | `F56-B1` merged configuration verification | **Satisfied** | Stages 3–6 (`3df7565c`–`0b960650`); regenerated `devenv.exe.config` bound to `HostCompatScan` (`t643u`: `390,328` B, `54` Dark Matter Software `codeBase` hrefs, `0` blocking) | Historical Dec 10 `F56-B1` static-scan limitation preserved as historical record |
+| 4 | `F52-R1` extension registration verification | **Satisfied** | Stages 3, 5, 6 (`3df7565c`, `f39cdcf7`, `0b960650`); all 5 extension IDs verified via `VsRegEdit` readback | Historical `F52-R1` offline-registration qualification preserved as historical record |
+| 5 | `O-4/O-5` documentation reconciliation | **Satisfied** | Stage 1 (`91296de8`, `docs/vbnext-vb030-syntax.md`) and Stage 7 user documentation (`9d1525e0`) | Both O-5 limitations remain explicitly documented |
+| 6 | Publisher identity and licensing | **Satisfied** | Stage 0 (`91296de8`), Stage 2 (`5fc6f4e1`), Stage 7 (`9d1525e0`): `Dark Matter Software`, `VB.Next`, 5 component VSIX names, GitHub Issues support URL, MIT `LICENSE.txt`, `NOTICE.md`, `THIRD-PARTY-NOTICES.txt` | None |
+| 7 | Unsigned-preview distribution policy | **Satisfied with qualification** | Stage 0 (`91296de8`), Stage 7 (`9d1525e0`): GitHub Releases primary channel, deferred Marketplace, product-aligned versioning, `UNSIGNED-PREVIEW-NOTICE.txt`, `SHA256SUMS.txt` | Unsigned preview only; **no stable-release code-signing readiness claimed**; no certificate purchased |
+| 8 | Installation, upgrade, rollback, uninstall, and interrupted-operation recovery | **Satisfied with qualification** | Stages 3–6 (`3df7565c`–`0b960650`); `Test-VbNextVsInstaller.ps1` `80/80` PASS (`t644u`); live & disposable-hive evidence (`t639u`, `t640u`, `t643u`); user guide Sections 3–10 | Stage 5 accepted qualifications preserved |
+| 9 | Visual Studio servicing-update detection and compatibility refresh | **Satisfied with qualification** | Stage 6 (`0b960650`, `t642u`/`t643u`): fail-closed `[UNVERIFIED_HOST_VERSION]` pre-approval refusal, `RefreshForVsUpdate`, fresh bound `HostCompatScan` (`blocking=0`), live launcher/CLI/IDE/debugger/`VBCSCompiler.exe` verification on `18.13.12503.80` -> `18.13.12514.329` | **Servicing update only**; minor-version update compatibility remains outstanding; managed assembly provenance supported by MEF/config rather than complete direct runtime enumeration |
+| 10 | Verified host matrix | **Satisfied with qualification** | Stage 6 (`0b960650`): `18.13.12503.80` & `18.13.12514.329` built-in verified; Insiders & unlisted fail closed; `-HostApprovalPath` local testing preserved | Approval-record hashes establish local consistency only, not authenticated publisher approval; local compatibility testing does not confer official support |
+| 11 | Standalone distribution and user documentation | **Satisfied with qualification** | Stage 7 (`9d1525e0`, `t644u`/`t645u`): 18-file standalone distribution (`STAGE7_ALL_PASSED=True`), reproducible `Build-VbNextPublicDistribution.ps1`, 12-topic installation guide, unsigned-preview notice | Validated payload (`VbNext-VS-1.0.0-preview.4-dev.91296de8-win-x64.zip`) is a development payload, **not** a future Preview 5 release artifact |
+
+### 9.3 Retained Qualifications & Explicit Non-Claims `[OWNER-DECISION]`
+
+IDE-4 closure explicitly preserves all historical and Stage 0–7 qualifications without weakening:
+- **No minor-version update compatibility claim:** Only the `18.13.0` -> `18.13.2` servicing update was verified; minor-version Visual Studio update compatibility remains an outstanding qualification.
+- **No complete direct managed runtime assembly enumeration claim:** Managed VB.Next assembly provenance is supported by MEF cache evidence (`Microsoft.VisualStudio.Default.err`, 24 assemblies) and merged `devenv.exe.config` (`54` `codeBase` hrefs) rather than complete direct Win32 runtime module enumeration.
+- **No resolution of historical `PKG-1` `FormsPreviewerPackage` issue:** Remains unverified/unresolved; `FunctionResolver.dll` remains unobserved; historical `BC2014` identity remains inferred.
+- **No stable-release code-signing readiness claim:** Distribution remains unsigned preview with SHA-256 verification; EV/trusted signing certificate purchase and stable-release signing review remain deferred.
+- **Host & protected-environment state:** `VbNextStable` remains preserved untouched (`10AC2CDE...`, `1,221` files, `260,572,685` B; pin `08C104DB...`) and **requires an appropriate refresh before use on the updated Visual Studio host (`18.13.12514.329`)**. Concurrent Insiders update (`18.14.12504.191` -> `18.14.12515.351`, custom hives untouched) and expected Microsoft ordinary-hive metadata cache changes remain recorded.
+- **Stage 2–5 qualifications preserved:** Stage 2 build reproducibility qualification; Stage 5 `t640u` evidence boundaries (controlled lock vs real MSBuild lock, post-rejection byte comparison, standalone lock-release evidence, launch evidence split) and historical `t639u` upgrade failure record; validated Stage 7 development payload distinguished from any future Preview 5 release artifact.
+- **Existing Preview 5 and desktop release-readiness blockers preserved unchanged:** `Finding 1` (open, requires disposition before Preview 5), `API-1` (outstanding Preview 5 blocker), `F57-P1` (unsatisfied), `t561u` (paused), Roadmap item 13 (Desktop and server production readiness), and deferred IDE-3 items (including unresolved `net48` rude-edit dialog discrepancy and `FC-18.14` Insiders forward-compatibility) remain outside IDE-4 closure and unchanged in scope and status.
+
