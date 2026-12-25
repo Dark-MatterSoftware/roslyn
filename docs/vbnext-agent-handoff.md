@@ -2,6 +2,26 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — F57-P1 accepted as unresolved historical qualification; t561u superseded (December 24, 2026)
+
+This section supersedes the earlier December 24, 2026 `t648u` Finding 1 disposition section below for what is current; that section and every earlier record are unchanged. **F57-P1: CLOSED ADMINISTRATIVELY AS ACCEPTED UNRESOLVED HISTORICAL QUALIFICATION; original acceptance requirement remains UNSATISFIED. t561u: SUPERSEDED BY SUBSEQUENT ACCEPTED WORK; the original execution is not a successful completed run. Finding 1: CLOSED AS ACCEPTED COMPATIBILITY QUALIFICATION. API-1: CLOSED. IDE-4: CLOSED WITH EXPLICIT QUALIFICATIONS. Preview 4: Current. Preview 5: Not released and not authorized.**
+
+On December 24, 2026 (`t649u`), Donny accepted the `t648u` Finding 1 closure and publication and authorized formal `F57-P1` disposition and `t561u` supersession. `[OWNER-DECISION]`
+
+**F57-P1 — owner disposition.** `F57-P1` is closed administratively as an **ACCEPTED UNRESOLVED HISTORICAL QUALIFICATION** and is removed from the active Preview 5 blocker list. The original unsatisfied technical result is preserved permanently. Recorded explicitly:
+
+1. The original `F57-P1` acceptance requirement remains `UNSATISFIED`.
+2. Required historical evidence is permanently unavailable according to the established evidence records.
+3. Byte-exact historical reconstruction cannot be established.
+4. The original acceptance rule and date window (`12/14/2026` through `12/19/2026`) remain unchanged.
+5. No replacement baseline is adopted.
+6. Missing historical bytes are not classified as reconstructed, verified, or harmless.
+7. Subsequent successful preservation evidence does not retroactively satisfy `F57-P1`.
+
+**t561u — formal supersession.** The paused `t561u` execution state is closed as **SUPERSEDED BY SUBSEQUENT ACCEPTED WORK**. This supersession references the existing accepted dispositions for: all 28 assembly comparisons (`t560u` + `t561u-r3`); M1-a synthetic verification (rescored PASS at R4, with the short-lived-process sampling limitation preserved); WF8-B4; F59-M1; WF8-B5 and the 1,085 passing CodeModel (`1,043/1,043`) and contained-language (`42/42`) tests; and the WF8-B6 qualified owner exception (`t565u`). The original R4 bounded stop, historical execution limitations, and unverified loaded compiler provenance are preserved. The original `t561u` execution is not classified as a successful completed run, and its consumed verification work is not resumed or repeated.
+
+**Historical blocker closure is not Preview 5 release readiness.** The three historical Preview 5 blockers (`API-1`, Finding 1, and `F57-P1`) are closed or administratively disposed, and the paused `t561u` state is superseded. This does not establish Preview 5 release readiness. Preview 4 remains current. Preview 5 is not released and is not authorized. Remaining release-readiness obligations: Roadmap item 13 (Desktop and server production readiness), deferred IDE-3 items (including the unresolved `net48` rude-edit dialog discrepancy and `FC-18.14` Insiders forward-compatibility), all existing qualifications (including the retained IDE-4 qualifications and the Finding 1 accepted compatibility qualification), and existing security advisory dispositions. `VbNextStable` remains preserved untouched and requires an appropriate refresh before use on the updated Visual Studio host (`18.13.12514.329`).
+
 ## Current status — Finding 1 closed as accepted compatibility qualification (December 24, 2026)
 
 This section supersedes the earlier December 24, 2026 `t647u` API-1 closure section below for what is current; that section and every earlier record are unchanged. **Finding 1: CLOSED AS ACCEPTED COMPATIBILITY QUALIFICATION, not as a fixed defect. API-1: CLOSED. IDE-4: CLOSED WITH EXPLICIT QUALIFICATIONS. F57-P1: unsatisfied. Preview 4: Current. Preview 5: Blocked. t561u: Remains paused.**

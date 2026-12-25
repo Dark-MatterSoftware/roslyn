@@ -320,3 +320,19 @@ On December 24, 2026 (`t648u`), Donny accepted the `t647u` API-1 closure and pub
 9. No supported Roslyn-side remediation for the warning itself has been identified.
 - **Preserved prohibitions:** No modification of proprietary Microsoft binaries, no warning suppression as a substitute for remediation, and no forced SDK-style migration.
 - **Remaining Preview 5 blockers:** `F57-P1` (unsatisfied), `t561u` (remains paused), Roadmap item 13, and deferred IDE-3 items. Preview 4 remains current. Preview 5 remains blocked. `F57-P1` is not closed, and `t561u` is not resumed, by this record.
+
+## 12. F57-P1 Formal Disposition and t561u Formal Supersession (`t649u`) `[OWNER-DECISION]`
+
+On December 24, 2026 (`t649u`), Donny accepted the `t648u` Finding 1 closure and publication and authorized formal `F57-P1` disposition and `t561u` supersession. This section records those later dispositions. Section 11 and every earlier IDE-4 record remain unchanged, including the historical statements that `F57-P1` was unsatisfied and that `t561u` remained paused.
+
+- **F57-P1 status:** Closed administratively as an **ACCEPTED UNRESOLVED HISTORICAL QUALIFICATION** and removed from the active Preview 5 blocker list. The original unsatisfied technical result is preserved permanently.
+  1. The original `F57-P1` acceptance requirement remains `UNSATISFIED`.
+  2. Required historical evidence is permanently unavailable according to the established evidence records.
+  3. Byte-exact historical reconstruction cannot be established.
+  4. The original acceptance rule and date window (`12/14/2026` through `12/19/2026`) remain unchanged.
+  5. No replacement baseline is adopted.
+  6. Missing historical bytes are not classified as reconstructed, verified, or harmless.
+  7. Subsequent successful preservation evidence does not retroactively satisfy `F57-P1`.
+- **t561u status:** The paused `t561u` execution state is closed as **SUPERSEDED BY SUBSEQUENT ACCEPTED WORK**. Referenced existing accepted dispositions: all 28 assembly comparisons (`t560u` + `t561u-r3`); M1-a synthetic verification (rescored PASS at R4, short-lived-process sampling limitation preserved); WF8-B4; F59-M1; WF8-B5 and the 1,085 passing CodeModel (`1,043/1,043`) and contained-language (`42/42`) tests; and the WF8-B6 qualified owner exception (`t565u`).
+- **t561u preserved limitations:** The original R4 bounded stop, historical execution limitations, and unverified loaded compiler provenance are preserved. The original `t561u` execution is not classified as a successful completed run, and its consumed verification work is not resumed or repeated.
+- **Release readiness:** Closure of the historical Preview 5 blockers (`API-1`, Finding 1, and `F57-P1`) and supersession of `t561u` do not establish Preview 5 release readiness. Preview 4 remains current. Preview 5 is not released and is not authorized. Roadmap item 13 (Desktop and server production readiness), deferred IDE-3 items (including the unresolved `net48` rude-edit dialog discrepancy and `FC-18.14` Insiders forward-compatibility), all retained qualifications, and existing security advisory dispositions remain in force. `VbNextStable` remains preserved untouched and requires an appropriate refresh before use on the updated Visual Studio host (`18.13.12514.329`).
