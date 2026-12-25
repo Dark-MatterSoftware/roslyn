@@ -287,3 +287,19 @@ IDE-4 closure explicitly preserves all historical and Stage 0–7 qualifications
 - **Stage 2–5 qualifications preserved:** Stage 2 build reproducibility qualification; Stage 5 `t640u` evidence boundaries (controlled lock vs real MSBuild lock, post-rejection byte comparison, standalone lock-release evidence, launch evidence split) and historical `t639u` upgrade failure record; validated Stage 7 development payload distinguished from any future Preview 5 release artifact.
 - **Existing Preview 5 and desktop release-readiness blockers preserved unchanged:** `Finding 1` (open, requires disposition before Preview 5), `API-1` (outstanding Preview 5 blocker), `F57-P1` (unsatisfied), `t561u` (paused), Roadmap item 13 (Desktop and server production readiness), and deferred IDE-3 items (including unresolved `net48` rude-edit dialog discrepancy and `FC-18.14` Insiders forward-compatibility) remain outside IDE-4 closure and unchanged in scope and status.
 
+
+## 10. API-1 Formal Closure and Publication (`t647u`) `[OWNER-DECISION / VERIFIED]`
+
+On December 24, 2026 (`t647u`), Donny accepted the bounded `API-1` remediation under `t646u` and authorized formal `API-1` closure and publication. This section records that later closure. Section 9 and every earlier IDE-4 record remain unchanged, including the historical statement that `API-1` was an outstanding Preview 5 blocker at IDE-4 closure.
+
+- **Status:** `API-1` is formally **CLOSED** and removed from the outstanding Preview 5 blocker list.
+- **Published tested files:** `src/Compilers/VisualBasic/Portable/Syntax/TypeStatementSyntax.vb` (`7,676` B, SHA-256 `707E0109C54108505AA98BCEC2DE616F1E3EC96ACD254711A2E1FEF0815D6D0A`); `src/Compilers/VisualBasic/Portable/Syntax/SyntaxNodes.BackCompat.vb` (`1,678` B, SHA-256 `E235FBB7D32FC6D5DD3B5DF27AB692D4D280CD9FAC6D4173321DD82A17F248B2`); `src/Compilers/VisualBasic/Portable/Analysis/NullableFlowAnalysis.vb` (`308,426` B, SHA-256 `EB61942766CAB87B469E603E113FEF8A146B8E56FC1B65156D552D0C597020E1`); `src/Compilers/VisualBasic/Portable/PublicAPI.Unshipped.txt` (`121,713` B, SHA-256 `C769D40A1B8278BB5638D8BCAB5F513261E942C9D0D7BD8DF5623CAC5AB77DD2`); `src/Compilers/VisualBasic/Test/Syntax/Syntax/Api1BackCompatTests.vb` (`16,475` B, SHA-256 `D7A617F8BDF2BC6F600F429C2C202981C8734D9299A4BA446EE757BDDD098A2E`).
+- **Restoration of shipped signatures:** all eight shipped `Update(...)` signatures were restored through compatible forwarding overloads in `TypeStatementSyntax.vb` and `SyntaxNodes.BackCompat.vb`.
+- **Public API reconciliation:** `433` intentional public API declarations were reconciled in `PublicAPI.Unshipped.txt`, and two obsolete unshipped `SyntaxFactory.TypeCaseClause` declarations were removed.
+- **RS0030 correction:** five `RS0030` violations in `NullableFlowAnalysis.vb` were corrected by passing `CultureInfo.InvariantCulture`.
+- **Analyzer results:** zero remaining `RS0016`, `RS0017`, or `RS0030` diagnostics on both `net10.0` and `netstandard2.0`; zero newly introduced normalized diagnostics.
+- **Focused tests:** `Api1BackCompatTests` `11/11` passed; syntax tests `157` passed, `0` failed, `2` pre-existing skipped; nullable tests `21/21` passed.
+- **Preservation:** `PublicAPI.Shipped.txt`, generated files, and unrelated diagnostic dispositions (`IDE0055`, `CA1802`, `IDE0051`, `BC42305`, `IDE0036`, `IDE0044`, `VSTHRD200`, `NU1901`-`NU1904`) are preserved.
+- **Evidence:** `D:\Development\VBNext\Evidence\API1\api1-remediation-t646u\api1-remediation-consolidated-report-t646u.md` (`13,524` B, SHA-256 `120E57DAC35C2E87B1E2C4B2766FB3A3914C7A8ED9D79C8E9A73CD471BADFBFE`).
+- **Remaining Preview 5 blockers:** `Finding 1` (open, requires disposition before Preview 5), `F57-P1` (unsatisfied), `t561u` (remains paused), Roadmap item 13, and deferred IDE-3 items. Preview 4 remains current. Preview 5 remains blocked. Finding 1 is not closed by this record.
+

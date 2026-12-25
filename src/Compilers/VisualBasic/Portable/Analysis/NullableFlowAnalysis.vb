@@ -4,6 +4,7 @@
 
 Imports System.Collections.Generic
 Imports System.Collections.Immutable
+Imports System.Globalization
 Imports System.Runtime.CompilerServices
 Imports System.Threading
 Imports Microsoft.CodeAnalysis.VisualBasic.Symbols
@@ -4218,7 +4219,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             Dim location = syntax.GetLocation()
-            Dim key = CInt(code).ToString() & ":" & location.SourceSpan.Start.ToString() & ":" & location.SourceSpan.Length.ToString()
+            Dim key = CInt(code).ToString(CultureInfo.InvariantCulture) & ":" & location.SourceSpan.Start.ToString(CultureInfo.InvariantCulture) & ":" & location.SourceSpan.Length.ToString(CultureInfo.InvariantCulture)
             If Not _reported.Add(key) Then
                 Return
             End If
@@ -6821,7 +6822,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic
             End If
 
             Dim location = syntax.GetLocation()
-            Dim key = CInt(code).ToString() & ":" & location.SourceSpan.Start.ToString() & ":" & String.Join("|", args)
+            Dim key = CInt(code).ToString(CultureInfo.InvariantCulture) & ":" & location.SourceSpan.Start.ToString(CultureInfo.InvariantCulture) & ":" & String.Join("|", args)
             If Not _reported.Add(key) Then
                 Return
             End If

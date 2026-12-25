@@ -1,4 +1,4 @@
-﻿' Licensed to the .NET Foundation under one or more agreements.
+' Licensed to the .NET Foundation under one or more agreements.
 ' The .NET Foundation licenses this file to you under the MIT license.
 ' See the LICENSE file in the project root for more information.
 
@@ -67,6 +67,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Syntax
             Return WithModuleKeyword(keyword)
         End Function
 
+        Public Function Update(attributeLists As SyntaxList(Of AttributeListSyntax), modifiers As SyntaxTokenList, moduleKeyword As SyntaxToken, identifier As SyntaxToken, typeParameterList As TypeParameterListSyntax) As ModuleStatementSyntax
+            Return Update(attributeLists, modifiers, moduleKeyword, identifier, typeParameterList, Me.ParameterList)
+        End Function
+
     End Class
 
     Partial Public Class StructureStatementSyntax
@@ -93,6 +97,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Syntax
         <Obsolete("This member is obsolete. Use WithStructureKeyword instead.", True)>
         Public Shadows Function WithKeyword(keyword As SyntaxToken) As StructureStatementSyntax
             Return WithStructureKeyword(keyword)
+        End Function
+
+        Public Function Update(attributeLists As SyntaxList(Of AttributeListSyntax), modifiers As SyntaxTokenList, structureKeyword As SyntaxToken, identifier As SyntaxToken, typeParameterList As TypeParameterListSyntax) As StructureStatementSyntax
+            Return Update(attributeLists, modifiers, structureKeyword, identifier, typeParameterList, Me.ParameterList)
         End Function
 
     End Class
@@ -123,6 +131,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Syntax
             Return WithClassKeyword(keyword)
         End Function
 
+        Public Function Update(attributeLists As SyntaxList(Of AttributeListSyntax), modifiers As SyntaxTokenList, classKeyword As SyntaxToken, identifier As SyntaxToken, typeParameterList As TypeParameterListSyntax) As ClassStatementSyntax
+            Return Update(attributeLists, modifiers, classKeyword, identifier, typeParameterList, Me.ParameterList)
+        End Function
+
     End Class
 
     Partial Public Class InterfaceStatementSyntax
@@ -149,6 +161,10 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.Syntax
         <Obsolete("This member is obsolete. Use WithInterfaceKeyword instead.", True)>
         Public Shadows Function WithKeyword(keyword As SyntaxToken) As InterfaceStatementSyntax
             Return WithInterfaceKeyword(keyword)
+        End Function
+
+        Public Function Update(attributeLists As SyntaxList(Of AttributeListSyntax), modifiers As SyntaxTokenList, interfaceKeyword As SyntaxToken, identifier As SyntaxToken, typeParameterList As TypeParameterListSyntax) As InterfaceStatementSyntax
+            Return Update(attributeLists, modifiers, interfaceKeyword, identifier, typeParameterList, Me.ParameterList)
         End Function
 
     End Class
