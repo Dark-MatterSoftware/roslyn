@@ -12,7 +12,7 @@ Namespace Microsoft.CodeAnalysis.VisualBasic.UnitTests
         Private Shared Sub AssertShippedUpdateMethod(nodeType As Type, parameterTypes As Type())
             Dim method = nodeType.GetMethod(
                 "Update",
-                Reflection.BindingFlags.Public Or Reflection.BindingFlags.Instance Or Reflection.BindingFlags.DeclaredOnly,
+                Global.System.Reflection.BindingFlags.Public Or Global.System.Reflection.BindingFlags.Instance Or Global.System.Reflection.BindingFlags.DeclaredOnly,
                 binder:=Nothing,
                 types:=parameterTypes,
                 modifiers:=Nothing)

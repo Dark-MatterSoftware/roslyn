@@ -41,8 +41,8 @@ The standalone IDE-4 Visual Studio distribution is restricted to explicitly veri
 
 ### Standalone Visual Studio Distribution
 1. Verify all 18 distribution files against `SHA256SUMS.txt` and run `.\scripts\Test-VbNextVsPackage.ps1 -ZipPath .\payload\VbNext-VS-1.0.0-preview.5-win-x64.zip -ExpectedInternalVsixVersion 1.0.0.5 -ExpectedBuildChannel release`.
-2. Install into the isolated `VbNext` hive with `.\scripts\Install-VbNextVisualStudio.ps1 -BundleZipPath .\payload\VbNext-VS-1.0.0-preview.5-win-x64.zip`. See `docs/vbnext-vs-installation-guide.md` for full pre-flight, launch, update, and repair instructions.
-3. **Remove:** Run `.\scripts\Uninstall-VbNextVisualStudio.ps1` to remove the isolated `VbNext` hive cleanly without affecting the ordinary Visual Studio installation.
+2. Install into the isolated `VbNext` hive with `.\scripts\Install-VbNextVS.ps1 -BundleZipPath .\payload\VbNext-VS-1.0.0-preview.5-win-x64.zip`. See `docs/vbnext-vs-installation-guide.md` for full pre-flight, launch, update, and repair instructions.
+3. **Remove:** Run `.\scripts\Uninstall-VbNextVS.ps1` to remove the isolated `VbNext` hive cleanly without affecting the ordinary Visual Studio installation.
 
 ## Unsigned-Preview Policy and Distribution Channel
 
