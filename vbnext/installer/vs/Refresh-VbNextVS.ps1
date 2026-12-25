@@ -168,6 +168,7 @@ $refreshPinDoc = [ordered]@{
     inventoryDigest                = [string]$priorState.inventoryDigest
     installedExtensionsDigest      = $liveDigest.digest
     hostCompatScanBlocking         = $null
+    mergedConfigSha256             = $null
     hostCompatibilityDecisionSha256 = $null
 }
 Write-VbNextJsonFile -Path $paths.pinFilePath -Object $refreshPinDoc
@@ -215,6 +216,8 @@ try {
     $scanSummary = Invoke-VbNextHostCompatScan -ScanExePath $paths.hostCompatScanExe -VsInstallPath $vs.installationPath -DmsTargetDir $paths.dmsTarget -MergedConfigPath $paths.mergedConfig -OutTxtPath $scanTxt -OutJsonPath $scanJson -HostInstanceId $vs.instanceId -HostVersion $vs.installationVersion -InternalVsixVersion $vsixVer -InstalledExtensionsDigest $postDigest.digest
     $refreshStateDoc.hostCompatScan = $scanSummary
     $refreshPinDoc.hostCompatScanBlocking = $scanSummary.blocking
+    $refreshPinDoc.mergedConfigSha256 = $scanSummary.mergedConfigSha256
+    $null = Save-VbNextBaselineMergedConfig -MergedConfigPath $paths.mergedConfig -BaselinePath $paths.baselineMergedConfigPath -ExpectedSha256 $scanSummary.mergedConfigSha256
     $completedSteps.Add('HostCompatScanPassed')
     $refreshStateDoc.completedSteps = @($completedSteps)
     Write-VbNextJsonFile -Path $paths.stateFilePath -Object $refreshStateDoc
@@ -255,6 +258,7 @@ try {
     $refreshPinDoc.launchReady = $true
     $refreshPinDoc.updatedUtc = $nowUtc
     Write-VbNextJsonFile -Path $paths.pinFilePath -Object $refreshPinDoc
+    if (Test-Path -LiteralPath $paths.rebindPendingPath -PathType Leaf) { Remove-Item -LiteralPath $paths.rebindPendingPath -Force }
 
     Write-Output "REFRESH_VERIFIED: RootSuffix=$RootSuffix | InstanceId=$($vs.instanceId) | PreviousHostVersion=$priorHostVersion | HostVersion=$($vs.installationVersion) | VsixVersion=$vsixVer | InstalledDigest=$($postDigest.digest) | DecisionSource=$($hostDecision.source) | HostCompatBlocking=$($scanSummary.blocking)"
 } catch {

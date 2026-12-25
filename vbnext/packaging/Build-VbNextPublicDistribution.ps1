@@ -202,7 +202,7 @@ $payloadStatusNote
    ```
 
 ## Lifecycle Operations
-- **Upgrade:** Re-run `scripts\Install-VbNextVS.ps1` with the newer bundle zip and the same `-RootSuffix`.
+- **Upgrade:** Re-run `scripts\Install-VbNextVS.ps1` with the newer bundle zip, the same `-RootSuffix`, and `-ExpectedBuildChannel $distChannel`.
 - **Refresh after Visual Studio update:** `scripts\Restore-VbNextVS.ps1 -Action RefreshForVsUpdate -RootSuffix VbNext`
 - **Rollback to previous version:** `scripts\Restore-VbNextVS.ps1 -Action Rollback -RootSuffix VbNext`
 - **Uninstall safely:** `scripts\Restore-VbNextVS.ps1 -Action Uninstall -RootSuffix VbNext`

@@ -191,6 +191,7 @@ $pinDoc = [ordered]@{
     inventoryDigest           = $inventoryDigest
     installedExtensionsDigest = $null
     hostCompatScanBlocking    = $null
+    mergedConfigSha256        = $null
 }
 Write-VbNextJsonFile -Path $paths.pinFilePath -Object $pinDoc
 
@@ -333,6 +334,8 @@ try {
     $scanSummary = Invoke-VbNextHostCompatScan -ScanExePath $paths.hostCompatScanExe -VsInstallPath $vs.installationPath -DmsTargetDir $paths.dmsTarget -MergedConfigPath $paths.mergedConfig -OutTxtPath $scanTxt -OutJsonPath $scanJson -HostInstanceId $vs.instanceId -HostVersion $vs.installationVersion -InternalVsixVersion $vsixVer -InstalledExtensionsDigest $installedDigest.digest
     $stateDoc.hostCompatScan = $scanSummary
     $pinDoc.hostCompatScanBlocking = $scanSummary.blocking
+    $pinDoc.mergedConfigSha256 = $scanSummary.mergedConfigSha256
+    $null = Save-VbNextBaselineMergedConfig -MergedConfigPath $paths.mergedConfig -BaselinePath $paths.baselineMergedConfigPath -ExpectedSha256 $scanSummary.mergedConfigSha256
     $completedSteps.Add('HostCompatScanPassed')
     $stateDoc.completedSteps = @($completedSteps)
 
@@ -357,6 +360,7 @@ try {
     $pinDoc.launchReady = $true
     $pinDoc.updatedUtc = (Get-Date).ToUniversalTime().ToString('o')
     Write-VbNextJsonFile -Path $paths.pinFilePath -Object $pinDoc
+    if (Test-Path -LiteralPath $paths.rebindPendingPath -PathType Leaf) { Remove-Item -LiteralPath $paths.rebindPendingPath -Force }
 
     Write-Output "INSTALL_VERIFIED: RootSuffix=$RootSuffix | Hive=$($paths.hiveLocal) | RoslynHive=$($paths.roslynHive) | VsixVersion=$vsixVer | HostCompatBlocking=$($scanSummary.blocking) | InventoryDigest=$inventoryDigest | InstalledDigest=$($installedDigest.digest)"
 } catch {

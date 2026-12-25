@@ -1076,6 +1076,322 @@ try {
     # 5) Existing 5/5 package-integrity negative tests remain effective on the release-channel bundle
     Assert-ScriptSucceeds -ScriptPath $verifierScript -Name 'ReleaseBundleNegativeTests5of5' -ArgList @('-ZipPath', $relZip, '-ExpectedBuildChannel', 'release', '-RunNegativeTests') -ExpectedToken 'NEGATIVE_TESTS_ALL_PASSED: 5/5'
 
+    # --- 15) Merged Config Transition & Atomic Rebind Regression Suite (t661u) ---
+    $rebindSuffix = 'VbNextTstRebind'
+    $rebindStateRoot = Join-Path $work 'state_rebind'
+    $rbFx = New-SyntheticOwnedFixture -Suffix $rebindSuffix -StateRoot $rebindStateRoot -VsixVer '1.0.0.5'
+    try {
+        # Extract real HostCompatScan tools from ValidBundleZipPath into isolated fixture StateRoot
+        $rbToolsDir = Split-Path -Parent $rbFx.paths.hostCompatScanExe
+        New-Item -ItemType Directory -Path $rbToolsDir -Force | Out-Null
+        $zipArc = [System.IO.Compression.ZipFile]::OpenRead($ValidBundleZipPath)
+        try {
+            foreach ($entry in $zipArc.Entries) {
+                if ($entry.FullName.StartsWith('tools/HostCompatScan/', [System.StringComparison]::OrdinalIgnoreCase) -and -not [string]::IsNullOrEmpty($entry.Name)) {
+                    $destFile = Join-Path $rbToolsDir $entry.Name
+                    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $destFile, $true)
+                }
+            }
+        } finally {
+            $zipArc.Dispose()
+        }
+
+        # Replace 4-byte synthetic stub binaries with valid PE images so real HostCompatScan.exe can index them cleanly
+        $rbCompDir = Join-Path $rbFx.paths.dmsTarget 'VB.Next Compilers\1.0.0.5'
+        Copy-Item -LiteralPath (Join-Path $rbToolsDir 'HostCompatScan.exe') -Destination (Join-Path $rbCompDir 'vbc.exe') -Force
+        Copy-Item -LiteralPath (Join-Path $rbToolsDir 'HostCompatScan.exe') -Destination (Join-Path $rbCompDir 'csc.exe') -Force
+        Copy-Item -LiteralPath (Join-Path $rbToolsDir 'System.Buffers.dll') -Destination (Join-Path $rbCompDir 'Microsoft.Build.Tasks.CodeAnalysis.dll') -Force
+        $rbFx.extDigest = (Get-VbNextDirectoryDigest -DirPath $rbFx.paths.dmsTarget).digest
+        $rbFx.state.installedExtensionsDigest = $rbFx.extDigest
+        $rbFx.pin.installedExtensionsDigest = $rbFx.extDigest
+        $vsRootLower = ([System.IO.Path]::GetFullPath([string]$supportedVs.installationPath).TrimEnd('\')).ToLowerInvariant()
+        $aiCoreBase = "$vsRootLower\common7\ide\extensions\microsoft\appinsights\core"
+        $uaBase     = "$vsRootLower\common7\ide\extensions\microsoft\upgradeassistant"
+
+        $baseCfgXml = @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <appSettings>
+    <add key="TestMarker" value="StableValue"/>
+  </appSettings>
+  <runtime>
+    <assemblyBinding xmlns="urn:schemas-microsoft-com:asm.v1">
+      <probing privatePath="PublicAssemblies;PrivateAssemblies"/>
+      <dependentAssembly>
+        <assemblyIdentity name="Newtonsoft.Json" publicKeyToken="30ad4fe6b2a6aeed" culture="neutral"/>
+        <bindingRedirect oldVersion="0.0.0.0-13.0.0.0" newVersion="13.0.0.0"/>
+      </dependentAssembly>
+      <dependentAssembly>
+        <assemblyIdentity name="LiveCharts" publicKeyToken="0bc1f845d1ebb8df" culture="neutral"/>
+        <codeBase version="0.9.7.0" href="$aiCoreBase\LiveCharts.dll"/>
+      </dependentAssembly>
+      <dependentAssembly>
+        <assemblyIdentity name="LiveCharts.Wpf" publicKeyToken="0bc1f845d1ebb8df" culture="neutral"/>
+        <codeBase version="0.9.7.0" href="$aiCoreBase\LiveCharts.Wpf.dll"/>
+      </dependentAssembly>
+      <dependentAssembly>
+        <assemblyIdentity name="Microsoft.ApplicationInsights" publicKeyToken="31bf3856ad364e35" culture="neutral"/>
+        <codeBase version="2.4.0.0" href="$aiCoreBase\Microsoft.ApplicationInsights.dll"/>
+      </dependentAssembly>
+      <dependentAssembly>
+        <assemblyIdentity name="Microsoft.VisualStudio.ApplicationInsights" publicKeyToken="b03f5f7f11d50a3a" culture="neutral"/>
+        <codeBase version="18.0.0.0" href="$aiCoreBase\Microsoft.VisualStudio.ApplicationInsights.dll"/>
+      </dependentAssembly>
+    </assemblyBinding>
+  </runtime>
+</configuration>
+"@
+
+        $validTransitionXml = @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <appSettings>
+    <add key="TestMarker" value="StableValue"/>
+  </appSettings>
+  <runtime>
+    <assemblyBinding xmlns="urn:schemas-microsoft-com:asm.v1">
+      <probing privatePath="PublicAssemblies;PrivateAssemblies"/>
+      <dependentAssembly>
+        <assemblyIdentity name="Newtonsoft.Json" publicKeyToken="30ad4fe6b2a6aeed" culture="neutral"/>
+        <bindingRedirect oldVersion="0.0.0.0-13.0.0.0" newVersion="13.0.0.0"/>
+      </dependentAssembly>
+      <dependentAssembly>
+        <assemblyIdentity name="LiveCharts" publicKeyToken="0bc1f845d1ebb8df" culture="neutral"/>
+        <codeBase version="0.9.7.0" href="$uaBase\LiveCharts.dll"/>
+      </dependentAssembly>
+      <dependentAssembly>
+        <assemblyIdentity name="LiveCharts.Wpf" publicKeyToken="0bc1f845d1ebb8df" culture="neutral"/>
+        <codeBase version="0.9.7.0" href="$uaBase\LiveCharts.Wpf.dll"/>
+      </dependentAssembly>
+    </assemblyBinding>
+  </runtime>
+</configuration>
+"@
+
+        $resetRebindBaseline = {
+            if (Test-Path -LiteralPath $rbFx.paths.rebindPendingPath) { Remove-Item -LiteralPath $rbFx.paths.rebindPendingPath -Force }
+            [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $baseCfgXml, $utf8NoBomChan)
+            $bSha = (Get-FileHash -LiteralPath $rbFx.paths.mergedConfig -Algorithm SHA256).Hash
+            $null = Save-VbNextBaselineMergedConfig -MergedConfigPath $rbFx.paths.mergedConfig -BaselinePath $rbFx.paths.baselineMergedConfigPath -ExpectedSha256 $bSha
+            $rbFx.state.hostCompatScan.hostInstanceId = [string]$supportedVs.instanceId
+            $rbFx.state.hostCompatScan.hostVersion = [string]$supportedVs.installationVersion
+            $rbFx.state.hostCompatScan.hostInstallationPath = [string]$supportedVs.installationPath
+            $rbFx.state.hostCompatScan.internalVsixVersion = '1.0.0.5'
+            $rbFx.state.hostCompatScan.installedExtensionsDigest = $rbFx.extDigest
+            $rbFx.state.hostCompatScan.mergedConfigSha256 = $bSha
+            $rbFx.state.hostCompatScan.blocking = 0
+            Write-VbNextJsonFile -Path $rbFx.paths.stateFilePath -Object $rbFx.state
+            $rbFx.pin.mergedConfigSha256 = $bSha
+            Write-VbNextJsonFile -Path $rbFx.paths.pinFilePath -Object $rbFx.pin
+            return $bSha
+        }
+
+        # 15.1 Exact-hash fast path
+        $baseSha = & $resetRebindBaseline
+        Assert-ScriptSucceeds -ScriptPath $launcher -Name 'LaunchExactHashFastPath' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken 'ConfigBinding=ExactHashFastPath'
+
+        # 15.2 Characterized legitimate VS transition (DryRun does not mutate; real rebind commits cleanly & subsequent launch hits ExactHashFastPath)
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $validTransitionXml, $utf8NoBomChan)
+        $transSha = (Get-FileHash -LiteralPath $rbFx.paths.mergedConfig -Algorithm SHA256).Hash
+        $stateBeforeDry = (Get-FileHash -LiteralPath $rbFx.paths.stateFilePath -Algorithm SHA256).Hash
+        Assert-ScriptSucceeds -ScriptPath $launcher -Name 'LaunchLegitimateConfigTransitionDryRun' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken 'ConfigBinding=ValidatedTransitionDryRun'
+        $stateAfterDry = (Get-FileHash -LiteralPath $rbFx.paths.stateFilePath -Algorithm SHA256).Hash
+        if ($stateBeforeDry -ne $stateAfterDry) { throw 'SAFETY_TEST_FAILED [DryRunMutatedState]: DryRun modified install-state.json!' }
+        $passCount++
+        Write-Output 'SAFETY_TEST_PASS [LegitimateTransitionDryRunNonMutating]: install-state.json unchanged'
+
+        $rebindStateObj = Get-Content -LiteralPath $rbFx.paths.stateFilePath -Raw | ConvertFrom-Json
+        $rebindPinObj   = Get-Content -LiteralPath $rbFx.paths.pinFilePath -Raw | ConvertFrom-Json
+        $rebindRes = Invoke-VbNextValidatedMergedConfigRebind -Paths $rbFx.paths -VsInstance $supportedVs -State $rebindStateObj -Pin $rebindPinObj -VsixVersion '1.0.0.5' -InstalledExtensionsDigest $rbFx.extDigest -LiveMergedConfigSha256 $transSha
+        if (-not $rebindRes.rebound -or (Test-Path -LiteralPath $rbFx.paths.rebindPendingPath)) { throw 'SAFETY_TEST_FAILED [RebindCommit]: Rebind did not commit cleanly!' }
+        $committedState = Get-Content -LiteralPath $rbFx.paths.stateFilePath -Raw | ConvertFrom-Json
+        $committedPin   = Get-Content -LiteralPath $rbFx.paths.pinFilePath -Raw | ConvertFrom-Json
+        $committedBaseSha = (Get-FileHash -LiteralPath $rbFx.paths.baselineMergedConfigPath -Algorithm SHA256).Hash
+        if ($committedState.hostCompatScan.mergedConfigSha256 -ine $transSha -or $committedPin.mergedConfigSha256 -ine $transSha -or $committedBaseSha -ine $transSha) {
+            throw 'SAFETY_TEST_FAILED [RebindCommitDigests]: Committed state/pin/baseline digests do not match new mergedConfigSha256!'
+        }
+        $passCount++
+        Write-Output "SAFETY_TEST_PASS [LegitimateTransitionCommittedAtomically]: newSha=$transSha"
+        Assert-ScriptSucceeds -ScriptPath $launcher -Name 'LaunchPostRebindHitsExactHashFastPath' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken 'ConfigBinding=ExactHashFastPath'
+
+        # 15.3 Unauthorized codeBase and bindingRedirect changes
+        $null = & $resetRebindBaseline
+        $badCodeBasePathXml = $validTransitionXml.Replace("$uaBase\LiveCharts.dll", 'C:\Windows\Temp\LiveCharts.dll')
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $badCodeBasePathXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectUnauthorizedCodeBasePath' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        $badCodeBaseVerXml = $validTransitionXml.Replace('<codeBase version="0.9.7.0" href="' + $uaBase + '\LiveCharts.dll"/>', '<codeBase version="0.9.8.0" href="' + $uaBase + '\LiveCharts.dll"/>')
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $badCodeBaseVerXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectUnauthorizedCodeBaseVersion' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        $badRedirectXml = $validTransitionXml.Replace('newVersion="13.0.0.0"', 'newVersion="13.0.0.1"')
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $badRedirectXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectUnauthorizedBindingRedirectChange' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.4 Unexpected additions, removals, replacements, and non-semantic tampering
+        $addAsmXml = $validTransitionXml.Replace('</assemblyBinding>', '<dependentAssembly><assemblyIdentity name="Rogue.Assembly" publicKeyToken="0000000000000000" culture="neutral"/><codeBase version="1.0.0.0" href="' + $uaBase + '\LiveCharts.dll"/></dependentAssembly></assemblyBinding>')
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $addAsmXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectUnexpectedDependentAssemblyAddition' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        $remAsmXml = $validTransitionXml -replace '(?s)<dependentAssembly>\s*<assemblyIdentity name="Newtonsoft\.Json".*?</dependentAssembly>', ''
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $remAsmXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectUnexpectedDependentAssemblyRemoval' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        $outsideChangeXml = $validTransitionXml.Replace('value="StableValue"', 'value="TamperedValue"')
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $outsideChangeXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectUnexpectedChangeOutsideAssemblyBinding' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        $wsOnlyXml = $baseCfgXml + "`n"
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $wsOnlyXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectUnexplainedWhitespaceOnlyHashChange' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.4b Pkgdef-backed semantic validation: reject structurally valid-looking but unauthorized removals and rehomes
+        $setCustomBaseline = {
+            param([string]$CustomBaseXml)
+            if (Test-Path -LiteralPath $rbFx.paths.rebindPendingPath) { Remove-Item -LiteralPath $rbFx.paths.rebindPendingPath -Force }
+            [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $CustomBaseXml, $utf8NoBomChan)
+            $bSha = (Get-FileHash -LiteralPath $rbFx.paths.mergedConfig -Algorithm SHA256).Hash
+            $null = Save-VbNextBaselineMergedConfig -MergedConfigPath $rbFx.paths.mergedConfig -BaselinePath $rbFx.paths.baselineMergedConfigPath -ExpectedSha256 $bSha
+            $rbFx.state.hostCompatScan.hostInstanceId = [string]$supportedVs.instanceId
+            $rbFx.state.hostCompatScan.hostVersion = [string]$supportedVs.installationVersion
+            $rbFx.state.hostCompatScan.hostInstallationPath = [string]$supportedVs.installationPath
+            $rbFx.state.hostCompatScan.internalVsixVersion = '1.0.0.5'
+            $rbFx.state.hostCompatScan.installedExtensionsDigest = $rbFx.extDigest
+            $rbFx.state.hostCompatScan.mergedConfigSha256 = $bSha
+            $rbFx.state.hostCompatScan.blocking = 0
+            Write-VbNextJsonFile -Path $rbFx.paths.stateFilePath -Object $rbFx.state
+            $rbFx.pin.mergedConfigSha256 = $bSha
+            Write-VbNextJsonFile -Path $rbFx.paths.pinFilePath -Object $rbFx.pin
+        }
+
+        # 15.4b-1 Structurally valid removal of unregistered assembly under AppInsights\Core
+        $unregRemBase = $baseCfgXml.Replace('</assemblyBinding>', '<dependentAssembly><assemblyIdentity name="Fake.Unregistered" publicKeyToken="0123456789abcdef" culture="neutral"/><codeBase version="1.0.0.0" href="' + $aiCoreBase + '\Fake.Unregistered.dll"/></dependentAssembly></assemblyBinding>')
+        & $setCustomBaseline $unregRemBase
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $validTransitionXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectUnregisteredAppInsightsCoreRemoval' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.4b-2 Structurally valid removal of registered AppInsights\Core assembly with mismatched version (2.5.0.0 vs pkgdef 2.4.0.0)
+        $badVerRemBase = $baseCfgXml.Replace('<codeBase version="2.4.0.0" href="' + $aiCoreBase + '\Microsoft.ApplicationInsights.dll"/>', '<codeBase version="2.5.0.0" href="' + $aiCoreBase + '\Microsoft.ApplicationInsights.dll"/>')
+        & $setCustomBaseline $badVerRemBase
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $validTransitionXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectAppInsightsCoreRemovalVersionMismatchVsPkgdef' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.4b-3 Unauthorized removal of LiveCharts (registered in UpgradeAssistant pkgdef; must rehome rather than remove)
+        $null = & $resetRebindBaseline
+        $remLiveChartsXml = $validTransitionXml -replace '(?s)<dependentAssembly>\s*<assemblyIdentity name="LiveCharts" publicKeyToken="0bc1f845d1ebb8df".*?</dependentAssembly>', ''
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $remLiveChartsXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRemovalOfUpgradeAssistantRegisteredAssembly' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.4b-4 Structurally valid rehome to existing UpgradeAssistant DLL (System.Text.Json.dll) not registered in either pkgdef
+        $unregRehomeBase = $baseCfgXml.Replace('</assemblyBinding>', '<dependentAssembly><assemblyIdentity name="System.Text.Json" publicKeyToken="cc7b13ffcd2ddd51" culture="neutral"/><codeBase version="8.0.0.0" href="' + $aiCoreBase + '\System.Text.Json.dll"/></dependentAssembly></assemblyBinding>')
+        $unregRehomeCur  = $validTransitionXml.Replace('</assemblyBinding>', '<dependentAssembly><assemblyIdentity name="System.Text.Json" publicKeyToken="cc7b13ffcd2ddd51" culture="neutral"/><codeBase version="8.0.0.0" href="' + $uaBase + '\System.Text.Json.dll"/></dependentAssembly></assemblyBinding>')
+        & $setCustomBaseline $unregRehomeBase
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $unregRehomeCur, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRehomeOfUnregisteredExistingUpgradeAssistantDll' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.4b-5 Structurally valid rehome of UpgradeAssistant-registered DLL (NuGet.Versioning) NOT registered in AppInsights\Core pkgdef
+        $uaOnlyRehomeBase = $baseCfgXml.Replace('</assemblyBinding>', '<dependentAssembly><assemblyIdentity name="NuGet.Versioning" publicKeyToken="31bf3856ad364e35" culture="neutral"/><codeBase version="6.14.3.1" href="' + $aiCoreBase + '\NuGet.Versioning.dll"/></dependentAssembly></assemblyBinding>')
+        $uaOnlyRehomeCur  = $validTransitionXml.Replace('</assemblyBinding>', '<dependentAssembly><assemblyIdentity name="NuGet.Versioning" publicKeyToken="31bf3856ad364e35" culture="neutral"/><codeBase version="6.14.3.1" href="' + $uaBase + '\NuGet.Versioning.dll"/></dependentAssembly></assemblyBinding>')
+        & $setCustomBaseline $uaOnlyRehomeBase
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $uaOnlyRehomeCur, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRehomeNotRegisteredInAppInsightsCorePkgdef' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.4b-6 Structurally valid rehome of LiveCharts with matching baseline/target version (0.9.6.0) that mismatches pkgdefs (0.9.7.0)
+        $badVerRehomeBase = $baseCfgXml.Replace('<codeBase version="0.9.7.0" href="' + $aiCoreBase + '\LiveCharts.dll"/>', '<codeBase version="0.9.6.0" href="' + $aiCoreBase + '\LiveCharts.dll"/>')
+        $badVerRehomeCur  = $validTransitionXml.Replace('<codeBase version="0.9.7.0" href="' + $uaBase + '\LiveCharts.dll"/>', '<codeBase version="0.9.6.0" href="' + $uaBase + '\LiveCharts.dll"/>')
+        & $setCustomBaseline $badVerRehomeBase
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $badVerRehomeCur, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRehomeVersionMismatchVsPkgdef' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.4b-7 Structurally valid rehome of LiveCharts with mismatched publicKeyToken vs pkgdefs
+        $badPktRehomeBase = $baseCfgXml.Replace('<assemblyIdentity name="LiveCharts" publicKeyToken="0bc1f845d1ebb8df" culture="neutral"/>', '<assemblyIdentity name="LiveCharts" publicKeyToken="1111111111111111" culture="neutral"/>')
+        $badPktRehomeCur  = $validTransitionXml.Replace('<assemblyIdentity name="LiveCharts" publicKeyToken="0bc1f845d1ebb8df" culture="neutral"/>', '<assemblyIdentity name="LiveCharts" publicKeyToken="1111111111111111" culture="neutral"/>')
+        & $setCustomBaseline $badPktRehomeBase
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $badPktRehomeCur, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRehomePublicKeyTokenMismatchVsPkgdef' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+        # 15.5 Other binding-field mismatches still fail closed even with a legitimate config transition
+        $null = & $resetRebindBaseline
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $validTransitionXml, $utf8NoBomChan)
+        $rbFx.state.hostCompatScan.hostInstanceId = 'deadbeef'
+        Write-VbNextJsonFile -Path $rbFx.paths.stateFilePath -Object $rbFx.state
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectOtherFieldMismatchDuringValidTransition_HostId' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+        $rbFx.state.hostCompatScan.hostInstanceId = [string]$supportedVs.instanceId
+        $rbFx.state.hostCompatScan.installedExtensionsDigest = '0000000000000000000000000000000000000000000000000000000000000000'
+        Write-VbNextJsonFile -Path $rbFx.paths.stateFilePath -Object $rbFx.state
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectOtherFieldMismatchDuringValidTransition_Inventory' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.6 Failed compatibility scan (blocking > 0 and nonzero exit)
+        $null = & $resetRebindBaseline
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $validTransitionXml, $utf8NoBomChan)
+        $realScanBackup = Join-Path $work 'HostCompatScan.real.exe'
+        Copy-Item -LiteralPath $rbFx.paths.hostCompatScanExe -Destination $realScanBackup -Force
+        $stubBlockingCs = 'using System.IO; public class Program { public static int Main(string[] a) { File.WriteAllText(a[2], "blocking"); File.WriteAllText(a[3], "{\"blocking\":1,\"boundedRazor\":0,\"outsideScanRoot\":0,\"outOfProcess\":0,\"advisory\":0,\"findingCount\":1}"); return 0; } }'
+        $stubFailCs     = 'public class Program { public static int Main(string[] a) { return 2; } }'
+        Add-Type -TypeDefinition $stubBlockingCs -OutputAssembly $rbFx.paths.hostCompatScanExe -OutputType ConsoleApplication
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRebindWhenHostCompatScanHasBlockingFindings' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BLOCKING]'
+        Remove-Item -LiteralPath $rbFx.paths.hostCompatScanExe -Force
+        Add-Type -TypeDefinition $stubFailCs -OutputAssembly $rbFx.paths.hostCompatScanExe -OutputType ConsoleApplication
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRebindWhenHostCompatScanExitsNonZero' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_FAILED]'
+        Copy-Item -LiteralPath $realScanBackup -Destination $rbFx.paths.hostCompatScanExe -Force
+
+        # 15.7 Interrupted or inconsistent rebinding
+        # 15.7a Missing baseline snapshot
+        $null = & $resetRebindBaseline
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $validTransitionXml, $utf8NoBomChan)
+        Remove-Item -LiteralPath $rbFx.paths.baselineMergedConfigPath -Force
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRebindWhenBaselineSnapshotMissing' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.7b Tampered baseline snapshot
+        $null = & $resetRebindBaseline
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $validTransitionXml, $utf8NoBomChan)
+        [System.IO.File]::WriteAllText($rbFx.paths.baselineMergedConfigPath, $validTransitionXml, $utf8NoBomChan)
+        Assert-ScriptRejects -ScriptPath $launcher -Name 'RejectRebindWhenBaselineSnapshotTampered' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_BINDING_MISMATCH]'
+
+        # 15.7c Interrupted before commit (clean abort, prior state preserved, no pending marker)
+        $baseShaPre = & $resetRebindBaseline
+        [System.IO.File]::WriteAllText($rbFx.paths.mergedConfig, $validTransitionXml, $utf8NoBomChan)
+        $faultCfgPath = Join-Path $rbFx.paths.stateRoot 'fault-rebind.json'
+        $prevFaultEnv = $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG
+        try {
+            Write-VbNextJsonFile -Path $faultCfgPath -Object ([ordered]@{ testHarness = 'Test-VbNextVsInstaller'; stage = 'LauncherRebindBeforeCommit'; oneShot = $true; token = '[SIMULATED_REBIND_PRECOMMIT_FAULT]' })
+            $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG = $faultCfgPath
+            $preThrew = $false
+            try {
+                $stObj = Get-Content -LiteralPath $rbFx.paths.stateFilePath -Raw | ConvertFrom-Json
+                $pnObj = Get-Content -LiteralPath $rbFx.paths.pinFilePath -Raw | ConvertFrom-Json
+                $null = Invoke-VbNextValidatedMergedConfigRebind -Paths $rbFx.paths -VsInstance $supportedVs -State $stObj -Pin $pnObj -VsixVersion '1.0.0.5' -InstalledExtensionsDigest $rbFx.extDigest -LiveMergedConfigSha256 $transSha
+            } catch {
+                if ($_.Exception.Message -like '*[SIMULATED_REBIND_PRECOMMIT_FAULT]*') { $preThrew = $true } else { throw }
+            }
+            if (-not $preThrew -or (Test-Path -LiteralPath $rbFx.paths.rebindPendingPath)) { throw 'SAFETY_TEST_FAILED [PreCommitFault]: Expected clean abort without pending marker!' }
+            $stAfterPre = Get-Content -LiteralPath $rbFx.paths.stateFilePath -Raw | ConvertFrom-Json
+            if ($stAfterPre.hostCompatScan.mergedConfigSha256 -ine $baseShaPre) { throw 'SAFETY_TEST_FAILED [PreCommitFault]: Prior state was modified!' }
+            $passCount++
+            Write-Output 'SAFETY_TEST_PASS [InterruptedRebindBeforeCommitPreservesPriorState]: Clean abort, prior state intact'
+
+            # 15.7d Interrupted mid-commit (pending marker remains -> subsequent launch fails closed)
+            Write-VbNextJsonFile -Path $faultCfgPath -Object ([ordered]@{ testHarness = 'Test-VbNextVsInstaller'; stage = 'LauncherRebindMidCommit'; oneShot = $true; token = '[SIMULATED_REBIND_MIDCOMMIT_FAULT]' })
+            $midThrew = $false
+            try {
+                $stObj = Get-Content -LiteralPath $rbFx.paths.stateFilePath -Raw | ConvertFrom-Json
+                $pnObj = Get-Content -LiteralPath $rbFx.paths.pinFilePath -Raw | ConvertFrom-Json
+                $null = Invoke-VbNextValidatedMergedConfigRebind -Paths $rbFx.paths -VsInstance $supportedVs -State $stObj -Pin $pnObj -VsixVersion '1.0.0.5' -InstalledExtensionsDigest $rbFx.extDigest -LiveMergedConfigSha256 $transSha
+            } catch {
+                if ($_.Exception.Message -like '*[SIMULATED_REBIND_MIDCOMMIT_FAULT]*') { $midThrew = $true } else { throw }
+            }
+            if (-not $midThrew -or -not (Test-Path -LiteralPath $rbFx.paths.rebindPendingPath)) { throw 'SAFETY_TEST_FAILED [MidCommitFault]: Expected pending marker to remain on mid-commit interruption!' }
+            Assert-ScriptRejects -ScriptPath $launcher -Name 'LaunchFailsClosedOnInterruptedRebindPendingMarker' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_REBIND_INTERRUPTED]'
+
+            # 15.7e Even if pending marker were removed, state/pin mergedConfigSha256 disagreement still fails closed
+            Remove-Item -LiteralPath $rbFx.paths.rebindPendingPath -Force
+            Assert-ScriptRejects -ScriptPath $launcher -Name 'LaunchFailsClosedOnStatePinMergedConfigInconsistency' -ArgList @('-RootSuffix', $rebindSuffix, '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $rebindStateRoot, '-DryRun') -ExpectedToken '[HOSTCOMPATSCAN_STATE_INCONSISTENT]'
+        } finally {
+            if ($null -eq $prevFaultEnv) { Remove-Item Env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG -ErrorAction SilentlyContinue } else { $env:VBNEXT_INTERNAL_TEST_FAULT_CONFIG = $prevFaultEnv }
+        }
+    } finally {
+        Remove-SyntheticFixture -Fx $rbFx
+    }
+
     Write-Output "ALL_INSTALLER_SAFETY_TESTS_PASSED: $passCount/$passCount"
 } finally {
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }

@@ -181,7 +181,9 @@ function Get-VbNextInstallPaths {
         rollbackDir         = Join-Path $StateRoot 'rollback'
         prevSnapshotDir     = Join-Path $StateRoot 'rollback\previous-verified'
         toolsDir            = Join-Path $StateRoot 'tools\HostCompatScan'
-        hostCompatScanExe   = Join-Path $StateRoot 'tools\HostCompatScan\HostCompatScan.exe'
+        hostCompatScanExe        = Join-Path $StateRoot 'tools\HostCompatScan\HostCompatScan.exe'
+        baselineMergedConfigPath = Join-Path $StateRoot 'hostcompat-baseline-devenv.exe.config'
+        rebindPendingPath        = Join-Path $StateRoot 'hostcompat-rebind-pending.json'
         hiveLocal           = $hiveLocal
         hiveRoam            = $hiveRoam
         extRoot             = Join-Path $hiveLocal 'Extensions'
@@ -935,6 +937,725 @@ function Assert-VbNextFiveExtensionsRegistered {
         } finally { $ErrorActionPreference = $prevEap }
         if ($readExit -ne 0 -or $readOut.IndexOf($valName, [System.StringComparison]::OrdinalIgnoreCase) -lt 0 -or $readOut.IndexOf($dir, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
             throw "[REGISTRATION_MISSING_OR_INVALID] Extension registration verification failed for $valName (expected '$dir'): $readOut"
+        }
+    }
+}
+
+function Save-VbNextBaselineMergedConfig {
+    param(
+        [Parameter(Mandatory = $true)][string]$MergedConfigPath,
+        [Parameter(Mandatory = $true)][string]$BaselinePath,
+        [Parameter(Mandatory = $true)][string]$ExpectedSha256
+    )
+    if (-not (Test-Path -LiteralPath $MergedConfigPath -PathType Leaf)) {
+        throw "[MERGED_CONFIG_MISSING] Merged devenv.exe.config not found at '$MergedConfigPath'."
+    }
+    $parent = Split-Path -Parent $BaselinePath
+    if (-not (Test-Path -LiteralPath $parent)) {
+        New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    }
+    $tmp = "$BaselinePath.tmp.$([Guid]::NewGuid().ToString('N'))"
+    try {
+        Copy-Item -LiteralPath $MergedConfigPath -Destination $tmp -Force
+        $actualSha = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash
+        if ($actualSha -ine $ExpectedSha256) {
+            throw "[HOSTCOMPATSCAN_BASELINE_MISMATCH] Baseline merged config SHA-256 '$actualSha' does not match expected '$ExpectedSha256'."
+        }
+        if (Test-Path -LiteralPath $BaselinePath -PathType Leaf) {
+            Remove-Item -LiteralPath $BaselinePath -Force
+        }
+        Move-Item -LiteralPath $tmp -Destination $BaselinePath -Force
+        return $actualSha
+    } catch {
+        if (Test-Path -LiteralPath $tmp -PathType Leaf) {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+}
+
+function Read-VbNextXmlDocumentStrict {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $settings = New-Object System.Xml.XmlReaderSettings
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $settings.IgnoreWhitespace = $false
+    $settings.IgnoreComments = $false
+    $doc = New-Object System.Xml.XmlDocument
+    $doc.XmlResolver = $null
+    $doc.PreserveWhitespace = $false
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $reader = [System.Xml.XmlReader]::Create($stream, $settings)
+        try {
+            $doc.Load($reader)
+        } finally {
+            $reader.Dispose()
+        }
+    } finally {
+        $stream.Dispose()
+    }
+    return $doc
+}
+
+function Get-VbNextCanonicalXmlString {
+    param(
+        [Parameter(Mandatory = $true)][System.Xml.XmlNode]$Node,
+        [switch]$SkipDependentAssembly
+    )
+    switch ($Node.NodeType) {
+        ([System.Xml.XmlNodeType]::Element) {
+            if ($SkipDependentAssembly -and $Node.LocalName -eq 'dependentAssembly' -and $Node.NamespaceURI -eq 'urn:schemas-microsoft-com:asm.v1') {
+                return ''
+            }
+            $sb = New-Object System.Text.StringBuilder
+            [void]$sb.Append('<').Append($Node.LocalName)
+            if (-not [string]::IsNullOrEmpty($Node.NamespaceURI)) {
+                [void]$sb.Append('{').Append($Node.NamespaceURI).Append('}')
+            }
+            $attrs = @()
+            if ($null -ne $Node.Attributes) {
+                foreach ($a in $Node.Attributes) {
+                    if ($a.Name -eq 'xmlns' -or $a.Prefix -eq 'xmlns') { continue }
+                    $attrs += "$($a.Name)=$($a.Value)"
+                }
+            }
+            if ($attrs.Count -gt 0) {
+                $sortedAttrs = $attrs | Sort-Object
+                [void]$sb.Append('[').Append(($sortedAttrs -join ';')).Append(']')
+            }
+            [void]$sb.Append('>')
+            foreach ($c in $Node.ChildNodes) {
+                [void]$sb.Append((Get-VbNextCanonicalXmlString -Node $c -SkipDependentAssembly:$SkipDependentAssembly))
+            }
+            [void]$sb.Append('</').Append($Node.LocalName).Append('>')
+            return $sb.ToString()
+        }
+        ([System.Xml.XmlNodeType]::Text) {
+            if (-not [string]::IsNullOrWhiteSpace($Node.Value)) {
+                return "TEXT($($Node.Value))"
+            }
+            return ''
+        }
+        ([System.Xml.XmlNodeType]::CDATA) {
+            return "CDATA($($Node.Value))"
+        }
+        ([System.Xml.XmlNodeType]::Comment) {
+            return "COMMENT($($Node.Value))"
+        }
+        ([System.Xml.XmlNodeType]::ProcessingInstruction) {
+            return "PI($($Node.Name):$($Node.Value))"
+        }
+        default {
+            return ''
+        }
+    }
+}
+
+function Test-VbNextLocalPathUnderRoot {
+    param(
+        [Parameter(Mandatory = $true)][string]$CandidatePath,
+        [Parameter(Mandatory = $true)][string]$RootDir
+    )
+    if ([string]::IsNullOrWhiteSpace($CandidatePath)) { return $false }
+    if ($CandidatePath -notmatch '^[A-Za-z]:\\') { return $false }
+    if ($CandidatePath -match '(^|[\\/])\.\.([\\/]|$)') { return $false }
+    try {
+        $fullCand = [System.IO.Path]::GetFullPath($CandidatePath)
+        $fullRoot = [System.IO.Path]::GetFullPath($RootDir).TrimEnd('\') + '\'
+        return $fullCand.StartsWith($fullRoot, [System.StringComparison]::OrdinalIgnoreCase)
+    } catch {
+        return $false
+    }
+}
+
+function Test-VbNextAppInsightsCoreHostExclusion {
+    param(
+        [Parameter(Mandatory = $true)][string]$VsInstallPath,
+        [Parameter(Mandatory = $true)][string]$HostVersion
+    )
+    $manifestPath = Join-Path $VsInstallPath 'Common7\IDE\Extensions\Microsoft\AppInsights\Core\extension.vsixmanifest'
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        return [ordered]@{ valid = $false; reason = "Host AppInsights Core extension.vsixmanifest not found at '$manifestPath'." }
+    }
+    try {
+        $hostMajor = [int]($HostVersion.Split('.')[0])
+        $doc = Read-VbNextXmlDocumentStrict -Path $manifestPath
+        $ns = New-Object System.Xml.XmlNamespaceManager($doc.NameTable)
+        $ns.AddNamespace('v', 'http://schemas.microsoft.com/developer/vsx-schema/2011')
+        $ident = $doc.SelectSingleNode('/v:PackageManifest/v:Metadata/v:Identity', $ns)
+        $pkgId = $doc.SelectSingleNode('/v:PackageManifest/v:Metadata/v:PackageId', $ns)
+        $inst = $doc.SelectSingleNode('/v:PackageManifest/v:Installation', $ns)
+        $targets = $doc.SelectNodes('/v:PackageManifest/v:Installation/v:InstallationTarget', $ns)
+        if ($null -eq $ident -or $null -eq $pkgId -or $null -eq $inst -or $null -eq $targets -or $targets.Count -eq 0) {
+            return [ordered]@{ valid = $false; reason = 'Host AppInsights Core manifest is missing required metadata or installation targets.' }
+        }
+        if ([string]$ident.GetAttribute('Publisher') -ne 'Microsoft Corporation' -or
+            [string]$pkgId.InnerText.Trim() -ne 'Microsoft.VisualStudio.ApplicationInsights' -or
+            [string]$inst.GetAttribute('AllUsers') -ine 'true' -or
+            [string]$inst.GetAttribute('SystemComponent') -ine 'true') {
+            return [ordered]@{ valid = $false; reason = 'Host AppInsights Core manifest does not match expected Microsoft system component identity.' }
+        }
+        foreach ($t in $targets) {
+            $verRange = [string]$t.GetAttribute('Version')
+            if ($verRange -match '^[\[\(](\d+)\.\d+\s*,\s*(\d+)\.\d+\)$') {
+                $upperExclMajor = [int]$Matches[2]
+                if ($hostMajor -lt $upperExclMajor) {
+                    return [ordered]@{ valid = $false; reason = "Host AppInsights Core target range '$verRange' includes live host major version $hostMajor." }
+                }
+            } elseif ($verRange -match '^[\[\(](\d+)\.\d+\s*,\s*(\d+)\.\d+\]$') {
+                $upperInclMajor = [int]$Matches[2]
+                if ($hostMajor -le $upperInclMajor) {
+                    return [ordered]@{ valid = $false; reason = "Host AppInsights Core target range '$verRange' includes live host major version $hostMajor." }
+                }
+            } else {
+                return [ordered]@{ valid = $false; reason = "Host AppInsights Core target range '$verRange' has unrecognized version format." }
+            }
+        }
+        return [ordered]@{ valid = $true; reason = "Verified host system component Microsoft.VisualStudio.ApplicationInsights excludes VS $hostMajor." }
+    } catch {
+        return [ordered]@{ valid = $false; reason = "Failed to verify host AppInsights Core manifest: $($_.Exception.Message)" }
+    }
+}
+
+function Get-VbNextDependentAssemblyMap {
+    param([Parameter(Mandatory = $true)][System.Xml.XmlDocument]$Doc)
+    $ns = New-Object System.Xml.XmlNamespaceManager($Doc.NameTable)
+    $ns.AddNamespace('ab', 'urn:schemas-microsoft-com:asm.v1')
+    $runtimes = $Doc.SelectNodes('/configuration/runtime')
+    if ($null -eq $runtimes -or $runtimes.Count -ne 1) {
+        throw 'Expected exactly one /configuration/runtime element.'
+    }
+    $abs = $runtimes[0].SelectNodes('ab:assemblyBinding', $ns)
+    if ($null -eq $abs -or $abs.Count -ne 1) {
+        throw 'Expected exactly one /configuration/runtime/assemblyBinding element.'
+    }
+    $map = [ordered]@{}
+    foreach ($dep in $abs[0].SelectNodes('ab:dependentAssembly', $ns)) {
+        if ($null -ne $dep.Attributes) {
+            foreach ($a in $dep.Attributes) {
+                if ($a.Name -eq 'xmlns' -or $a.Prefix -eq 'xmlns') { continue }
+                throw "Unexpected attribute '$($a.Name)' on dependentAssembly."
+            }
+        }
+        $ident = $null
+        $redirects = [System.Collections.Generic.List[string]]::new()
+        $codeBases = [System.Collections.Generic.List[object]]::new()
+        foreach ($child in $dep.ChildNodes) {
+            if ($child.NodeType -eq [System.Xml.XmlNodeType]::Whitespace -or
+                $child.NodeType -eq [System.Xml.XmlNodeType]::SignificantWhitespace -or
+                $child.NodeType -eq [System.Xml.XmlNodeType]::Comment) {
+                continue
+            }
+            if ($child.NodeType -ne [System.Xml.XmlNodeType]::Element) {
+                throw "Unexpected XML node type '$($child.NodeType)' inside dependentAssembly."
+            }
+            if ($child.NamespaceURI -ne 'urn:schemas-microsoft-com:asm.v1') {
+                throw "Unexpected namespace '$($child.NamespaceURI)' on child '$($child.LocalName)' inside dependentAssembly."
+            }
+            switch ($child.LocalName) {
+                'assemblyIdentity' {
+                    if ($null -ne $ident) { throw 'Multiple assemblyIdentity elements inside dependentAssembly.' }
+                    $ident = $child
+                }
+                'bindingRedirect' {
+                    $redirects.Add((Get-VbNextCanonicalXmlString -Node $child))
+                }
+                'codeBase' {
+                    $cbAttrNames = @()
+                    foreach ($a in $child.Attributes) {
+                        if ($a.Name -eq 'xmlns' -or $a.Prefix -eq 'xmlns') { continue }
+                        $cbAttrNames += $a.Name
+                    }
+                    foreach ($an in $cbAttrNames) {
+                        if ($an -ne 'version' -and $an -ne 'href') {
+                            throw "Unexpected attribute '$an' on codeBase element."
+                        }
+                    }
+                    if ($child.ChildNodes.Count -gt 0) {
+                        throw 'Unexpected child nodes inside codeBase element.'
+                    }
+                    $codeBases.Add([ordered]@{
+                        version   = [string]$child.GetAttribute('version')
+                        href      = [string]$child.GetAttribute('href')
+                        canonical = (Get-VbNextCanonicalXmlString -Node $child)
+                    })
+                }
+                default {
+                    throw "Unexpected element '$($child.LocalName)' inside dependentAssembly."
+                }
+            }
+        }
+        if ($null -eq $ident) { throw 'dependentAssembly missing assemblyIdentity.' }
+        $name = [string]$ident.GetAttribute('name')
+        if ([string]::IsNullOrWhiteSpace($name)) { throw 'assemblyIdentity missing name.' }
+        $identAttrNames = @()
+        if ($null -ne $ident.Attributes) {
+            foreach ($ia in $ident.Attributes) {
+                if ($ia.Name -eq 'xmlns' -or $ia.Prefix -eq 'xmlns') { continue }
+                $identAttrNames += $ia.Name
+            }
+        }
+        $key = Get-VbNextCanonicalXmlString -Node $ident
+        if ($map.Contains($key)) {
+            throw "Ambiguous duplicate dependentAssembly entry for '$name' ($key)."
+        }
+        $map[$key] = [ordered]@{
+            key            = $key
+            name           = $name
+            publicKeyToken = [string]$ident.GetAttribute('publicKeyToken')
+            culture        = [string]$ident.GetAttribute('culture')
+            attrNames      = @($identAttrNames | Sort-Object)
+            redirects      = @($redirects)
+            codeBases      = @($codeBases)
+        }
+    }
+    return $map
+}
+
+function Get-VbNextPkgdefCodeBaseRegistrations {
+    param(
+        [Parameter(Mandatory = $true)][string]$PkgdefPath,
+        [Parameter(Mandatory = $true)][string]$PackageFolder
+    )
+    if (-not (Test-Path -LiteralPath $PkgdefPath -PathType Leaf)) {
+        return [ordered]@{ valid = $false; reason = "Host pkgdef not found at '$PkgdefPath'."; entries = $null }
+    }
+    if (-not (Test-Path -LiteralPath $PackageFolder -PathType Container)) {
+        return [ordered]@{ valid = $false; reason = "Host package folder not found at '$PackageFolder'."; entries = $null }
+    }
+    $fullPkgFolder = [System.IO.Path]::GetFullPath($PackageFolder).TrimEnd('\')
+    $entries = [ordered]@{}
+    $inCodeBaseSection = $false
+    $currentSectionHeader = $null
+    $currentFields = $null
+
+    $flushSection = {
+        if (-not $inCodeBaseSection) { return $null }
+        $required = @('name', 'publicKeyToken', 'culture', 'version', 'codeBase')
+        foreach ($rk in $required) {
+            if (-not $currentFields.Contains($rk) -or [string]::IsNullOrWhiteSpace([string]$currentFields[$rk])) {
+                return "Malformed pkgdef codeBase section '$currentSectionHeader' in '$PkgdefPath': missing required field '$rk'."
+            }
+        }
+        $rawCb = [string]$currentFields['codeBase']
+        if ($rawCb -notmatch '^\$PackageFolder\$\\(.+)$') {
+            return "Unsupported pkgdef codeBase path '$rawCb' in '$PkgdefPath' (must be rooted at PackageFolder)."
+        }
+        $relPath = $Matches[1]
+        if ($relPath -match '(^|[\\/])\.\.([\\/]|$)') {
+            return "Unsupported traversal in pkgdef codeBase path '$rawCb' in '$PkgdefPath'."
+        }
+        $resolvedHref = [System.IO.Path]::GetFullPath((Join-Path $fullPkgFolder $relPath))
+        if (-not (Test-VbNextLocalPathUnderRoot -CandidatePath $resolvedHref -RootDir $fullPkgFolder)) {
+            return "Resolved pkgdef codeBase path '$resolvedHref' escapes package folder '$fullPkgFolder'."
+        }
+        $asmName = [string]$currentFields['name']
+        $pkt = ([string]$currentFields['publicKeyToken']).ToLowerInvariant()
+        $cult = ([string]$currentFields['culture']).ToLowerInvariant()
+        $ver = [string]$currentFields['version']
+        $idKey = "$asmName|$pkt|$cult"
+        if ($entries.Contains($idKey)) {
+            return "Ambiguous duplicate pkgdef codeBase registration for '$asmName' ($idKey) in '$PkgdefPath'."
+        }
+        $entries[$idKey] = [ordered]@{
+            idKey          = $idKey
+            name           = $asmName
+            publicKeyToken = $pkt
+            culture        = $cult
+            version        = $ver
+            href           = $resolvedHref
+            section        = $currentSectionHeader
+        }
+        return $null
+    }
+
+    try {
+        $rawLines = [System.IO.File]::ReadAllLines($PkgdefPath)
+        foreach ($rawLine in $rawLines) {
+            $trimmed = $rawLine.Trim()
+            if ([string]::IsNullOrEmpty($trimmed) -or $trimmed.StartsWith(';') -or $trimmed.StartsWith('//')) {
+                continue
+            }
+            if ($trimmed.StartsWith('[') -and $trimmed.EndsWith(']')) {
+                $err = & $flushSection
+                if ($null -ne $err) {
+                    return [ordered]@{ valid = $false; reason = $err; entries = $null }
+                }
+                if ($trimmed -imatch '^\[(?:\$RootKey\$)\\RuntimeConfiguration\\dependentAssembly\\codeBase\\[^\]\r\n]+\]$') {
+                    $inCodeBaseSection = $true
+                    $currentSectionHeader = $trimmed
+                    $currentFields = [ordered]@{}
+                } else {
+                    $inCodeBaseSection = $false
+                    $currentSectionHeader = $null
+                    $currentFields = $null
+                }
+                continue
+            }
+            if ($inCodeBaseSection) {
+                if ($trimmed -match '^"([^"]+)"\s*=\s*"([^"]*)"$') {
+                    $fk = $Matches[1]
+                    $fv = $Matches[2]
+                    if ($currentFields.Contains($fk)) {
+                        return [ordered]@{ valid = $false; reason = "Duplicate field '$fk' in pkgdef section '$currentSectionHeader' of '$PkgdefPath'."; entries = $null }
+                    }
+                    $currentFields[$fk] = $fv
+                } else {
+                    return [ordered]@{ valid = $false; reason = "Unrecognized line '$trimmed' inside pkgdef codeBase section '$currentSectionHeader' of '$PkgdefPath'."; entries = $null }
+                }
+            }
+        }
+        $err = & $flushSection
+        if ($null -ne $err) {
+            return [ordered]@{ valid = $false; reason = $err; entries = $null }
+        }
+    } catch {
+        return [ordered]@{ valid = $false; reason = "Failed to parse host pkgdef '$PkgdefPath': $($_.Exception.Message)"; entries = $null }
+    }
+
+    if ($entries.Count -eq 0) {
+        return [ordered]@{ valid = $false; reason = "No RuntimeConfiguration dependentAssembly codeBase registrations found in '$PkgdefPath'."; entries = $null }
+    }
+    return [ordered]@{ valid = $true; reason = "Parsed $($entries.Count) codeBase registrations from '$PkgdefPath'."; entries = $entries }
+}
+
+function Test-VbNextSafeMergedConfigTransition {
+    param(
+        [Parameter(Mandatory = $true)][string]$BaselineConfigPath,
+        [Parameter(Mandatory = $true)][string]$CurrentConfigPath,
+        [Parameter(Mandatory = $true)][string]$ExpectedBaselineSha256,
+        [Parameter(Mandatory = $true)][string]$ExpectedCurrentSha256,
+        [Parameter(Mandatory = $true)][string]$VsInstallPath,
+        [Parameter(Mandatory = $true)][string]$HostVersion
+    )
+    if (-not (Test-Path -LiteralPath $BaselineConfigPath -PathType Leaf)) {
+        return [ordered]@{ valid = $false; reason = "Baseline merged config snapshot missing at '$BaselineConfigPath'." }
+    }
+    $actualBaseSha = (Get-FileHash -LiteralPath $BaselineConfigPath -Algorithm SHA256).Hash
+    if ($actualBaseSha -ine $ExpectedBaselineSha256) {
+        return [ordered]@{ valid = $false; reason = "Baseline merged config snapshot SHA-256 '$actualBaseSha' does not match recorded '$ExpectedBaselineSha256'." }
+    }
+    if (-not (Test-Path -LiteralPath $CurrentConfigPath -PathType Leaf)) {
+        return [ordered]@{ valid = $false; reason = "Current merged config missing at '$CurrentConfigPath'." }
+    }
+    $actualCurSha = (Get-FileHash -LiteralPath $CurrentConfigPath -Algorithm SHA256).Hash
+    if ($actualCurSha -ine $ExpectedCurrentSha256) {
+        return [ordered]@{ valid = $false; reason = "Current merged config SHA-256 '$actualCurSha' changed during validation." }
+    }
+
+    try {
+        $baseDoc = Read-VbNextXmlDocumentStrict -Path $BaselineConfigPath
+        $curDoc  = Read-VbNextXmlDocumentStrict -Path $CurrentConfigPath
+    } catch {
+        return [ordered]@{ valid = $false; reason = "Merged config XML parse failed: $($_.Exception.Message)" }
+    }
+
+    if ($null -eq $baseDoc.DocumentElement -or $baseDoc.DocumentElement.Name -ne 'configuration' -or
+        $null -eq $curDoc.DocumentElement -or $curDoc.DocumentElement.Name -ne 'configuration') {
+        return [ordered]@{ valid = $false; reason = 'Merged config root element is not <configuration>.' }
+    }
+
+    $baseOuter = Get-VbNextCanonicalXmlString -Node $baseDoc.DocumentElement -SkipDependentAssembly
+    $curOuter  = Get-VbNextCanonicalXmlString -Node $curDoc.DocumentElement -SkipDependentAssembly
+    if ($baseOuter -cne $curOuter) {
+        return [ordered]@{ valid = $false; reason = 'Unauthorized configuration change outside runtime/assemblyBinding/dependentAssembly.' }
+    }
+
+    try {
+        $baseMap = Get-VbNextDependentAssemblyMap -Doc $baseDoc
+        $curMap  = Get-VbNextDependentAssemblyMap -Doc $curDoc
+    } catch {
+        return [ordered]@{ valid = $false; reason = "DependentAssembly validation error: $($_.Exception.Message)" }
+    }
+
+    foreach ($k in $curMap.Keys) {
+        if (-not $baseMap.Contains($k)) {
+            return [ordered]@{ valid = $false; reason = "Unexpected dependentAssembly addition for '$($curMap[$k].name)'." }
+        }
+    }
+
+    $hostExcl = Test-VbNextAppInsightsCoreHostExclusion -VsInstallPath $VsInstallPath -HostVersion $HostVersion
+    if (-not $hostExcl.valid) {
+        return [ordered]@{ valid = $false; reason = $hostExcl.reason }
+    }
+
+    $appInsightsRoot = Join-Path $VsInstallPath 'Common7\IDE\Extensions\Microsoft\AppInsights\Core'
+    $upgradeAssistRoot = Join-Path $VsInstallPath 'Common7\IDE\Extensions\Microsoft\UpgradeAssistant'
+    $aiPkgdefPath = Join-Path $appInsightsRoot 'Microsoft.VisualStudio.ApplicationInsights.pkgdef'
+    $uaPkgdefPath = Join-Path $upgradeAssistRoot 'Microsoft.UpgradeAssistant.VS.pkgdef'
+
+    $aiRegsRes = Get-VbNextPkgdefCodeBaseRegistrations -PkgdefPath $aiPkgdefPath -PackageFolder $appInsightsRoot
+    if (-not $aiRegsRes.valid) {
+        return [ordered]@{ valid = $false; reason = "Cannot verify excluded AppInsights Core pkgdef registrations: $($aiRegsRes.reason)" }
+    }
+    $uaRegsRes = Get-VbNextPkgdefCodeBaseRegistrations -PkgdefPath $uaPkgdefPath -PackageFolder $upgradeAssistRoot
+    if (-not $uaRegsRes.valid) {
+        return [ordered]@{ valid = $false; reason = "Cannot verify UpgradeAssistant pkgdef registrations: $($uaRegsRes.reason)" }
+    }
+    $aiRegs = $aiRegsRes.entries
+    $uaRegs = $uaRegsRes.entries
+
+    $protectedAsmPattern = '^(Microsoft\.CodeAnalysis|VbNext|DarkMatter|Microsoft\.VisualBasic)'
+    $expectedIdentAttrs = 'culture|name|publicKeyToken'
+
+    $removed = [System.Collections.Generic.List[string]]::new()
+    $rehomed = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($k in $baseMap.Keys) {
+        $bEntry = $baseMap[$k]
+        if (-not $curMap.Contains($k)) {
+            if ($bEntry.redirects.Count -ne 0 -or $bEntry.codeBases.Count -ne 1) {
+                return [ordered]@{ valid = $false; reason = "Unauthorized dependentAssembly removal for '$($bEntry.name)' (must be single codeBase with zero bindingRedirects)." }
+            }
+            if ($bEntry.name -match $protectedAsmPattern) {
+                return [ordered]@{ valid = $false; reason = "Unauthorized removal of protected assembly '$($bEntry.name)'." }
+            }
+            if (($bEntry.attrNames -join '|') -cne $expectedIdentAttrs -or
+                [string]::IsNullOrWhiteSpace($bEntry.publicKeyToken) -or
+                [string]::IsNullOrWhiteSpace($bEntry.culture)) {
+                return [ordered]@{ valid = $false; reason = "Unauthorized dependentAssembly removal for '$($bEntry.name)' (assemblyIdentity attributes must be exact name, publicKeyToken, culture)." }
+            }
+            $bHref = [string]$bEntry.codeBases[0].href
+            if (-not (Test-VbNextLocalPathUnderRoot -CandidatePath $bHref -RootDir $appInsightsRoot)) {
+                return [ordered]@{ valid = $false; reason = "Unauthorized dependentAssembly removal for '$($bEntry.name)' (href '$bHref' is outside host AppInsights\Core)." }
+            }
+            $idKey = "$($bEntry.name)|$($bEntry.publicKeyToken.ToLowerInvariant())|$($bEntry.culture.ToLowerInvariant())"
+            if (-not $aiRegs.Contains($idKey)) {
+                return [ordered]@{ valid = $false; reason = "Unauthorized dependentAssembly removal for '$($bEntry.name)' (assembly identity '$idKey' is not registered in host AppInsights\Core pkgdef)." }
+            }
+            if ($uaRegs.Contains($idKey)) {
+                return [ordered]@{ valid = $false; reason = "Unauthorized dependentAssembly removal for '$($bEntry.name)' (assembly '$idKey' is registered in host UpgradeAssistant pkgdef; expected rehome rather than removal)." }
+            }
+            $aiReg = $aiRegs[$idKey]
+            $bFullHref = [System.IO.Path]::GetFullPath($bHref)
+            if ($bEntry.codeBases[0].version -cne $aiReg.version -or $bFullHref -ine $aiReg.href) {
+                return [ordered]@{ valid = $false; reason = "Unauthorized dependentAssembly removal for '$($bEntry.name)' (baseline codeBase '$($bEntry.codeBases[0].version)'/'$bFullHref' does not match host AppInsights\Core pkgdef registration '$($aiReg.version)'/'$($aiReg.href)')." }
+            }
+            $removed.Add("$($bEntry.name)@$($bEntry.codeBases[0].version)")
+            continue
+        }
+
+        $cEntry = $curMap[$k]
+        if (($bEntry.redirects -join '|') -cne ($cEntry.redirects -join '|')) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized bindingRedirect change for '$($bEntry.name)'." }
+        }
+
+        $bCbCanon = ($bEntry.codeBases | ForEach-Object { $_.canonical }) -join '|'
+        $cCbCanon = ($cEntry.codeBases | ForEach-Object { $_.canonical }) -join '|'
+        if ($bCbCanon -ceq $cCbCanon) {
+            continue
+        }
+
+        if ($bEntry.redirects.Count -ne 0 -or $bEntry.codeBases.Count -ne 1 -or $cEntry.codeBases.Count -ne 1) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase structure change for '$($bEntry.name)'." }
+        }
+        if ($bEntry.name -match $protectedAsmPattern) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase change for protected assembly '$($bEntry.name)'." }
+        }
+        if (($bEntry.attrNames -join '|') -cne $expectedIdentAttrs -or
+            ($cEntry.attrNames -join '|') -cne $expectedIdentAttrs -or
+            [string]::IsNullOrWhiteSpace($bEntry.publicKeyToken) -or
+            [string]::IsNullOrWhiteSpace($bEntry.culture)) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase change for '$($bEntry.name)' (assemblyIdentity attributes must be exact name, publicKeyToken, culture)." }
+        }
+        $bCb = $bEntry.codeBases[0]
+        $cCb = $cEntry.codeBases[0]
+        if ($bCb.version -cne $cCb.version) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase version change for '$($bEntry.name)' ('$($bCb.version)' -> '$($cCb.version)')." }
+        }
+        $bLeaf = Split-Path -Leaf $bCb.href
+        $cLeaf = Split-Path -Leaf $cCb.href
+        if ($bLeaf -ine $cLeaf -or -not $cLeaf.EndsWith('.dll', [System.StringComparison]::OrdinalIgnoreCase)) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase target filename change for '$($bEntry.name)' ('$bLeaf' -> '$cLeaf')." }
+        }
+        if (-not (Test-VbNextLocalPathUnderRoot -CandidatePath $bCb.href -RootDir $appInsightsRoot)) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase change for '$($bEntry.name)' (baseline href '$($bCb.href)' is outside host AppInsights\Core)." }
+        }
+        if (-not (Test-VbNextLocalPathUnderRoot -CandidatePath $cCb.href -RootDir $upgradeAssistRoot)) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase change for '$($bEntry.name)' (target href '$($cCb.href)' is outside host UpgradeAssistant)." }
+        }
+        if (-not (Test-Path -LiteralPath $cCb.href -PathType Leaf)) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase change for '$($bEntry.name)' (target DLL '$($cCb.href)' does not exist on host)." }
+        }
+        $idKey = "$($bEntry.name)|$($bEntry.publicKeyToken.ToLowerInvariant())|$($bEntry.culture.ToLowerInvariant())"
+        if (-not $aiRegs.Contains($idKey)) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase rehome for '$($bEntry.name)' (baseline assembly identity '$idKey' is not registered in host AppInsights\Core pkgdef)." }
+        }
+        if (-not $uaRegs.Contains($idKey)) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase rehome for '$($bEntry.name)' (target assembly identity '$idKey' is not registered in host UpgradeAssistant pkgdef)." }
+        }
+        $aiReg = $aiRegs[$idKey]
+        $uaReg = $uaRegs[$idKey]
+        $bFullHref = [System.IO.Path]::GetFullPath($bCb.href)
+        $cFullHref = [System.IO.Path]::GetFullPath($cCb.href)
+        if ($bCb.version -cne $aiReg.version -or $bFullHref -ine $aiReg.href) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase rehome for '$($bEntry.name)' (baseline codeBase '$($bCb.version)'/'$bFullHref' does not match host AppInsights\Core pkgdef registration '$($aiReg.version)'/'$($aiReg.href)')." }
+        }
+        if ($cCb.version -cne $uaReg.version -or $cFullHref -ine $uaReg.href) {
+            return [ordered]@{ valid = $false; reason = "Unauthorized codeBase rehome for '$($bEntry.name)' (target codeBase '$($cCb.version)'/'$cFullHref' does not match host UpgradeAssistant pkgdef registration '$($uaReg.version)'/'$($uaReg.href)')." }
+        }
+        $rehomed.Add("$($bEntry.name)@$($cCb.version)->UpgradeAssistant")
+    }
+
+    if ($removed.Count -eq 0 -and $rehomed.Count -eq 0) {
+        return [ordered]@{ valid = $false; reason = 'Merged config digest changed with no characterized semantic transition (unexplained non-semantic or whitespace/encoding modification).' }
+    }
+
+    $summary = "AppInsightsCoreFirstStartExclusion(removed=$($removed.Count):[$($removed -join ',')];rehomed=$($rehomed.Count):[$($rehomed -join ',')])"
+    return [ordered]@{
+        valid   = $true
+        reason  = "$($hostExcl.reason) Verified against host AppInsights\Core ($($aiRegs.Count) regs) and UpgradeAssistant ($($uaRegs.Count) regs) pkgdefs."
+        removed = @($removed)
+        rehomed = @($rehomed)
+        summary = $summary
+    }
+}
+function Invoke-VbNextValidatedMergedConfigRebind {
+    param(
+        [Parameter(Mandatory = $true)]$Paths,
+        [Parameter(Mandatory = $true)]$VsInstance,
+        [Parameter(Mandatory = $true)]$State,
+        [Parameter(Mandatory = $true)]$Pin,
+        [Parameter(Mandatory = $true)][string]$VsixVersion,
+        [Parameter(Mandatory = $true)][string]$InstalledExtensionsDigest,
+        [Parameter(Mandatory = $true)][string]$LiveMergedConfigSha256,
+        [switch]$DryRun
+    )
+    $prevSha = [string]$State.hostCompatScan.mergedConfigSha256
+    $transition = Test-VbNextSafeMergedConfigTransition -BaselineConfigPath $Paths.baselineMergedConfigPath -CurrentConfigPath $Paths.mergedConfig -ExpectedBaselineSha256 $prevSha -ExpectedCurrentSha256 $LiveMergedConfigSha256 -VsInstallPath $VsInstance.installationPath -HostVersion $VsInstance.installationVersion
+
+    if (-not $transition.valid) {
+        throw "[HOSTCOMPATSCAN_BINDING_MISMATCH] Recorded HostCompatScan is not bound to current host identity ($($VsInstance.instanceId)), version ($($VsInstance.installationVersion)), VSIX version ($VsixVersion), installed inventory ($InstalledExtensionsDigest), and merged config ($LiveMergedConfigSha256). Rebind rejected: $($transition.reason)"
+    }
+
+    $runId = [Guid]::NewGuid().ToString('N')
+    $tmpScanTxt  = Join-Path $Paths.stateRoot "hostcompat-scan.rebind.$runId.txt"
+    $tmpScanJson = Join-Path $Paths.stateRoot "hostcompat-scan.rebind.$runId.json"
+    $tmpBaseline = "$($Paths.baselineMergedConfigPath).tmp.$runId"
+    $tmpState    = "$($Paths.stateFilePath).tmp.$runId"
+    $tmpPin      = "$($Paths.pinFilePath).tmp.$runId"
+    $commitStarted = $false
+
+    try {
+        $freshScan = Invoke-VbNextHostCompatScan -ScanExePath $Paths.hostCompatScanExe -VsInstallPath $VsInstance.installationPath -DmsTargetDir $Paths.dmsTarget -MergedConfigPath $Paths.mergedConfig -OutTxtPath $tmpScanTxt -OutJsonPath $tmpScanJson -HostInstanceId $VsInstance.instanceId -HostVersion $VsInstance.installationVersion -InternalVsixVersion $VsixVersion -InstalledExtensionsDigest $InstalledExtensionsDigest
+
+        $normLivePath = [System.IO.Path]::GetFullPath($VsInstance.installationPath).TrimEnd('\')
+        if ([int]$freshScan.blocking -ne 0 -or
+            [string]$freshScan.hostInstanceId -ine $VsInstance.instanceId -or
+            [string]$freshScan.hostVersion -ne $VsInstance.installationVersion -or
+            [string]$freshScan.hostInstallationPath -ine $normLivePath -or
+            [string]$freshScan.internalVsixVersion -ne $VsixVersion -or
+            [string]$freshScan.installedExtensionsDigest -ne $InstalledExtensionsDigest -or
+            [string]$freshScan.mergedConfigSha256 -ine $LiveMergedConfigSha256) {
+            throw "[HOSTCOMPATSCAN_REBIND_FAILED] Fresh HostCompatScan did not produce a clean, consistently bound result for merged config '$LiveMergedConfigSha256'."
+        }
+
+        if ($DryRun) {
+            return [ordered]@{
+                rebound         = $false
+                dryRunValidated = $true
+                transition      = $transition
+                scanSummary     = $freshScan
+            }
+        }
+
+        $finalScanTxt  = Join-Path $Paths.stateRoot 'hostcompat-scan.txt'
+        $finalScanJson = Join-Path $Paths.stateRoot 'hostcompat-scan.json'
+        $freshScan.textPath = $finalScanTxt
+        $freshScan.jsonPath = $finalScanJson
+
+        Copy-Item -LiteralPath $Paths.mergedConfig -Destination $tmpBaseline -Force
+        $stagedBaseSha = (Get-FileHash -LiteralPath $tmpBaseline -Algorithm SHA256).Hash
+        if ($stagedBaseSha -ine $LiveMergedConfigSha256) {
+            throw "[HOSTCOMPATSCAN_REBIND_FAILED] Staged baseline config SHA-256 '$stagedBaseSha' does not match validated merged config '$LiveMergedConfigSha256'."
+        }
+
+        $nowUtc = (Get-Date).ToUniversalTime().ToString('o')
+        $newState = ($State | ConvertTo-Json -Depth 12) | ConvertFrom-Json
+        $newState.hostCompatScan = $freshScan
+        $rebindRecord = [ordered]@{
+            reboundAtUtc               = $nowUtc
+            previousMergedConfigSha256 = $prevSha
+            newMergedConfigSha256      = $LiveMergedConfigSha256
+            transitionSummary          = $transition.summary
+            hostCompatBlocking         = [int]$freshScan.blocking
+        }
+        $hist = [System.Collections.Generic.List[object]]::new()
+        if ($newState.PSObject.Properties.Name -contains 'configRebindHistory' -and $null -ne $newState.configRebindHistory) {
+            foreach ($h in @($newState.configRebindHistory)) { $hist.Add($h) }
+        }
+        $hist.Add($rebindRecord)
+        if ($newState.PSObject.Properties.Name -contains 'configRebindHistory') {
+            $newState.configRebindHistory = @($hist)
+        } else {
+            $newState | Add-Member -MemberType NoteProperty -Name 'configRebindHistory' -Value @($hist)
+        }
+
+        $newPin = ($Pin | ConvertTo-Json -Depth 12) | ConvertFrom-Json
+        $newPin | Add-Member -MemberType NoteProperty -Name 'hostCompatScanBlocking' -Value ([int]$freshScan.blocking) -Force
+        $newPin | Add-Member -MemberType NoteProperty -Name 'updatedUtc' -Value $nowUtc -Force
+        $newPin | Add-Member -MemberType NoteProperty -Name 'mergedConfigSha256' -Value $LiveMergedConfigSha256 -Force
+
+        $crlf = [string]([char]13) + [string]([char]10)
+        $lf = [string]([char]10)
+        [System.IO.File]::WriteAllText($tmpState, ((($newState | ConvertTo-Json -Depth 12) -replace $crlf, $lf) + $lf), $script:VbNextUtf8NoBom)
+        [System.IO.File]::WriteAllText($tmpPin, ((($newPin | ConvertTo-Json -Depth 12) -replace $crlf, $lf) + $lf), $script:VbNextUtf8NoBom)
+
+        Invoke-VbNextInternalTestFaultHook -Stage 'LauncherRebindBeforeCommit' -StateRoot $Paths.stateRoot
+
+        Write-VbNextJsonFile -Path $Paths.rebindPendingPath -Object ([ordered]@{
+            startedAtUtc               = $nowUtc
+            previousMergedConfigSha256 = $prevSha
+            targetMergedConfigSha256   = $LiveMergedConfigSha256
+            transitionSummary          = $transition.summary
+        })
+        $commitStarted = $true
+
+        if (Test-Path -LiteralPath $Paths.baselineMergedConfigPath -PathType Leaf) { Remove-Item -LiteralPath $Paths.baselineMergedConfigPath -Force }
+        Move-Item -LiteralPath $tmpBaseline -Destination $Paths.baselineMergedConfigPath -Force
+
+        if (Test-Path -LiteralPath $finalScanTxt -PathType Leaf) { Remove-Item -LiteralPath $finalScanTxt -Force }
+        Move-Item -LiteralPath $tmpScanTxt -Destination $finalScanTxt -Force
+
+        if (Test-Path -LiteralPath $finalScanJson -PathType Leaf) { Remove-Item -LiteralPath $finalScanJson -Force }
+        Move-Item -LiteralPath $tmpScanJson -Destination $finalScanJson -Force
+
+        if (Test-Path -LiteralPath $Paths.stateFilePath -PathType Leaf) { Remove-Item -LiteralPath $Paths.stateFilePath -Force }
+        Move-Item -LiteralPath $tmpState -Destination $Paths.stateFilePath -Force
+
+        Invoke-VbNextInternalTestFaultHook -Stage 'LauncherRebindMidCommit' -StateRoot $Paths.stateRoot
+
+        if (Test-Path -LiteralPath $Paths.pinFilePath -PathType Leaf) { Remove-Item -LiteralPath $Paths.pinFilePath -Force }
+        Move-Item -LiteralPath $tmpPin -Destination $Paths.pinFilePath -Force
+
+        if (Test-Path -LiteralPath $Paths.rebindPendingPath -PathType Leaf) {
+            Remove-Item -LiteralPath $Paths.rebindPendingPath -Force
+        }
+
+        return [ordered]@{
+            rebound         = $true
+            dryRunValidated = $false
+            transition      = $transition
+            scanSummary     = $freshScan
+        }
+    } catch {
+        foreach ($f in @($tmpScanTxt, $tmpScanJson, $tmpBaseline, $tmpState, $tmpPin)) {
+            if (Test-Path -LiteralPath $f -PathType Leaf) {
+                Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+            }
+        }
+        if (-not $commitStarted -and (Test-Path -LiteralPath $Paths.rebindPendingPath -PathType Leaf)) {
+            Remove-Item -LiteralPath $Paths.rebindPendingPath -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    } finally {
+        if ($DryRun) {
+            foreach ($f in @($tmpScanTxt, $tmpScanJson)) {
+                if (Test-Path -LiteralPath $f -PathType Leaf) {
+                    Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+                }
+            }
         }
     }
 }

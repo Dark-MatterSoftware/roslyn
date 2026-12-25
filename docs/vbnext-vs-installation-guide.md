@@ -118,6 +118,23 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Launch-VbNextV
 
 To verify launch readiness without starting Visual Studio, pass `-DryRun`.
 
+### First-Start Visual Studio Configuration Transition and Validated Rebinding
+On normal launches where the isolated hive's merged `devenv.exe.config` SHA-256 matches the recorded `HostCompatScan` binding, `Launch-VbNextVS.ps1` takes the **exact-hash fast path** (`ConfigBinding=ExactHashFastPath`).
+
+During the **first interactive Visual Studio 18 startup** of a newly installed isolated hive, Visual Studio regenerates the hive's merged `devenv.exe.config` without contributions from the host's excluded `Microsoft.VisualStudio.ApplicationInsights` (`AppInsights\Core`) system component (whose manifest targets `[16.0,17.0)`). On verified host `18.13.12514.329`, this transition changes only four `dependentAssembly` entries under `configuration/runtime/assemblyBinding`:
+- Removes `Microsoft.ApplicationInsights` (`2.4.0.0`) and `Microsoft.VisualStudio.ApplicationInsights` (`18.0.0.0`) `codeBase` entries contributed by `AppInsights\Core`.
+- Rehomes `LiveCharts` (`0.9.7.0`) and `LiveCharts.Wpf` (`0.9.7.0`) `codeBase` entries from `AppInsights\Core` to `UpgradeAssistant`.
+
+When `Launch-VbNextVS.ps1` detects a merged configuration hash mismatch on a subsequent launch, it permits **validated rebinding** (`ConfigBinding=ValidatedRebind`) **only** when all of the following succeed:
+1. Host instance ID, host version, installation path, internal VSIX version, and installed extensions inventory digest all match the recorded install state.
+2. The stored baseline merged configuration snapshot exists and matches its recorded SHA-256.
+3. Strict semantic XML validation confirms zero changes outside `runtime/assemblyBinding/dependentAssembly`, zero `bindingRedirect` changes, zero unexpected additions/removals, and verifies every removed entry against the host `AppInsights\Core` `.pkgdef` (and absent from `UpgradeAssistant`) and every rehomed entry against both the host `AppInsights\Core` and `UpgradeAssistant` `.pkgdef` registrations (exact assembly name, `publicKeyToken`, `culture`, `version`, resolved `$PackageFolder$` path, and target DLL existence).
+4. A fresh `HostCompatScan.exe` run against the live merged configuration exits `0` with `0` blocking findings.
+
+Rebinding commits updated baseline, scan, `install-state.json`, and `host-pin.json` atomically using a pending marker and records an audit entry in `configRebindHistory`. Any unauthorized, ambiguous, or uncharacterized configuration change fails closed (`[HOSTCOMPATSCAN_BINDING_MISMATCH]`), as do blocking scans (`[HOSTCOMPATSCAN_BLOCKING]`) and interrupted or inconsistent rebinds (`[HOSTCOMPATSCAN_REBIND_INTERRUPTED]` / `[HOSTCOMPATSCAN_STATE_INCONSISTENT]`). There is no public bypass switch, automatic reinstall, or unconditional refresh.
+
+- **Host-Version Qualification:** This first-start configuration transition and validated rebinding path have been characterized and end-to-end verified on Visual Studio 18.13.2 Release (`18.13.12514.329`). Other Visual Studio host versions remain unverified for this transition; any uncharacterized configuration rewrite fails closed.
+
 ### Selecting the `vbnext` Language Version
 In your Visual Basic project file (`.vbproj`), set `<LangVersion>` to `vbnext` (and optionally enable nullable reference types):
 
@@ -143,7 +160,8 @@ To upgrade an existing owned VB.Next installation to a newer verified bundle, cl
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-VbNextVS.ps1 `
     -BundleZipPath .\payload\VbNext-VS-<new-version>-win-x64.zip `
-    -RootSuffix VbNext
+    -RootSuffix VbNext `
+    -ExpectedBuildChannel release
 ```
 
 Before replacing files, the installer:

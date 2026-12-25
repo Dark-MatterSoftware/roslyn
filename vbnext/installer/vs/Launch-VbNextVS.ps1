@@ -57,6 +57,9 @@ $protectedBefore = Get-VbNextProtectedSnapshot -OrdinaryHiveExtPath $paths.ordin
 $owner = Assert-VbNextHiveOwned -HiveLocalPath $paths.hiveLocal -ExpectedRootSuffix $RootSuffix -ExpectedHiveLeaf $paths.hiveLeaf -ExpectedInstanceId $vs.instanceId
 
 # --- 3) Enforce Verified Installation Status AND launchReady=true ---
+if (Test-Path -LiteralPath $paths.rebindPendingPath -PathType Leaf) {
+    throw "[HOSTCOMPATSCAN_REBIND_INTERRUPTED] A previous merged configuration rebind was interrupted (pending marker '$($paths.rebindPendingPath)'). Run Refresh-VbNextVS.ps1 before launching."
+}
 if (-not (Test-Path -LiteralPath $paths.stateFilePath -PathType Leaf)) {
     throw "[INSTALL_STATE_MISSING] Installation state file missing: '$($paths.stateFilePath)'."
 }
@@ -143,14 +146,22 @@ if ($null -eq $state.hostCompatScan -or [int]$state.hostCompatScan.blocking -ne 
 }
 $compat = $state.hostCompatScan
 $liveMergedConfigSha256 = (Get-FileHash -LiteralPath $paths.mergedConfig -Algorithm SHA256).Hash
+if ($pin.PSObject.Properties.Name -contains 'mergedConfigSha256' -and -not [string]::IsNullOrWhiteSpace([string]$pin.mergedConfigSha256)) {
+    if ([string]$pin.mergedConfigSha256 -ine [string]$compat.mergedConfigSha256) {
+        throw "[HOSTCOMPATSCAN_STATE_INCONSISTENT] Recorded mergedConfigSha256 in host-pin.json ('$($pin.mergedConfigSha256)') does not match install-state.json ('$($compat.mergedConfigSha256)'). Run Refresh-VbNextVS.ps1 before launching."
+    }
+}
 $compatHostPath = if ($compat.PSObject.Properties.Name -contains 'hostInstallationPath' -and -not [string]::IsNullOrWhiteSpace([string]$compat.hostInstallationPath)) { [System.IO.Path]::GetFullPath([string]$compat.hostInstallationPath).TrimEnd('\') } else { '' }
 if ([string]$compat.hostInstanceId -ine $vs.instanceId -or
     [string]$compat.hostVersion -ne $vs.installationVersion -or
     $compatHostPath -ine $normLivePath -or
     [string]$compat.internalVsixVersion -ne $vsixVer -or
-    [string]$compat.installedExtensionsDigest -ne $liveDigest.digest -or
-    [string]$compat.mergedConfigSha256 -ine $liveMergedConfigSha256) {
+    [string]$compat.installedExtensionsDigest -ne $liveDigest.digest) {
     throw "[HOSTCOMPATSCAN_BINDING_MISMATCH] Recorded HostCompatScan is not bound to current host identity ($($vs.instanceId)), version ($($vs.installationVersion)), VSIX version ($vsixVer), installed inventory ($($liveDigest.digest)), and merged config ($liveMergedConfigSha256)."
+}
+$rebindResult = $null
+if ([string]$compat.mergedConfigSha256 -ine $liveMergedConfigSha256) {
+    $rebindResult = Invoke-VbNextValidatedMergedConfigRebind -Paths $paths -VsInstance $vs -State $state -Pin $pin -VsixVersion $vsixVer -InstalledExtensionsDigest $liveDigest.digest -LiveMergedConfigSha256 $liveMergedConfigSha256 -DryRun:$DryRun
 }
 
 # --- 6) Validate Compiler Routing ---
@@ -178,7 +189,8 @@ if (-not $NoProject -and -not [string]::IsNullOrWhiteSpace($Project)) {
 Assert-VbNextProtectedUnchanged -Before $protectedBefore -OrdinaryHiveExtPath $paths.ordinaryHiveExt -VsInstallPath $vs.installationPath
 
 if ($DryRun) {
-    Write-Output "LAUNCH_DRYRUN_APPROVED: RootSuffix=$RootSuffix | InstanceId=$($vs.instanceId) | HostVersion=$($vs.installationVersion) | VsixVersion=$vsixVer | RoslynHive=$($paths.roslynHive) | DevEnv=$($vs.devEnv) | Args=$($launchArgs -join ' ')"
+    $cfgMode = if ($null -ne $rebindResult -and $rebindResult.dryRunValidated) { 'ValidatedTransitionDryRun' } else { 'ExactHashFastPath' }
+    Write-Output "LAUNCH_DRYRUN_APPROVED: RootSuffix=$RootSuffix | InstanceId=$($vs.instanceId) | HostVersion=$($vs.installationVersion) | VsixVersion=$vsixVer | RoslynHive=$($paths.roslynHive) | ConfigBinding=$cfgMode | DevEnv=$($vs.devEnv) | Args=$($launchArgs -join ' ')"
     return
 }
 
@@ -187,7 +199,8 @@ $prevRoslynHive = $env:RoslynHive
 try {
     $env:RoslynHive = $paths.roslynHive
     $proc = Start-Process -FilePath $vs.devEnv -ArgumentList $launchArgs -PassThru
-    Write-Output "LAUNCH_STARTED: PID=$($proc.Id) | RootSuffix=$RootSuffix | RoslynHive=$($paths.roslynHive) | VsixVersion=$vsixVer"
+    $cfgMode = if ($null -ne $rebindResult -and $rebindResult.rebound) { 'ValidatedRebind' } else { 'ExactHashFastPath' }
+    Write-Output "LAUNCH_STARTED: PID=$($proc.Id) | RootSuffix=$RootSuffix | RoslynHive=$($paths.roslynHive) | VsixVersion=$vsixVer | ConfigBinding=$cfgMode"
     if ($PassThru) { return $proc }
 } finally {
     if ($null -eq $prevRoslynHive) {

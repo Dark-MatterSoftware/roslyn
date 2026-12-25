@@ -156,6 +156,7 @@ $rollbackPinDoc = [ordered]@{
     inventoryDigest           = [string]$snapManifest.previousInventoryDigest
     installedExtensionsDigest = $null
     hostCompatScanBlocking    = $null
+    mergedConfigSha256        = $null
 }
 Write-VbNextJsonFile -Path $paths.pinFilePath -Object $rollbackPinDoc
 
@@ -224,6 +225,8 @@ try {
     $scanSummary = Invoke-VbNextHostCompatScan -ScanExePath $paths.hostCompatScanExe -VsInstallPath $vs.installationPath -DmsTargetDir $paths.dmsTarget -MergedConfigPath $paths.mergedConfig -OutTxtPath $scanTxt -OutJsonPath $scanJson -HostInstanceId $vs.instanceId -HostVersion $vs.installationVersion -InternalVsixVersion $restoredVsixVer -InstalledExtensionsDigest $restoredDigest.digest
     $rollbackStateDoc.hostCompatScan = $scanSummary
     $rollbackPinDoc.hostCompatScanBlocking = $scanSummary.blocking
+    $rollbackPinDoc.mergedConfigSha256 = $scanSummary.mergedConfigSha256
+    $null = Save-VbNextBaselineMergedConfig -MergedConfigPath $paths.mergedConfig -BaselinePath $paths.baselineMergedConfigPath -ExpectedSha256 $scanSummary.mergedConfigSha256
     $completedSteps.Add('HostCompatScanPassed')
     $rollbackStateDoc.completedSteps = @($completedSteps)
 
@@ -250,6 +253,7 @@ try {
     $rollbackPinDoc.launchReady = $true
     $rollbackPinDoc.updatedUtc = $nowUtc
     Write-VbNextJsonFile -Path $paths.pinFilePath -Object $rollbackPinDoc
+    if (Test-Path -LiteralPath $paths.rebindPendingPath -PathType Leaf) { Remove-Item -LiteralPath $paths.rebindPendingPath -Force }
 
     Write-Output "ROLLBACK_VERIFIED: RootSuffix=$RootSuffix | RestoredProduct=$($rollbackStateDoc.productVersion) | RestoredVsixVersion=$restoredVsixVer | RestoredDigest=$($restoredDigest.digest) | HostCompatBlocking=$($scanSummary.blocking)"
 } catch {
