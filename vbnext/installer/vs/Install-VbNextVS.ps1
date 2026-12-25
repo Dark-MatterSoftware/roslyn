@@ -19,6 +19,8 @@ param(
 
     [string]$VsInstallPath = '',
 
+    [string]$ExpectedBuildChannel = 'development',
+
     [switch]$DryRunValidationOnly
 )
 
@@ -62,8 +64,11 @@ if (Test-Path -LiteralPath $coLocatedVerifier -PathType Leaf) {
 }
 $prevEap = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
+if ([string]::IsNullOrWhiteSpace($ExpectedBuildChannel) -or $ExpectedBuildChannel -notin @('development', 'release')) {
+    throw "[INVALID_EXPECTED_BUILD_CHANNEL] ExpectedBuildChannel must be 'development' or 'release'; got '$ExpectedBuildChannel'"
+}
 try {
-    $verifyOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $verifierPath -ZipPath $BundleZipPath 2>&1
+    $verifyOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $verifierPath -ZipPath $BundleZipPath -ExpectedBuildChannel $ExpectedBuildChannel 2>&1
     $verifyExit = $LASTEXITCODE
 } finally { $ErrorActionPreference = $prevEap }
 if ($verifyExit -ne 0) {
@@ -148,6 +153,8 @@ $stateDoc = [ordered]@{
     bundleZipSha256           = (Get-FileHash -LiteralPath $BundleZipPath -Algorithm SHA256).Hash
     productVersion            = [string]$bm.productVersion
     buildIdentity             = [string]$bm.buildIdentity
+    buildChannel              = [string]$bm.buildChannel
+    expectedBuildChannel      = $ExpectedBuildChannel
     internalVsixVersion       = $vsixVer
     inventoryDigest           = $inventoryDigest
     installedExtensionsDigest = $null
@@ -178,6 +185,8 @@ $pinDoc = [ordered]@{
     hostInstallationPath      = $vs.installationPath
     productVersion            = [string]$bm.productVersion
     buildIdentity             = [string]$bm.buildIdentity
+    buildChannel              = [string]$bm.buildChannel
+    expectedBuildChannel      = $ExpectedBuildChannel
     internalVsixVersion       = $vsixVer
     inventoryDigest           = $inventoryDigest
     installedExtensionsDigest = $null

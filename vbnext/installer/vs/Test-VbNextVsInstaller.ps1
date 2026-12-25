@@ -828,6 +828,11 @@ try {
         }
         $rFx.extDigest = (Get-VbNextDirectoryDigest -DirPath $rFx.paths.dmsTarget).digest
         $curFailState = Get-Content -LiteralPath $rFx.paths.stateFilePath -Raw | ConvertFrom-Json
+        $extractedVerDir = Get-ChildItem -LiteralPath (Join-Path $rFx.paths.dmsTarget 'VB.Next Compilers') -Directory | Select-Object -First 1 -ExpandProperty Name
+        if ($extractedVerDir) {
+            $curFailState.internalVsixVersion = $extractedVerDir
+            $curFailState.msbuildImportFiles = @(Write-VbNextMsBuildImportBeforeFiles -HiveName $rFx.paths.roslynHive -CompilerDir (Join-Path $rFx.paths.dmsTarget (Join-Path 'VB.Next Compilers' $extractedVerDir)) -MsBuildUserRoot $rFx.paths.msBuildUserRoot)
+        }
         $curFailState.installedExtensionsDigest = $rFx.extDigest
         Write-VbNextJsonFile -Path $rFx.paths.stateFilePath -Object $curFailState
         New-Item -ItemType Directory -Path $rFx.paths.mefCache -Force | Out-Null
@@ -936,6 +941,141 @@ try {
     }
     $passCount++
     Write-Output "SAFETY_TEST_PASS [ExplicitApprovalPreservedAfterPromotion]: source=$($synDec.source)"
+    # =========================================================================
+    # SECTION H: EXPLICIT EXPECTED-BUILD-CHANNEL CONTRACT (t657u)
+    # =========================================================================
+    $chanWork = Join-Path $work 'channel_contract'
+    New-Item -ItemType Directory -Path $chanWork -Force | Out-Null
+    $utf8NoBomChan = New-Object System.Text.UTF8Encoding($false)
+    $verifierScript = Join-Path $PSScriptRoot '..\..\packaging\vs\Test-VbNextVsPackage.ps1'
+    $lfChar = [string][char]10
+    $crlfChars = [string][char]13 + $lfChar
+
+    $newChannelMutatedZip = {
+        param([string]$OutName, [scriptblock]$MutateFn)
+        $sub = Join-Path $chanWork $OutName
+        $ext = Join-Path $sub 'ext'
+        New-Item -ItemType Directory -Path $ext -Force | Out-Null
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($ValidBundleZipPath, $ext)
+        & $MutateFn $ext
+        $z = Join-Path $sub "$OutName.zip"
+        [System.IO.Compression.ZipFile]::CreateFromDirectory($ext, $z, [System.IO.Compression.CompressionLevel]::Fastest, $false)
+        $zh = (Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash.ToUpperInvariant()
+        [System.IO.File]::WriteAllText("$z.sha256", "$zh *$OutName.zip" + $lfChar, $utf8NoBomChan)
+        return $z
+    }
+
+    $refreshVersionAndManifest = {
+        param([string]$ExtDir, [object]$BmObj)
+        $verPath = Join-Path $ExtDir 'VERSION.txt'
+        $verFi = Get-Item -LiteralPath $verPath
+        $verHash = (Get-FileHash -LiteralPath $verPath -Algorithm SHA256).Hash.ToUpperInvariant()
+        $dLines = New-Object System.Collections.Generic.List[string]
+        foreach ($f in $BmObj.files) {
+            if ($f.path -eq 'VERSION.txt') { $f.bytes = $verFi.Length; $f.sha256 = $verHash }
+            $dLines.Add("$($f.path)|$($f.bytes)|$($f.sha256)")
+        }
+        $alg = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $BmObj.inventory.inventoryDigest = ([System.BitConverter]::ToString($alg.ComputeHash($utf8NoBomChan.GetBytes(($dLines -join $lfChar))))).Replace('-', '')
+        } finally { $alg.Dispose() }
+        $bmPath = Join-Path $ExtDir 'bundle-manifest.json'
+        [System.IO.File]::WriteAllText($bmPath, (($BmObj | ConvertTo-Json -Depth 10).Replace($crlfChars, $lfChar)) + $lfChar, $utf8NoBomChan)
+    }
+
+    $relZip = & $newChannelMutatedZip 'valid_release' {
+        param($ext)
+        $bmObj = Get-Content -LiteralPath (Join-Path $ext 'bundle-manifest.json') -Raw | ConvertFrom-Json
+        $bmObj.buildChannel = 'release'
+        $bmObj.isPublishedRelease = $true
+        $verPath = Join-Path $ext 'VERSION.txt'
+        $verTxt = (Get-Content -LiteralPath $verPath -Raw) -replace '(?m)^BuildChannel=.*$', 'BuildChannel=release' -replace '(?m)^IsPublishedRelease=.*$', 'IsPublishedRelease=True'
+        [System.IO.File]::WriteAllText($verPath, $verTxt, $utf8NoBomChan)
+        & $refreshVersionAndManifest $ext $bmObj
+    }
+
+    # 1) Valid release-channel installation dry run succeeds with explicit -ExpectedBuildChannel release
+    $relStateRoot = Join-Path $chanWork 'state_rel_ok'
+    Assert-ScriptSucceeds -ScriptPath $installer -Name 'ReleaseChannelDryRunSucceeds' -ArgList @('-BundleZipPath', $relZip, '-RootSuffix', 'VbNextRelDry', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $relStateRoot, '-ExpectedBuildChannel', 'release', '-DryRunValidationOnly') -ExpectedToken 'DRYRUN_VALIDATED:'
+
+    # 2) Valid development-channel workflow remains supported (explicit -ExpectedBuildChannel development)
+    $devStateRoot = Join-Path $chanWork 'state_dev_ok'
+    Assert-ScriptSucceeds -ScriptPath $installer -Name 'DevelopmentChannelExplicitDryRunSucceeds' -ArgList @('-BundleZipPath', $ValidBundleZipPath, '-RootSuffix', 'VbNextDevDry', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $devStateRoot, '-ExpectedBuildChannel', 'development', '-DryRunValidationOnly') -ExpectedToken 'DRYRUN_VALIDATED:'
+
+    # 3) Explicit channel mismatches are rejected AND do not modify installation state
+    $mismatchState1 = Join-Path $chanWork 'state_mismatch_rel_as_dev'
+    Assert-ScriptRejects -ScriptPath $installer -Name 'ReleaseBundleRejectedAsDevelopment' -ArgList @('-BundleZipPath', $relZip, '-RootSuffix', 'VbNextMis1', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $mismatchState1, '-ExpectedBuildChannel', 'development', '-DryRunValidationOnly') -ExpectedToken '[BUILD_CHANNEL_MISMATCH]'
+    if (Test-Path -LiteralPath $mismatchState1) { throw 'SAFETY_TEST_FAILED [MismatchDidNotMutateState1]: StateRoot was created!' }
+    $passCount++
+    Write-Output 'SAFETY_TEST_PASS [MismatchDidNotMutateState1]: StateRoot untouched after [BUILD_CHANNEL_MISMATCH]'
+
+    $mismatchState2 = Join-Path $chanWork 'state_mismatch_dev_as_rel'
+    Assert-ScriptRejects -ScriptPath $installer -Name 'DevelopmentBundleRejectedAsRelease' -ArgList @('-BundleZipPath', $ValidBundleZipPath, '-RootSuffix', 'VbNextMis2', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $mismatchState2, '-ExpectedBuildChannel', 'release', '-DryRunValidationOnly') -ExpectedToken '[BUILD_CHANNEL_MISMATCH]'
+    if (Test-Path -LiteralPath $mismatchState2) { throw 'SAFETY_TEST_FAILED [MismatchDidNotMutateState2]: StateRoot was created!' }
+    $passCount++
+    Write-Output 'SAFETY_TEST_PASS [MismatchDidNotMutateState2]: StateRoot untouched after [BUILD_CHANNEL_MISMATCH]'
+
+    # 4) Unknown, empty, missing, or inconsistent channel metadata is rejected without state mutation
+    $badExpState = Join-Path $chanWork 'state_bad_expected'
+    Assert-ScriptRejects -ScriptPath $installer -Name 'InvalidExpectedBuildChannelRejected' -ArgList @('-BundleZipPath', $relZip, '-RootSuffix', 'VbNextBadExp', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $badExpState, '-ExpectedBuildChannel', 'canary', '-DryRunValidationOnly') -ExpectedToken '[INVALID_EXPECTED_BUILD_CHANNEL]'
+    Assert-ScriptRejects -ScriptPath $installer -Name 'EmptyExpectedBuildChannelRejected' -ArgList @('-BundleZipPath', $relZip, '-RootSuffix', 'VbNextEmptyExp', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $badExpState, '-ExpectedBuildChannel', ' ', '-DryRunValidationOnly') -ExpectedToken '[INVALID_EXPECTED_BUILD_CHANNEL]'
+    if (Test-Path -LiteralPath $badExpState) { throw 'SAFETY_TEST_FAILED [InvalidExpectedDidNotMutateState]: StateRoot was created!' }
+    $passCount++
+    Write-Output 'SAFETY_TEST_PASS [InvalidExpectedDidNotMutateState]: StateRoot untouched after [INVALID_EXPECTED_BUILD_CHANNEL]'
+
+    $unknownChanZip = & $newChannelMutatedZip 'unknown_channel' {
+        param($ext)
+        $bmObj = Get-Content -LiteralPath (Join-Path $ext 'bundle-manifest.json') -Raw | ConvertFrom-Json
+        $bmObj.buildChannel = 'canary'
+        $verPath = Join-Path $ext 'VERSION.txt'
+        $verTxt = (Get-Content -LiteralPath $verPath -Raw) -replace '(?m)^BuildChannel=.*$', 'BuildChannel=canary'
+        [System.IO.File]::WriteAllText($verPath, $verTxt, $utf8NoBomChan)
+        & $refreshVersionAndManifest $ext $bmObj
+    }
+    $unkState = Join-Path $chanWork 'state_unknown_chan'
+    Assert-ScriptRejects -ScriptPath $installer -Name 'UnknownBundleBuildChannelRejected' -ArgList @('-BundleZipPath', $unknownChanZip, '-RootSuffix', 'VbNextUnk', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $unkState, '-ExpectedBuildChannel', 'release', '-DryRunValidationOnly') -ExpectedToken '[INVALID_BUILD_CHANNEL]'
+
+    $missingChanZip = & $newChannelMutatedZip 'missing_channel' {
+        param($ext)
+        $bmObj = Get-Content -LiteralPath (Join-Path $ext 'bundle-manifest.json') -Raw | ConvertFrom-Json
+        $bmObj.buildChannel = ''
+        $verPath = Join-Path $ext 'VERSION.txt'
+        $verTxt = (Get-Content -LiteralPath $verPath -Raw) -replace '(?m)^BuildChannel=.*$', 'BuildChannel='
+        [System.IO.File]::WriteAllText($verPath, $verTxt, $utf8NoBomChan)
+        & $refreshVersionAndManifest $ext $bmObj
+    }
+    Assert-ScriptRejects -ScriptPath $installer -Name 'MissingBundleBuildChannelRejected' -ArgList @('-BundleZipPath', $missingChanZip, '-RootSuffix', 'VbNextMiss', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $unkState, '-ExpectedBuildChannel', 'release', '-DryRunValidationOnly') -ExpectedToken '[INVALID_BUILD_CHANNEL]'
+
+    $inconsistentVerZip = & $newChannelMutatedZip 'inconsistent_version_txt' {
+        param($ext)
+        $bmObj = Get-Content -LiteralPath (Join-Path $ext 'bundle-manifest.json') -Raw | ConvertFrom-Json
+        $bmObj.buildChannel = 'release'
+        $bmObj.isPublishedRelease = $true
+        $verPath = Join-Path $ext 'VERSION.txt'
+        $verTxt = (Get-Content -LiteralPath $verPath -Raw) -replace '(?m)^BuildChannel=.*$', 'BuildChannel=development' -replace '(?m)^IsPublishedRelease=.*$', 'IsPublishedRelease=True'
+        [System.IO.File]::WriteAllText($verPath, $verTxt, $utf8NoBomChan)
+        & $refreshVersionAndManifest $ext $bmObj
+    }
+    Assert-ScriptRejects -ScriptPath $installer -Name 'InconsistentVersionTxtChannelRejected' -ArgList @('-BundleZipPath', $inconsistentVerZip, '-RootSuffix', 'VbNextInc1', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $unkState, '-ExpectedBuildChannel', 'release', '-DryRunValidationOnly') -ExpectedToken '[VERSION_TXT_MISMATCH]'
+
+    $inconsistentPubZip = & $newChannelMutatedZip 'inconsistent_is_published' {
+        param($ext)
+        $bmObj = Get-Content -LiteralPath (Join-Path $ext 'bundle-manifest.json') -Raw | ConvertFrom-Json
+        $bmObj.buildChannel = 'release'
+        $bmObj.isPublishedRelease = $false
+        $verPath = Join-Path $ext 'VERSION.txt'
+        $verTxt = (Get-Content -LiteralPath $verPath -Raw) -replace '(?m)^BuildChannel=.*$', 'BuildChannel=release' -replace '(?m)^IsPublishedRelease=.*$', 'IsPublishedRelease=False'
+        [System.IO.File]::WriteAllText($verPath, $verTxt, $utf8NoBomChan)
+        & $refreshVersionAndManifest $ext $bmObj
+    }
+    Assert-ScriptRejects -ScriptPath $installer -Name 'InconsistentIsPublishedReleaseRejected' -ArgList @('-BundleZipPath', $inconsistentPubZip, '-RootSuffix', 'VbNextInc2', '-VsInstallPath', [string]$supportedVs.installationPath, '-StateRoot', $unkState, '-ExpectedBuildChannel', 'release', '-DryRunValidationOnly') -ExpectedToken '[INCONSISTENT_BUILD_CHANNEL]'
+    if (Test-Path -LiteralPath $unkState) { throw 'SAFETY_TEST_FAILED [InconsistentChanState]: StateRoot created!' }
+    $passCount++
+    Write-Output 'SAFETY_TEST_PASS [InvalidOrInconsistentChannelDidNotMutateState]: StateRoot untouched across all invalid/inconsistent channel rejections'
+
+    # 5) Existing 5/5 package-integrity negative tests remain effective on the release-channel bundle
+    Assert-ScriptSucceeds -ScriptPath $verifierScript -Name 'ReleaseBundleNegativeTests5of5' -ArgList @('-ZipPath', $relZip, '-ExpectedBuildChannel', 'release', '-RunNegativeTests') -ExpectedToken 'NEGATIVE_TESTS_ALL_PASSED: 5/5'
+
     Write-Output "ALL_INSTALLER_SAFETY_TESTS_PASSED: $passCount/$passCount"
 } finally {
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }

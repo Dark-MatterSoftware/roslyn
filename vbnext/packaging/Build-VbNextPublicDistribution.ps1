@@ -46,6 +46,9 @@ param(
     [string]$RepoRoot,
 
     [Parameter(Mandatory = $false)]
+    [string]$ExpectedBuildChannel = '',
+
+    [Parameter(Mandatory = $false)]
     [switch]$Force
 )
 
@@ -148,6 +151,13 @@ foreach ($docName in $userDocs) {
 
 # 5. Generate standalone README.md
 $isDevPayload = $zipFileName -match '-dev\.'
+if ([string]::IsNullOrWhiteSpace($ExpectedBuildChannel)) {
+    $distChannel = if ($isDevPayload) { 'development' } else { 'release' }
+} elseif ($ExpectedBuildChannel -in @('development', 'release')) {
+    $distChannel = $ExpectedBuildChannel
+} else {
+    throw "[INVALID_EXPECTED_BUILD_CHANNEL] ExpectedBuildChannel must be 'development' or 'release'; got '$ExpectedBuildChannel'"
+}
 $payloadStatusNote = if ($isDevPayload) {
     "> **Payload Status:** This distribution carries a validated development payload (`$zipFileName`), NOT a published Preview 5 or stable release artifact."
 } else {
@@ -175,13 +185,15 @@ $payloadStatusNote
 2. **Verify the extension bundle**:
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-VbNextVsPackage.ps1 `
-       -ZipPath .\payload\$zipFileName
+       -ZipPath .\payload\$zipFileName `
+       -ExpectedBuildChannel $distChannel
    ```
 3. **Install into an isolated Visual Studio hive** (default `VbNext`; ordinary VS hive is never modified):
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-VbNextVS.ps1 `
        -BundleZipPath .\payload\$zipFileName `
-       -RootSuffix VbNext
+       -RootSuffix VbNext `
+       -ExpectedBuildChannel $distChannel
    ```
 4. **Launch Visual Studio with VB.Next**:
    ```powershell
@@ -272,8 +284,21 @@ foreach ($tf in $textFiles) {
     }
 }
 
+# Verify assembled payload against explicit distribution build channel
+$assembledVerifier = Join-Path $scriptsDir 'Test-VbNextVsPackage.ps1'
+$prevEapDist = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+try {
+    $distVerifyOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $assembledVerifier -ZipPath $destZip -ExpectedBuildChannel $distChannel 2>&1
+    $distVerifyExit = $LASTEXITCODE
+} finally { $ErrorActionPreference = $prevEapDist }
+if ($distVerifyExit -ne 0) {
+    throw "Post-assembly payload verification failed for ExpectedBuildChannel='$distChannel': $($distVerifyOut -join ' | ')"
+}
+
 [PSCustomObject]@{
     Status            = 'DISTRIBUTION_ASSEMBLED_AND_VERIFIED'
+    BuildChannel      = $distChannel
     DistributionRoot  = $distRoot
     FileCount         = $allFiles.Count
     Sha256Entries     = $manifestLines.Count

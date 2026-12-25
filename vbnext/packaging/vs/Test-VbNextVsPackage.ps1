@@ -71,7 +71,17 @@ function Test-VbNextBundleArchive {
         if ($ExpProductVer -and $bm.productVersion -ne $ExpProductVer) {
             throw "[PRODUCT_VERSION_MISMATCH] Expected '$ExpProductVer', got '$($bm.productVersion)'"
         }
-        if ($ExpChannel -and $bm.buildChannel -ne $ExpChannel) {
+        if ([string]::IsNullOrWhiteSpace($ExpChannel) -or $ExpChannel -notin @('development', 'release')) {
+            throw "[INVALID_EXPECTED_BUILD_CHANNEL] ExpectedBuildChannel must be 'development' or 'release'; got '$ExpChannel'"
+        }
+        if ([string]::IsNullOrWhiteSpace([string]$bm.buildChannel) -or $bm.buildChannel -notin @('development', 'release')) {
+            throw "[INVALID_BUILD_CHANNEL] Missing or unsupported buildChannel: '$($bm.buildChannel)'"
+        }
+        $expectedPublishedRelease = ($bm.buildChannel -eq 'release')
+        if ($bm.isPublishedRelease -ne $expectedPublishedRelease) {
+            throw "[INCONSISTENT_BUILD_CHANNEL] bundle-manifest.json isPublishedRelease ($($bm.isPublishedRelease)) disagrees with buildChannel '$($bm.buildChannel)'"
+        }
+        if ($bm.buildChannel -ne $ExpChannel) {
             throw "[BUILD_CHANNEL_MISMATCH] Expected '$ExpChannel', got '$($bm.buildChannel)'"
         }
         if ($ExpCommit -and $bm.sourceProvenance.commit -ine $ExpCommit) {
@@ -113,11 +123,15 @@ function Test-VbNextBundleArchive {
         foreach ($line in (Get-Content -LiteralPath (Join-Path $tmpDir 'VERSION.txt'))) {
             if ($line -match '^([^=]+)=(.*)$') { $verMap[$Matches[1]] = $Matches[2] }
         }
-        if ($verMap['ProductVersion'] -ne $bm.productVersion -or
+        if (-not $verMap.ContainsKey('BuildChannel') -or [string]::IsNullOrWhiteSpace($verMap['BuildChannel']) -or
+            $verMap['ProductVersion'] -ne $bm.productVersion -or
             $verMap['InternalVsixVersion'] -ne $vsixVer -or
             $verMap['BuildChannel'] -ne $bm.buildChannel -or
             $verMap['SourceCommit'] -ne $bm.sourceProvenance.commit) {
             throw "[VERSION_TXT_MISMATCH] VERSION.txt disagrees with bundle-manifest.json"
+        }
+        if ($verMap.ContainsKey('IsPublishedRelease') -and $verMap['IsPublishedRelease'] -ine $expectedPublishedRelease.ToString()) {
+            throw "[INCONSISTENT_BUILD_CHANNEL] VERSION.txt IsPublishedRelease ('$($verMap['IsPublishedRelease'])') disagrees with buildChannel '$($bm.buildChannel)'"
         }
 
         # Verify per-file SHA-256 inventory and inventoryDigest
@@ -348,6 +362,9 @@ function Invoke-MutatedZipTest {
     }
 }
 
+if ([string]::IsNullOrWhiteSpace($ExpectedBuildChannel) -or $ExpectedBuildChannel -notin @('development', 'release')) {
+    throw "[INVALID_EXPECTED_BUILD_CHANNEL] ExpectedBuildChannel must be 'development' or 'release'; got '$ExpectedBuildChannel'"
+}
 $res = Test-VbNextBundleArchive -ArchiveZipPath $ZipPath -ExpProductVer $ExpectedProductVersion -ExpVsixVer $ExpectedInternalVsixVersion -ExpChannel $ExpectedBuildChannel -ExpCommit $ExpectedSourceCommit
 
 Write-Output "VERIFY_PASS: $ZipPath"

@@ -63,7 +63,8 @@ Run `Test-VbNextVsPackage.ps1` to validate the archive checksum, `bundle-manifes
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-VbNextVsPackage.ps1 `
-    -ZipPath .\payload\VbNext-VS-1.0.0-preview.5-win-x64.zip
+    -ZipPath .\payload\VbNext-VS-1.0.0-preview.5-win-x64.zip `
+    -ExpectedBuildChannel release
 ```
 
 *(Note: `Install-VbNextVS.ps1` also runs `Test-VbNextVsPackage.ps1` automatically before making any changes.)*
@@ -77,11 +78,13 @@ Close any running Visual Studio, MSBuild, or `VBCSCompiler.exe` processes target
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-VbNextVS.ps1 `
     -BundleZipPath .\payload\VbNext-VS-1.0.0-preview.5-win-x64.zip `
-    -RootSuffix VbNext
+    -RootSuffix VbNext `
+    -ExpectedBuildChannel release
 ```
 
 ### Optional Parameters
 - `-RootSuffix <name>`: Isolated hive suffix (default: `VbNext`; must start with a letter, 2–41 alphanumeric/underscore characters, never empty).
+- `-ExpectedBuildChannel <release|development>`: Explicit build-channel contract forwarded to `Test-VbNextVsPackage.ps1`. Pass `-ExpectedBuildChannel release` when installing a public release-channel bundle such as Preview 5; authorized development builds use `-ExpectedBuildChannel development` (the default for repository development workflows). Mismatched, missing, unknown, or inconsistent channel metadata fails closed before any installation state is modified.
 - `-InstanceId <id>` or `-VsInstallPath <path>`: Explicitly select a Visual Studio instance when multiple instances are installed.
 - `-DryRunValidationOnly`: Validate prerequisites, host version, and package integrity without modifying disk state.
 
