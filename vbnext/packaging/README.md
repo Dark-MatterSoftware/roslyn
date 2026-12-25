@@ -1,10 +1,10 @@
-# Vb.Next 1.0.0-preview.4
+# Vb.Next 1.0.0-preview.5
 
 **Vb.Next** is an independent community fork of Roslyn. It is not affiliated with, endorsed by, or supported by Microsoft. This package is not an official Microsoft compiler distribution. See `NOTICE.md`.
 
-Preview 4 is a corrective Windows compiler toolset for the opt-in language version `vbnext`. It corrects the two Preview 3 compiler stack overflows in nullable analysis, one in constructors and instance initializers (including the generated `My` code) and one in deep chains of source method calls, and the nullable warnings Preview 3 missed for inferred tuple literals. It is a preview for trying that language from the command line and from SDK-style projects. It is not a production 1.0 release, and it does not include a Visual Studio extension.
+Preview 5 is a Windows compiler toolset preview for the opt-in language version `vbnext`. It is a preview for trying that language from the command line and from SDK-style projects. It is not a production 1.0 release. This compiler ZIP does not bundle a Visual Studio extension; standalone Visual Studio integration is distributed separately as `VbNext-VS-1.0.0-preview.5-win-x64.zip` (internal VSIX version `1.0.0.5`).
 
-The same compiler is distributed as this ZIP and as the NuGet package `VbNext.Compilers.Toolset` version `1.0.0-preview.4`. Use one of those, not both, in a project.
+The same compiler is distributed as this ZIP and as the NuGet package `VbNext.Compilers.Toolset` version `1.0.0-preview.5`. Use one of those, not both, in a project.
 
 Setting `LangVersion` alone does not select this compiler. A project uses the ordinary compiler until it imports this toolset or references that package. The toolset selects the compiler. `LangVersion` then selects the language. `TargetFramework` selects the reference assemblies used to compile. The runtime that executes the built application is a separate choice, made by the SDK or by the machine where the application runs.
 
@@ -25,13 +25,13 @@ Setting `LangVersion` alone does not select this compiler. A project uses the or
 | `MANIFEST.sha256` | SHA-256 of every other file in this folder |
 | `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt`, `NOTICE.md` | License and notices |
 
-The checksum file published beside the ZIP is `VbNext-1.0.0-preview.4-SHA256SUMS.txt`. This distribution is unsigned. A strong-name token on a compiler assembly is not an Authenticode signature. The manifest check compares file bytes. It does not authenticate a publisher.
+The checksum file published beside the ZIP is `VbNext-1.0.0-preview.5-SHA256SUMS.txt`. This distribution is unsigned. A strong-name token on a compiler assembly is not an Authenticode signature. The manifest check compares file bytes. It does not authenticate a publisher.
 
-`VERSION.txt` names the package commit and the compiler informational version. The compiler construction commit is the suffix of that informational version. Those commits are not the same value.
+`VERSION.txt` names the package commit and the compiler informational version. The compiler construction commit is the suffix of that informational version. Those commits are not the same value when a documentation-only commit follows construction.
 
 ## Install
 
-1. Check the ZIP: `Get-FileHash VbNext-1.0.0-preview.4-win-net472.zip -Algorithm SHA256`. The hash must match `VbNext-1.0.0-preview.4-SHA256SUMS.txt`.
+1. Check the ZIP: `Get-FileHash VbNext-1.0.0-preview.5-win-net472.zip -Algorithm SHA256`. The hash must match `VbNext-1.0.0-preview.5-SHA256SUMS.txt`.
 2. Extract the ZIP to any folder, including a path that contains spaces. Example: `C:\Tools\Vb.Next Preview`.
 3. If Windows marked the download as coming from the internet, run `Get-ChildItem -Recurse | Unblock-File` in that folder.
 
@@ -44,14 +44,14 @@ Import `VbNext.Toolset.props` from a `Directory.Build.props`, and `VbNext.Toolse
 ```xml
 <!-- Directory.Build.props -->
 <Project>
-  <Import Project="C:\Tools\Vb.Next Preview\VbNext-1.0.0-preview.4\VbNext.Toolset.props" />
+  <Import Project="C:\Tools\Vb.Next Preview\VbNext-1.0.0-preview.5\VbNext.Toolset.props" />
 </Project>
 ```
 
 ```xml
 <!-- Directory.Build.targets -->
 <Project>
-  <Import Project="C:\Tools\Vb.Next Preview\VbNext-1.0.0-preview.4\VbNext.Toolset.targets" />
+  <Import Project="C:\Tools\Vb.Next Preview\VbNext-1.0.0-preview.5\VbNext.Toolset.targets" />
 </Project>
 ```
 
@@ -93,15 +93,16 @@ Delete the two `Import` lines. Delete `LangVersion` `vbnext` if the ordinary com
 
 ## What this preview compiles
 
-The packaged compiler accepts ordinary Visual Basic and, with `LangVersion` `vbnext`, the VB.Next syntax in the frozen desktop language implementation. Checked project types include a console app, a class library, Windows Forms, WPF, a mixed Visual Basic and C# solution, and a traditional .NET Framework project. Checked targets include the .NET Framework 4.7 reference assemblies, .NET Framework 4.7.2, .NET Framework 4.8, .NET Standard 2.0, .NET 10, and .NET 11 where the installed SDK provides those packs. A successful compile is not a claim that the program ran, and it is not Visual Studio designer verification.
+The packaged compiler accepts ordinary Visual Basic and, with `LangVersion` `vbnext`, the VB.Next syntax in the frozen desktop language implementation. Supported project types include console apps, class libraries, Windows Forms, WPF, mixed Visual Basic and C# solutions, and traditional .NET Framework projects. Supported targets include .NET Framework 4.7 reference assemblies, .NET Framework 4.7.2, .NET Framework 4.8, .NET Standard 2.0, .NET 10, and .NET 11 where the installed SDK provides those packs. A successful compile is not a claim that the program ran, and it is not Visual Studio designer verification.
 
 Compiling against the .NET Framework 4.7 reference assemblies does not show that the application ran on an original CLR 4.7 installation.
 
 ## Known limitations
 
 - Windows only.
-- No Visual Studio IDE integration is included. In an ordinary Visual Studio editor, `vbnext` syntax can show squiggles even when this compiler builds the project. There is no public VB.Next VSIX in this release.
-- Edit and Continue, Hot Reload, designers, and debugging are not claims of this package.
+- This compiler ZIP does not bundle Visual Studio IDE integration. In an ordinary Visual Studio editor, `vbnext` syntax can show squiggles even when this compiler builds the project. Standalone Visual Studio integration is distributed separately via `VbNext-VS-1.0.0-preview.5-win-x64.zip` (isolated `VbNext` hive only on verified VS 18.13 hosts).
+- Edit and Continue, Hot Reload, designers, and debugging are not claims of this standalone compiler ZIP.
+- Traditional non-SDK Visual Basic projects storing `<LangVersion>vbnext</LangVersion>` receive the Microsoft legacy project-system warning (`msvbprj.dll` / `msvbprjui.dll`). This is an accepted compatibility qualification; see `docs/vbnext-preview5-release-notes.md`.
 - `String?` needs `vbnext` and `/nullable:enable`, as above.
 - The compiler assemblies keep the names `Microsoft.CodeAnalysis` and `Microsoft.CodeAnalysis.VisualBasic`, assembly version `42.42.42.42`, and the Roslyn public key token. They are loaded by this folder's `vbc.exe`. Those names do not mean Microsoft produced this build.
 - `compiler\net472` includes `Microsoft.CodeAnalysis.ExternalAccess.RazorCompiler.dll` because the compiler build references it. That file does not add Razor, VBHTML, or MAUI support.
@@ -109,4 +110,4 @@ Compiling against the .NET Framework 4.7 reference assemblies does not show that
 
 ## The NuGet package
 
-`VbNext.Compilers.Toolset` version `1.0.0-preview.4` carries this same compiler for SDK-style projects that use `PackageReference` and `PrivateAssets="all"`. `packages.config` is not supported. Central Package Management puts the version in `Directory.Packages.props`. See the package README for restore, removal, and the conflict with this ZIP.
+`VbNext.Compilers.Toolset` version `1.0.0-preview.5` carries this same compiler for SDK-style projects that use `PackageReference` and `PrivateAssets="all"`. `packages.config` is not supported. Central Package Management puts the version in `Directory.Packages.props`. See the package README for restore, removal, and the conflict with this ZIP.

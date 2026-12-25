@@ -63,7 +63,7 @@ Run `Test-VbNextVsPackage.ps1` to validate the archive checksum, `bundle-manifes
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-VbNextVsPackage.ps1 `
-    -ZipPath .\payload\VbNext-VS-1.0.0-preview.4-dev.91296de8-win-x64.zip
+    -ZipPath .\payload\VbNext-VS-1.0.0-preview.5-win-x64.zip
 ```
 
 *(Note: `Install-VbNextVS.ps1` also runs `Test-VbNextVsPackage.ps1` automatically before making any changes.)*
@@ -76,7 +76,7 @@ Close any running Visual Studio, MSBuild, or `VBCSCompiler.exe` processes target
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-VbNextVS.ps1 `
-    -BundleZipPath .\payload\VbNext-VS-1.0.0-preview.4-dev.91296de8-win-x64.zip `
+    -BundleZipPath .\payload\VbNext-VS-1.0.0-preview.5-win-x64.zip `
     -RootSuffix VbNext
 ```
 
@@ -294,9 +294,9 @@ Required JSON fields in the approval record:
 - **Unsigned Preview:** Binaries, VSIX payloads, and PowerShell scripts are unsigned. Windows SmartScreen or PowerShell execution policy may prompt before execution.
 - **Servicing-Update Qualification:** Verified host promotion covers the `18.13.0` -> `18.13.2` servicing update. Minor-version Visual Studio update compatibility remains unverified.
 - **Distribution Channel:** Preview releases are distributed via **GitHub Releases** only. Visual Studio Marketplace distribution is deferred.
-- **Product-Aligned Versioning:** Public product versions follow semantic preview naming (for example, `1.0.0-preview.4`), while internal VSIX manifest versions use monotonic four-part numeric mapping (`Major.Minor.Patch.Revision`, where Preview `N` maps to `1..9000`, RC `N` maps to `9001..9999`, and Stable maps to `10000`; for example, Preview 4 uses internal VSIX version `1.0.0.4`).
+- **Product-Aligned Versioning:** Public product versions follow semantic preview naming (for example, `1.0.0-preview.5`), while internal VSIX manifest versions use monotonic four-part numeric mapping (`Major.Minor.Patch.Revision`, where Preview `N` maps to `1..9000`, RC `N` maps to `9001..9999`, and Stable maps to `10000`; for example, Preview 5 uses internal VSIX version `1.0.0.5`).
 - **Isolated Hive Only:** Installation into the ordinary Visual Studio hive is intentionally blocked.
-- **Development Payload vs. Future Preview 5 Release Artifact:** The validated Stage 7 payload (VbNext-VS-1.0.0-preview.4-dev.91296de8-win-x64.zip, internal VSIX version 1.0.0.4) is a validated development payload built on the Preview 4 baseline and is **not** a published Preview 5 or stable release artifact. Standalone public distributions are assembled reproducibly from a verified bundle ZIP via bnext/packaging/Build-VbNextPublicDistribution.ps1.
+- **Historical Stage 7 Development Payload vs. Preview 5 Release-Channel Artifact:** The earlier validated Stage 7 payload (`VbNext-VS-1.0.0-preview.4-dev.91296de8-win-x64.zip`, internal VSIX version `1.0.0.4`, historical) was a development snapshot built on the Preview 4 baseline. The Preview 5 release-channel payload is `VbNext-VS-1.0.0-preview.5-win-x64.zip` (internal VSIX version `1.0.0.5`). Standalone public distributions are assembled reproducibly from a verified bundle ZIP via `vbnext/packaging/Build-VbNextPublicDistribution.ps1`.
 
 - **Traditional non-SDK Visual Basic projects and `vbnext`:** A traditional (non-SDK) Visual Basic project that stores `<LangVersion>vbnext</LangVersion>` continues to receive the Microsoft project-system warning `Load of property 'LangVersion' failed. The specified language version is invalid.` The warning comes from proprietary legacy Visual Basic project-system validation (`msvbprj.dll` / `msvbprjui.dll`), not from the VB.Next compiler. The stored project-file value remains `vbnext`, and existing evidence demonstrates successful VB.Next compilation. This is an accepted compatibility qualification, not a fixed defect. The existing workspace alignment does not suppress, hide, or remove the warning. Legacy project-automation reads of `LangVersion` can fail and remain a documented limitation. SDK-style projects do not use that legacy validator. Do not modify Microsoft binaries, suppress the warning as a substitute for remediation, or migrate projects to SDK-style format to avoid the warning.
 
