@@ -303,3 +303,20 @@ On December 24, 2026 (`t647u`), Donny accepted the bounded `API-1` remediation u
 - **Evidence:** `D:\Development\VBNext\Evidence\API1\api1-remediation-t646u\api1-remediation-consolidated-report-t646u.md` (`13,524` B, SHA-256 `120E57DAC35C2E87B1E2C4B2766FB3A3914C7A8ED9D79C8E9A73CD471BADFBFE`).
 - **Remaining Preview 5 blockers:** `Finding 1` (open, requires disposition before Preview 5), `F57-P1` (unsatisfied), `t561u` (remains paused), Roadmap item 13, and deferred IDE-3 items. Preview 4 remains current. Preview 5 remains blocked. Finding 1 is not closed by this record.
 
+
+## 11. Finding 1 Formal Disposition and Publication (`t648u`) `[OWNER-DECISION]`
+
+On December 24, 2026 (`t648u`), Donny accepted the `t647u` API-1 closure and publication and authorized Finding 1 formal disposition and publication. This section records that later disposition. Section 10 and every earlier IDE-4 record remain unchanged, including the historical statement that Finding 1 was an open Preview 5 blocker after API-1 closure.
+
+- **Status:** Finding 1 is closed as an **ACCEPTED COMPATIBILITY QUALIFICATION** of the proprietary legacy Visual Basic project system. It is not closed as a fixed defect. Finding 1 is removed from the active Preview 5 blocker list. Its historical evidence and this qualification are preserved.
+1. Traditional non-SDK Visual Basic projects storing `LangVersion=vbnext` continue to receive the Microsoft project-system warning: `Load of property 'LangVersion' failed. The specified language version is invalid.`
+2. The warning originates from proprietary `msvbprj.dll` / `msvbprjui.dll` validation, not the Roslyn compiler.
+3. The stored project-file value remains `vbnext`.
+4. Existing evidence demonstrates successful VB.Next compilation.
+5. The traditional evaluated-option overlay (`470dedf458e363fce45d4f9056ea8ed26e0e2f46`) aligns Roslyn workspace options with the evaluated project-file language version.
+6. The overlay does not suppress, hide, or remove the Microsoft warning.
+7. Legacy DTE `LangVersion` read limitations remain documented.
+8. SDK-style CPS projects do not encounter this proprietary legacy validator.
+9. No supported Roslyn-side remediation for the warning itself has been identified.
+- **Preserved prohibitions:** No modification of proprietary Microsoft binaries, no warning suppression as a substitute for remediation, and no forced SDK-style migration.
+- **Remaining Preview 5 blockers:** `F57-P1` (unsatisfied), `t561u` (remains paused), Roadmap item 13, and deferred IDE-3 items. Preview 4 remains current. Preview 5 remains blocked. `F57-P1` is not closed, and `t561u` is not resumed, by this record.

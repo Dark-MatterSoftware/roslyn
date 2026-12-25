@@ -2,6 +2,28 @@
 
 A starting point for a new agent conversation. It summarizes and points to the documents that hold the detail; read those before changing anything. Written on November 3, 2026, when development paused. This independent fork is not affiliated with, endorsed by, or supported by Microsoft.
 
+## Current status — Finding 1 closed as accepted compatibility qualification (December 24, 2026)
+
+This section supersedes the earlier December 24, 2026 `t647u` API-1 closure section below for what is current; that section and every earlier record are unchanged. **Finding 1: CLOSED AS ACCEPTED COMPATIBILITY QUALIFICATION, not as a fixed defect. API-1: CLOSED. IDE-4: CLOSED WITH EXPLICIT QUALIFICATIONS. F57-P1: unsatisfied. Preview 4: Current. Preview 5: Blocked. t561u: Remains paused.**
+
+On December 24, 2026 (`t648u`), Donny accepted the `t647u` API-1 closure and publication and authorized Finding 1 formal disposition and publication, followed by a bounded `F57-P1` and `t561u` disposition review. Finding 1 is closed as an **ACCEPTED COMPATIBILITY QUALIFICATION** of the proprietary legacy Visual Basic project system. It is not closed as a fixed defect. `[OWNER-DECISION]`
+
+Recorded qualification:
+
+1. Traditional non-SDK Visual Basic projects storing `LangVersion=vbnext` continue to receive the Microsoft project-system warning: `Load of property 'LangVersion' failed. The specified language version is invalid.`
+2. The warning originates from proprietary `msvbprj.dll` / `msvbprjui.dll` validation, not the Roslyn compiler.
+3. The stored project-file value remains `vbnext`.
+4. Existing evidence demonstrates successful VB.Next compilation.
+5. The traditional evaluated-option overlay (`470dedf458e363fce45d4f9056ea8ed26e0e2f46`) aligns Roslyn workspace options with the evaluated project-file language version.
+6. The overlay does not suppress, hide, or remove the Microsoft warning.
+7. Legacy DTE `LangVersion` read limitations remain documented.
+8. SDK-style CPS projects do not encounter this proprietary legacy validator.
+9. No supported Roslyn-side remediation for the warning itself has been identified.
+
+Preserved prohibitions: no modification of proprietary Microsoft binaries; no suppression of the warning as a substitute for remediation; no forced migration of projects to SDK-style formats. No Finding 1 remediation was implemented. The historical Finding 1 evidence and this qualification are preserved.
+
+Finding 1 is removed from the active Preview 5 blocker list. Outstanding Preview 5 and desktop release-readiness obligations after this disposition: `F57-P1` (unsatisfied), `t561u` (remains paused), Roadmap item 13 (Desktop and server production readiness), and deferred IDE-3 items (including unresolved `net48` rude-edit dialog discrepancy and `FC-18.14` Insiders forward-compatibility). Preview 4 remains current. Preview 5 remains blocked. The bounded `F57-P1` and `t561u` review under `t648u` does not close `F57-P1` and does not resume `t561u`. `VbNextStable` remains preserved untouched and requires an appropriate refresh before use on the updated Visual Studio host (`18.13.12514.329`).
+
 ## Current status — API-1 formally closed and published (December 24, 2026)
 
 This section supersedes the earlier December 24, 2026 `t645u` IDE-4 closure section below for what is current; that section and every earlier record are unchanged. **API-1: CLOSED. IDE-4: CLOSED WITH EXPLICIT QUALIFICATIONS. Finding 1: OPEN, requires disposition before Preview 5. Preview 4: Current. Preview 5: Blocked. t561u: Remains paused.**
