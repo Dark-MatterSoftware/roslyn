@@ -511,6 +511,78 @@ End Module
             Assert.Equal(4, runtime.Version.Major)
         End Sub
 
+        <Fact>
+        Public Sub ExactNet11Discovery_SelectsHighestStableNet11PackAndIgnoresOtherFrameworks()
+            Dim root = IO.Path.Combine(IO.Path.GetTempPath(), "vbnext-dotnet-net11-select-" & Guid.NewGuid().ToString("N"))
+            Dim packs = IO.Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref")
+            For Each version In {"9.0.23", "10.0.16", "11.0.0-rc.1.26425.128", "11.0.0-rc.2.26504.105", "11.0.0", "11.0.1", "12.0.0"}
+                IO.Directory.CreateDirectory(IO.Path.Combine(packs, version, "ref", "net11.0"))
+            Next
+
+            ' A higher .NET 11 version without ref\net11.0 is not a compatible reference pack.
+            IO.Directory.CreateDirectory(IO.Path.Combine(packs, "11.0.2", "ref", "net10.0"))
+
+            Try
+                WithNet11Environment(
+                    Sub()
+                        Environment.SetEnvironmentVariable("DOTNET_ROOT", root)
+                        Assert.Equal(IO.Path.Combine(packs, "11.0.1", "ref", "net11.0"), ExactNet11Evidence.Directory())
+                    End Sub)
+            Finally
+                IO.Directory.Delete(root, True)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Sub ExactNet11Discovery_PrefersStablePackOverPrereleaseOfTheSameVersion()
+            Dim root = IO.Path.Combine(IO.Path.GetTempPath(), "vbnext-dotnet-net11-stable-" & Guid.NewGuid().ToString("N"))
+            Dim packs = IO.Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref")
+            For Each version In {"11.0.0-rc.1.26425.128", "11.0.0-rc.2.26504.105", "11.0.0"}
+                IO.Directory.CreateDirectory(IO.Path.Combine(packs, version, "ref", "net11.0"))
+            Next
+
+            Try
+                WithNet11Environment(
+                    Sub()
+                        Environment.SetEnvironmentVariable("DOTNET_ROOT", root)
+                        Assert.Equal(IO.Path.Combine(packs, "11.0.0", "ref", "net11.0"), ExactNet11Evidence.Directory())
+                    End Sub)
+            Finally
+                IO.Directory.Delete(root, True)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Sub ExactNet11Discovery_OrdersPrereleasePacksDeterministically()
+            Dim root = IO.Path.Combine(IO.Path.GetTempPath(), "vbnext-dotnet-net11-prerelease-" & Guid.NewGuid().ToString("N"))
+            Dim packs = IO.Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref")
+            For Each version In {"11.0.0-rc.1.26425.128", "11.0.0-rc.2.26504.105", "10.0.16"}
+                IO.Directory.CreateDirectory(IO.Path.Combine(packs, version, "ref", "net11.0"))
+            Next
+
+            Try
+                WithNet11Environment(
+                    Sub()
+                        Environment.SetEnvironmentVariable("DOTNET_ROOT", root)
+                        Assert.Equal(IO.Path.Combine(packs, "11.0.0-rc.2.26504.105", "ref", "net11.0"), ExactNet11Evidence.Directory())
+                    End Sub)
+            Finally
+                IO.Directory.Delete(root, True)
+            End Try
+        End Sub
+
+        <Fact>
+        Public Sub ExactNet11Discovery_ReportsSelectedInstalledPack()
+            WithNet11Environment(
+                Sub()
+                    Dim directory = ExactNet11Evidence.Directory()
+                    Assert.True(IO.Directory.Exists(directory), directory)
+                    Dim runtime = AssemblyName.GetAssemblyName(IO.Path.Combine(directory, "System.Runtime.dll"))
+                    Assert.Equal("System.Runtime", runtime.Name)
+                    Assert.Equal(New Version(11, 0, 0, 0), runtime.Version)
+                End Sub)
+        End Sub
+
         Private Shared Sub WithNet11Environment(action As Action)
             Dim previousRefs = Environment.GetEnvironmentVariable("VBNEXT_NET11_REFS")
             Dim previousRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT")
@@ -602,16 +674,177 @@ End Module
 
             For Each root In CandidateDotNetRoots()
                 Dim candidate = PackDirectory(root)
-                If IO.Directory.Exists(candidate) Then
+                If candidate IsNot Nothing Then
                     Return candidate
                 End If
             Next
 
-            Return PackDirectory(ProcessCorlibRoot())
+            ' No compatible .NET 11 reference pack is installed. Return a path that does not exist so the condition skips.
+            Return IO.Path.Combine(ProcessCorlibRoot(), "packs", "Microsoft.NETCore.App.Ref", "11.0.0", "ref", "net11.0")
         End Function
 
+        ' Returns the deterministic best <root>\packs\Microsoft.NETCore.App.Ref\<11.x version>\ref\net11.0 in this root, or Nothing.
         Private Shared Function PackDirectory(root As String) As String
-            Return IO.Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref", "11.0.0", "ref", "net11.0")
+            Dim packsRoot = IO.Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref")
+            If Not IO.Directory.Exists(packsRoot) Then
+                Return Nothing
+            End If
+
+            Dim bestPath As String = Nothing
+            Dim bestVersion As Net11PackVersion = Nothing
+            Dim bestName As String = Nothing
+
+            For Each versionDirectory In IO.Directory.GetDirectories(packsRoot)
+                Dim name = IO.Path.GetFileName(versionDirectory)
+                Dim parsed = TryParseNet11PackVersion(name)
+                If parsed Is Nothing Then
+                    Continue For
+                End If
+
+                Dim referenceDirectory = IO.Path.Combine(versionDirectory, "ref", "net11.0")
+                If Not IO.Directory.Exists(referenceDirectory) Then
+                    Continue For
+                End If
+
+                If bestPath Is Nothing Then
+                    bestPath = referenceDirectory
+                    bestVersion = parsed
+                    bestName = name
+                    Continue For
+                End If
+
+                Dim comparison = CompareNet11PackVersions(parsed, bestVersion)
+                If comparison > 0 OrElse (comparison = 0 AndAlso StringComparer.OrdinalIgnoreCase.Compare(name, bestName) > 0) Then
+                    bestPath = referenceDirectory
+                    bestVersion = parsed
+                    bestName = name
+                End If
+            Next
+
+            Return bestPath
+        End Function
+
+        Private NotInheritable Class Net11PackVersion
+            Public ReadOnly Major As Integer
+            Public ReadOnly Minor As Integer
+            Public ReadOnly Patch As Integer
+            Public ReadOnly Prerelease As String
+
+            Public Sub New(major As Integer, minor As Integer, patch As Integer, prerelease As String)
+                Me.Major = major
+                Me.Minor = minor
+                Me.Patch = patch
+                Me.Prerelease = prerelease
+            End Sub
+        End Class
+
+        ' Accepts only Major.Minor.Patch[-Prerelease] folder names whose major version is 11.
+        Private Shared Function TryParseNet11PackVersion(name As String) As Net11PackVersion
+            Dim match = System.Text.RegularExpressions.Regex.Match(name, "\A(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z][0-9A-Za-z.-]*))?\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+            If Not match.Success Then
+                Return Nothing
+            End If
+
+            Dim major As Integer
+            Dim minor As Integer
+            Dim patch As Integer
+            If Not Integer.TryParse(match.Groups(1).Value, Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture, major) OrElse
+               Not Integer.TryParse(match.Groups(2).Value, Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture, minor) OrElse
+               Not Integer.TryParse(match.Groups(3).Value, Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture, patch) Then
+                Return Nothing
+            End If
+
+            If major <> 11 Then
+                Return Nothing
+            End If
+
+            Dim prerelease As String = Nothing
+            If match.Groups(4).Success Then
+                prerelease = match.Groups(4).Value
+            End If
+
+            Return New Net11PackVersion(major, minor, patch, prerelease)
+        End Function
+
+        ' Higher Major.Minor.Patch wins; for the same Major.Minor.Patch a stable release wins over a prerelease;
+        ' prereleases of the same Major.Minor.Patch are ordered by SemVer identifier precedence.
+        Private Shared Function CompareNet11PackVersions(left As Net11PackVersion, right As Net11PackVersion) As Integer
+            Dim comparison = left.Major.CompareTo(right.Major)
+            If comparison <> 0 Then
+                Return comparison
+            End If
+
+            comparison = left.Minor.CompareTo(right.Minor)
+            If comparison <> 0 Then
+                Return comparison
+            End If
+
+            comparison = left.Patch.CompareTo(right.Patch)
+            If comparison <> 0 Then
+                Return comparison
+            End If
+
+            If left.Prerelease Is Nothing AndAlso right.Prerelease Is Nothing Then
+                Return 0
+            End If
+
+            If left.Prerelease Is Nothing Then
+                Return 1
+            End If
+
+            If right.Prerelease Is Nothing Then
+                Return -1
+            End If
+
+            Return ComparePrerelease(left.Prerelease, right.Prerelease)
+        End Function
+
+        Private Shared Function ComparePrerelease(left As String, right As String) As Integer
+            Dim leftParts = left.Split("."c)
+            Dim rightParts = right.Split("."c)
+            Dim count = Math.Min(leftParts.Length, rightParts.Length)
+            For index = 0 To count - 1
+                Dim comparison = ComparePrereleaseIdentifier(leftParts(index), rightParts(index))
+                If comparison <> 0 Then
+                    Return comparison
+                End If
+            Next
+
+            Return leftParts.Length.CompareTo(rightParts.Length)
+        End Function
+
+        Private Shared Function ComparePrereleaseIdentifier(left As String, right As String) As Integer
+            Dim leftNumber As ULong
+            Dim rightNumber As ULong
+            Dim leftNumeric = IsNumericIdentifier(left, leftNumber)
+            Dim rightNumeric = IsNumericIdentifier(right, rightNumber)
+            If leftNumeric AndAlso rightNumeric Then
+                Return leftNumber.CompareTo(rightNumber)
+            End If
+
+            If leftNumeric Then
+                Return -1
+            End If
+
+            If rightNumeric Then
+                Return 1
+            End If
+
+            Return StringComparer.Ordinal.Compare(left, right)
+        End Function
+
+        Private Shared Function IsNumericIdentifier(value As String, ByRef number As ULong) As Boolean
+            If value.Length = 0 Then
+                Return False
+            End If
+
+            For Each ch In value
+                If ch < "0"c OrElse ch > "9"c Then
+                    Return False
+                End If
+            Next
+
+            Return ULong.TryParse(value, Globalization.NumberStyles.None, Globalization.CultureInfo.InvariantCulture, number)
         End Function
 
         Private Shared Iterator Function CandidateDotNetRoots() As IEnumerable(Of String)
