@@ -22,6 +22,8 @@ Vb.Next targets three stacks:
 - VB Razor and VBHTML on the web
 - VB MAUI on mobile and desktop
 
+Razor/VBHTML and MAUI are post-1.0 roadmap items, as the release order in [vbnext-roadmap.md](vbnext-roadmap.md) records. They remain part of this long-term direction and are not part of the VB.Next 1.0 scope.
+
 Language stability matters more than feature density. A language decision is judged by these goals, in this order:
 
 1. Readability
@@ -133,7 +135,7 @@ A feature is not complete because the parser or compiler accepts it. These statu
 | Implementation started | Some compiler slices of the phase are done. | A phase with both Done and Open slices in [vbnext-phases.md](vbnext-phases.md). |
 | Compiler implementation complete | Every compiler slice of the phase is done on `vbnext`, with tests. | Every compiler slice of the phase is Done, and the row in [vbnext-missing-features.md](vbnext-missing-features.md) reads "Done in phase N". |
 | Developer-facing feature complete | The editor and analyzers follow the feature, and it runs in Visual Studio. | The wave's IDE phase is Done. A phase that adds no syntax needs no IDE slice, so it reaches this status with its compiler slices. |
-| Documented and released | Documented for users and shipped in a release. | No feature has reached this status. The `HelloVbNext` sample and these planning documents are not user documentation or a release. |
+| Documented and released | Documented for users and shipped in a release. | No feature has reached this status. The `HelloVbNext` sample and these planning documents are not user documentation or a release. Publishing a compiler preview does not by itself confer this status on any language feature. |
 
 "Done" on a slice means that slice is done, not that the feature is. These statuses apply to rows written after this document; earlier rows are not retagged.
 

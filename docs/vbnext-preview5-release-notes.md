@@ -67,3 +67,13 @@ The standalone IDE-4 Visual Studio distribution is restricted to explicitly veri
 ## Feedback
 
 Report VB.Next issues at [https://github.com/Dark-MatterSoftware/roslyn/issues](https://github.com/Dark-MatterSoftware/roslyn/issues). Include `VERSION.txt`, `dotnet --version`, Visual Studio `installationVersion` (if applicable), and a minimal repro. Do **not** report VB.Next issues to Microsoft.
+
+## Publication addendum — December 28, 2026
+
+The text above this addendum is the original candidate release-note record and is preserved as written. Its candidate-status statement describes the notes before publication. It is not the current publication status.
+
+- Preview 5 was published on December 25, 2026, at 19:05:12 CST, as a GitHub prerelease. The annotated tag `vbnext-v1.0.0-preview.5` points at `e7ed0fa1769832342914b73d4d5f546bf74b8c55`.
+- GitHub Releases and NuGet.org are the approved official distribution channels. Visual Studio Marketplace publication remains deferred (Option C, December 26, 2026) and is not a mandatory RC1 or Stable release gate unless subsequently approved.
+- A1–A7 are formally closed. A4 was closed as accepted, with the candidate-specific P1 owner exception retained. A5 was closed as accepted, with its documented scope qualifications retained. The retained qualifications include the candidate-specific Preview 5 P1 owner exception on `e7ed0fa1769832342914b73d4d5f546bf74b8c55` (33,128 passed, 2 failed, 298 skipped, 33,428 total; the two historical `NullableFrameworkReflectionTests` failures are not passes), the seven A5 scope exclusions (`J-fw-sdk-net48`, `vs-consecutive-launch-sandbox`, `framework-net11`, `framework-net47-clr`, `winforms-functional`, `wpf-functional`, and `designer-ide`), Finding 1, `F57-P1`, and `F30-K1`. The servicing-update host qualification (`18.13.0` to `18.13.2`) is retained, and minor-version updates remain unverified. These qualified results are not unconditional passes.
+- The Preview 5 P1 exception is historical and candidate-specific. It does not transfer to RC1, Stable 1.0, or any future candidate. RC1-D1, completed at `29285b32b8442cca1edb9a69ac8824ef57b1b84f`, resolved the focused P1 failures; that later remediation does not change the historical Preview 5 result.
+- The supported-host manifest discrepancy remains a pending RC1 packaging-metadata correction. The frozen `bundle-manifest.json` field `supportedHostConfigurations` lists only `18.13.12503.80`, while the installer common configuration and the verified-host list above list both `18.13.12503.80` and `18.13.12514.329`. The frozen Preview 5 artifacts are unchanged.

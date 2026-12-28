@@ -431,3 +431,22 @@ A proposal, not yet authorized; each step needs the owner's approval before it s
 4. Additional compatibility and publishing checks.
 
 The array-slice investigation is not reopened by this milestone unless new regression evidence appears. Desktop stays first: this milestone does not advance Razor and VBHTML or MAUI work.
+
+## Reconciliation — December 28, 2026
+
+This dated reconciliation records later qualified closeouts. The November 11–13, 2026 status, results, known limitations, and untested lists above are historical records and are preserved as written. The later closeouts do not rewrite those records, and they do not expand supported-platform claims.
+
+Evidence, preserved unchanged:
+
+- `D:\Development\VBNext\Evidence\MyProject\MY-PROJECT-QUALIFIED-CLOSEOUT.md` (November 24, 2026; 1,020 bytes; SHA-256 `F008809052083D508566EB7D102209DA4BBF4BAC2906575FC2C76BD41CF0E05B`). Status: **QUALIFIED CLOSE** (command-line My coverage complete; VS generators deferred). P2-A and P2-B are **PASS-REUSED**; P2-C and P2-D are **PASS**; the primary-only startup form is **EXPECTED-BOUNDARY**; P2-E WPF `net48` My is **PASS-QUALIFIED** (build, runtime My, and designer; `mscorlib` HintPath; My Project pages not claimed); P2-F Visual Studio custom-tool generators are **PASS** (owner, November 25, 2026; disposable Designer deltas not retained on disk). The Framework designer is **VALIDATED-PROJECT-LEVEL-MITIGATION**, and the control A failure is preserved.
+- `D:\Development\VBNext\Evidence\DesktopFinal\FINAL-DESKTOP-OWNER-VALIDATION-CLOSEOUT.md` (November 25, 2026; 4,108 bytes; SHA-256 `7A8E411A767789CF675313E4E5C12664587EB3E2A3D2FF6B73DD469B3FE4C863`). Classification: **COMPLETE — QUALIFIED PASS**. VB.Next 1.0 desktop release signoff: **Not declared**. Control A remains **FAIL**; the Framework designer pass is qualified by the project-level mitigation (B) or the traditional non-SDK shape (C). P2-E does not claim My Project page checks.
+- `D:\Development\VBNext\Evidence\Framework47\FRAMEWORK47-CLOSEOUT-REPORT.md` (November 24, 2026; 1,672 bytes; SHA-256 `6C0CF13491E9C4D3B716241CA319C13B9AB8C3788B6D939FD0ACBD349A11D23D`). Status: **CLOSED** (qualified PASS within approved scope). Exact `net47` reference assemblies were verified. Retained qualifications: runtime execution used the installed .NET Framework 4.8 family, not an original Framework 4.7-only runtime; the Framework visual designer, the My Project generator lifecycle, and WPF remain **UNVERIFIED** in that phase.
+
+Application targets, reference-assembly validation, and actual CLR runtime validation remain distinct. A `net47` or `net472` application target, or validation against `net47` reference assemblies, is not a claim that the program ran on a 4.7-only CLR. My Project pages are not claimed. VB.Next 1.0 desktop release signoff is not declared.
+
+`D:\Development\VBNext\Evidence\Desktop-Reconciliation\DESKTOP-BACKLOG-RECONCILIATION-REPORT.md` (November 25, 2026; 21,944 bytes; SHA-256 `DC80E0B11BCD685C49A33BEE51BCA9AC72658E21B147138D2E3E64145A1AB571`) contains an internal contradiction, recorded here without modifying that Evidence file and without inferring a closure it does not support:
+
+- Line 132 classifies "DR-6 My Project P2-C…P2-F" as **QUALIFIED CLOSE**, with P2-C and P2-D **PASS**, P2-A and P2-B reused, P2-F owner **PASS**, P2-E **PASS-QUALIFIED**, and the Framework designer **VALIDATED-PROJECT-LEVEL-MITIGATION**.
+- Line 161, under unverified historical coverage gaps, says "Qualified close; P2-F/P2-E remain open for owner/WPF".
+
+The qualified closeout records above are the later owner records for My Project. This note does not convert either backlog line into an unconditional pass, and it does not close P2-E or P2-F beyond those qualified records.

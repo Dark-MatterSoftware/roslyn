@@ -68,3 +68,26 @@ Before VB.Next 1.0 is called stable, a formal owner review must decide the langu
 | NuGet `1.0.0-preview.2-rc.2` and `1.0.0-preview.2` | those versions | Published. Different compilers from each other and from the accepted compiler. |
 | Engineering ZIP of 2026-11-30 | retained name `1.0.0-preview.1` | Internal. Hash `A74D5E4C0C0FC4C56D201AE963AF11CE2E15FC67220E5E733950606F32AC5773`. Not a public release. |
 | Preview 3 | `1.0.0-preview.3` | Published. Informational version `1.0.0-preview.3+05004873e854b2a09a7ed379a321a1c861cd8084`. Packaging-input commit `6c503a14abcc209c793b5476294e1bd501c94373`. Tag `vbnext-v1.0.0-preview.3` points at publication commit `25469cfc69718129514c605d1c6b26a9449a82f6`. P5 and P3 are accepted. |
+
+## Current status — December 28, 2026
+
+This dated section records later owner decisions. The statements above that a public VSIX version is not assigned by this policy, that the Visual Studio extension track is experimental, and that no public VSIX identity exists, are historical and are preserved as written. For VSIX identity they are superseded by the permanent scheme below.
+
+Permanent VSIX revision scheme (`Major.Minor.Patch.Revision`), approved in `t635u` and recorded in [vbnext-ide4-decision-record.md](vbnext-ide4-decision-record.md):
+
+- Preview N, for N from 1 through 9000: revision `N`. Preview 5 is `1.0.0.5`.
+- Release candidate N: revision `9000 + N`. RC N therefore uses revisions 9001 through 9999.
+- Stable: revision `10000`.
+- Revision `0` and revisions greater than `10000` are reserved and rejected.
+
+| Artifact | Version | Standing |
+| --- | --- | --- |
+| Preview 4 product | `1.0.0-preview.4` | Published. |
+| Preview 5 product | `1.0.0-preview.5` | Published December 25, 2026. |
+| Preview 5 VSIX | `1.0.0.5` | Published with Preview 5. |
+| RC1 product | `1.0.0-rc.1` | Approved. |
+| RC1 VSIX | `1.0.0.9001` | Approved, corresponding to RC1. |
+| Stable product | `1.0.0` | Proposed. Owner approval remains outstanding. |
+| Stable VSIX | `1.0.0.10000` | Proposed. Owner approval remains outstanding. |
+
+The formal language-generation versioning review remains outstanding. `18.0` remains the proposed community language generation. `vbnext` remains the opt-in, and `default` and `latest` remain Visual Basic 17.13. This section does not implement or change that mapping.
